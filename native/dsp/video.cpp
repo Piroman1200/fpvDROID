@@ -489,8 +489,8 @@ private:
     const bool held_before = pic.hold_torn;
     const bool repair_before = pic.sparkle_repair;
     pic = picture.load(std::memory_order_relaxed);
-    if (pic.hold_torn != held_before) torn.forget();
-    if (pic.sparkle_repair != repair_before) std::fill(R.bad.begin(), R.bad.end(), 0);  // (what it kept until now is not the picture's that comes)
+    if (pic.hold_torn != held_before) torn.forget();  // what it kept until now is not the picture's that comes
+    if (pic.sparkle_repair != repair_before) std::fill(R.bad.begin(), R.bad.end(), 0);
     pic_levels.set_on(pic.auto_levels);
     if (comb == pic.comb) return;
     // The whole-line separator comes on or goes off. The rings hold another kind of sample from here on
@@ -748,13 +748,13 @@ private:
       return;
     }
     if (!bad_run_too_long && bad_from >= 1 && k - bad_from <= 3) {
-      const uint8_t *top = reinterpret_cast<const uint8_t *>(row_to_draw(bad_from - 1));
-      const uint8_t *bottom = reinterpret_cast<const uint8_t *>(row_to_draw(k));
+      const uint8_t *top = reinterpret_cast<const uint8_t *>(out.row(bad_from - 1, false));
+      const uint8_t *bottom = reinterpret_cast<const uint8_t *>(out.row(k, false));
       const size_t row_bytes = static_cast<size_t>(o.width) * 4;
       const int span = static_cast<int>(k - (bad_from - 1));
       for (int64_t r = bad_from; r < k; ++r) {
         const int wb = static_cast<int>(r - (bad_from - 1)), wt = span - wb;
-        uint8_t *dst = reinterpret_cast<uint8_t *>(row_to_draw(r));
+        uint8_t *dst = reinterpret_cast<uint8_t *>(out.row(r, false));
         for (size_t x = 0; x < row_bytes; ++x)
           dst[x] = static_cast<uint8_t>((top[x] * wt + bottom[x] * wb + span / 2) / span);
         ++lines_kept;
