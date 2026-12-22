@@ -133,7 +133,8 @@ interface Engine {
  * [noiseFilter]: a signal's noise taken out of the picture's level parts, colour and brightness (with the comb filter;
  * more decode CPU while the signal is noisy). [weakSignal]: a weak signal's carrier followed ahead of the discriminator
  * (native/dsp/carrier_track.h): shapes come out of the static, some fine detail goes (more CPU while the signal is
- * weak).
+ * weak). [sparkleRepair]: detect FM clicks from carrier-envelope dips with a phase slip, interpolate over them, and
+ * keep up to three badly hit rows from their neighbours (more CPU while enabled).
  * [strips]: low latency, each part of the picture on screen as soon as its lines are decoded instead of a whole
  * picture at a time (from the next field), and drawn straight into the buffer the display shows where the phone
  * can (native/render/front_buffer.h). [autoLevels]: black and white at the camera's own range, learned from the

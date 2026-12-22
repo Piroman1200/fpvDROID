@@ -258,6 +258,7 @@ private:
   // Sparkle repair: click-damaged rows awaiting a clean row below them, per field.
   std::array<uint8_t, 320> bad_rows{};
   int64_t bad_from = -1;
+  bool bad_run_too_long = false;
   uint64_t mend_field = ~0ull;
   int mend_cur = -1;
   uint64_t clicks_repaired = 0, lines_kept = 0;
@@ -628,6 +629,7 @@ private:
   // through the whole-line separator.
   void render_line(double ls, bool locked, const std::optional<LevelPair> &own) {
     if (cur_field < 0) return;
+    reset_mend_field();
     LineInfo l;
     l.ls = ls;
     l.k = line_idx - field_line0 - std_->window.first_line;
@@ -723,19 +725,27 @@ private:
 
   // Up to three consecutive badly hit rows are replaced by a distance-weighted blend of the clean rows
   // immediately above and below. Longer runs are left alone; no previous field is sampled.
+  void reset_mend_field() {
+    if (mend_field == fields_seen && mend_cur == cur_field) return;
+    mend_field = fields_seen;
+    mend_cur = cur_field;
+    bad_from = -1;
+    bad_run_too_long = false;
+    bad_rows.fill(0);
+  }
+
   void mend_rows(int64_t k, bool hit) {
-    if (mend_field != fields_seen || mend_cur != cur_field) {
-      mend_field = fields_seen;
-      mend_cur = cur_field;
-      bad_from = -1;
-      bad_rows.fill(0);
-    }
+    reset_mend_field();
     if (hit) {
+      if (bad_run_too_long) return;
       if (bad_from < 0) bad_from = k;
-      else if (k - bad_from > 3) bad_from = -1;
+      else if (k - bad_from > 3) {
+        bad_from = -1;
+        bad_run_too_long = true;
+      }
       return;
     }
-    if (bad_from >= 1 && k - bad_from <= 3) {
+    if (!bad_run_too_long && bad_from >= 1 && k - bad_from <= 3) {
       const uint8_t *top = reinterpret_cast<const uint8_t *>(row_to_draw(bad_from - 1));
       const uint8_t *bottom = reinterpret_cast<const uint8_t *>(row_to_draw(k));
       const size_t row_bytes = static_cast<size_t>(o.width) * 4;
@@ -749,6 +759,7 @@ private:
       }
     }
     bad_from = -1;
+    bad_run_too_long = false;
   }
 
   // What the burst lock makes of a line's burst (b; none: it was not there to measure): whether the line is in

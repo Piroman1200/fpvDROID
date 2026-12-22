@@ -153,8 +153,9 @@ the heading opens or closes one.
 | Auto levels | Adjust the white/black point based on the video feed, increases contrast without clipping | On |
 | Noise filter | Reduces colour speckle and grain. Needs the comb filter. Off saves processing | On |
 | Weak signal recovery | Brings shapes back out of the static when the signal is weak, a little softer. Off saves processing | On |
+| Sparkle repair | Patches brief white/black FM-click speckles by interpolating between clean samples; up to three badly hit rows can be kept from their neighbours. Off saves processing | Off |
 
-None of them adds delay.
+None of them adds delay. Sparkle repair is off by default; it detects a carrier-envelope collapse together with a phase slip, patches short click runs in the picture path (not sync), and keeps up to three badly hit consecutive rows from the clean rows immediately above and below.
 
 The decoder shows NTSC and PAL in colour, and drops to black and white when the colour signal is too weak. It
 holds the picture on a signal too weak for its sync pulses to be found, and on a transmitter whose sync levels
