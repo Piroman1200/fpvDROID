@@ -53,9 +53,7 @@ float FrontEnd::begin(size_t n, Demodulated &out, const StreamCut &cut) {
   const size_t made = _decimate ? (n + 1 - static_cast<size_t>(_phase)) / 2 : n;
   out.d.resize(made);
   out.noisy.clear();
-  const bool repair_now = _picture.load(std::memory_order_relaxed).sparkle_repair;
-  if (repair_now && !_repair) _env_ref = 0;
-  _repair = repair_now;
+  _repair = _picture.load(std::memory_order_relaxed).sparkle_repair;
   if (_repair) {
     out.bad.assign(made, 0);
     _env.resize(made);

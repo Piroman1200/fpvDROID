@@ -487,8 +487,10 @@ private:
   // The picture switches as they now stand, for the line that begins.
   void refresh_switches() {
     const bool held_before = pic.hold_torn;
+    const bool repair_before = pic.sparkle_repair;
     pic = picture.load(std::memory_order_relaxed);
-    if (pic.hold_torn != held_before) torn.forget();  // (what it kept until now is not the picture's that comes)
+    if (pic.hold_torn != held_before) torn.forget();
+    if (pic.sparkle_repair != repair_before) std::fill(R.bad.begin(), R.bad.end(), 0);  // (what it kept until now is not the picture's that comes)
     pic_levels.set_on(pic.auto_levels);
     if (comb == pic.comb) return;
     // The whole-line separator comes on or goes off. The rings hold another kind of sample from here on
