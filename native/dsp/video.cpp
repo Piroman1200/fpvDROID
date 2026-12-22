@@ -3,6 +3,7 @@
 #include "video.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -133,6 +134,7 @@ public:
       snap = filt;
       snap_at = n;
       piece_rings = rings_due(pn);
+      if (!b.bad.empty()) R.put_bad(piece_n0, b.bad.data() + (to - cnt), pn);
       if (pic.hold_torn) torn.keep(n, b, to - cnt, pn);
       filt.run(R, d, pn, mb, comb, piece_rings);
       if (o.hold && piece_rings) sync_ring.put(n, mb, pn);
@@ -253,6 +255,12 @@ private:
   double lost_from = 0, lost_to = 0;  // (samples)
   bool in_hole(double a, double b) const { return a < lost_to && b > lost_from; }  // samples [a, b) reach into it
   uint64_t lines_lost = 0;
+  // Sparkle repair: click-damaged rows awaiting a clean row below them, per field.
+  std::array<uint8_t, 320> bad_rows{};
+  int64_t bad_from = -1;
+  uint64_t mend_field = ~0ull;
+  int mend_cur = -1;
+  uint64_t clicks_repaired = 0, lines_kept = 0;
   // Which of the lines before the one in hand were lost ones: bit 0 the line before it, bit 1 the one before that
   // (next_line), for the rows that are drawn after them
   uint32_t lost_before = 0;
@@ -628,8 +636,9 @@ private:
     if (picture && locked && !own && !hold.holding()) levels.measure(R, ls);
     l.levels = own.value_or(LevelPair{levels.tip, levels.blank});
     if (picture) measure_line(l, locked);
-    if (comb) comb_line(l, picture, locked);
-    else if (picture) notch_line(l, locked);
+    const bool hit = picture && pic.sparkle_repair && patch_line(ls);
+    if (comb) comb_line(l, picture, locked, hit);
+    else if (picture) notch_line(l, locked, hit);
   }
 
   // ... a picture line, for the levels it is drawn against in a noisy signal, for Hold torn lines and for Auto levels.
@@ -648,10 +657,11 @@ private:
   // ... through the notch chain: its burst out of the colour ring, and the line into its row (line_draw.h). PAL-D
   // means each line's colour with the line drawn before it: the first after lost ones is drawn beside the picture, to
   // be that line for the next, and its row keeps the picture before, as theirs do.
-  void notch_line(LineInfo &l, bool locked) {
+  void notch_line(LineInfo &l, bool locked, bool hit) {
     l.colour = colour(filt.burst(R, l.ls), locked);
     const DrawParams p{levels.sign, l.levels.tip, l.levels.blank, filt.cdel()};
     drawer.draw(row_to_draw(l.k, std_ == &kPal && was_lost(1)), R, l, p, pic_levels.drawn());
+    mend_rows(l.k, hit);
     row_drawn(l.k);
   }
 
@@ -659,14 +669,86 @@ private:
   // there. Then the line it is combed with above it is drawn (the line before it, NTSC; two before it, PAL), now
   // that this one is in. (picture: the line is one of the picture's. The separator is told of the others too: the
   // lines after the picture's last bring its last rows.)
-  void comb_line(const LineInfo &l, bool picture, bool locked) {
+  void comb_line(const LineInfo &l, bool picture, bool locked, bool hit = false) {
+    if (picture && l.k >= 0 && l.k < static_cast<int64_t>(bad_rows.size())) bad_rows[static_cast<size_t>(l.k)] = hit;
     const LineSeparator::Place at{l.field, l.k, stream_epoch, fields_seen};
     if (picture) sep->refer(colour(sep->take(R, l.ls, at, levels.sign, l.levels), locked));
     else sep->pass(at);
     const int64_t above = l.k - sep->lag();
     if (!in_picture(above)) return;
     if (was_lost(sep->lag())) sep->lost_row(l.field, above);
-    else if (sep->draw(row_to_draw(above), pic_levels.drawn())) row_drawn(above);
+    else if (sep->draw(row_to_draw(above), pic_levels.drawn())) {
+      mend_rows(above, above >= 0 && above < static_cast<int64_t>(bad_rows.size()) && bad_rows[static_cast<size_t>(above)]);
+      row_drawn(above);
+    }
+  }
+
+  // Sparkle repair: interpolate each click-marked run in the filtered luma/chroma rings. Sync samples are
+  // deliberately untouched, so line and field timing cannot be moved by the repair.
+  bool patch_line(double ls) {
+    const double a0 = std_->window.start_us * 1e-6 * fs;
+    const double aw = std_->window.width_us * 1e-6 * fs;
+    const int64_t s0 = static_cast<int64_t>(ls + a0) - 4;
+    const int64_t s1 = static_cast<int64_t>(ls + a0 + aw) + 4;
+    constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
+    if (s0 < kBack + 1 || !R.has(s0 - kBack - 1, s1 + kFwd + 1)) return false;
+    int64_t lost = 0;
+    bool too_long = false;
+    for (int64_t i = s0; i < s1;) {
+      if (!R.bad[static_cast<size_t>(i) & SampleRings::mask]) { ++i; continue; }
+      int64_t j = i;
+      while (j < s1 + kFwd && R.bad[static_cast<size_t>(j) & SampleRings::mask]) ++j;
+      lost += j - i;
+      const int64_t a = i - kBack, b = j + kFwd;
+      if (b - a <= kMaxRun && R.has(a - 1, b + 1)) {
+        const size_t ia = static_cast<size_t>(a - 1) & SampleRings::mask;
+        const size_t ib = static_cast<size_t>(b) & SampleRings::mask;
+        const float la = R.luma[ia], lb = R.luma[ib];
+        const auto ca = R.chroma[ia], cb = R.chroma[ib];
+        const float inv = 1.f / static_cast<float>(b - a + 1);
+        for (int64_t q = a; q < b; ++q) {
+          const float t = static_cast<float>(q - a + 1) * inv;
+          const size_t iq = static_cast<size_t>(q) & SampleRings::mask;
+          R.luma[iq] = la + (lb - la) * t;
+          if (!comb) R.chroma[iq] = ca + (cb - ca) * t;
+        }
+        ++clicks_repaired;
+      } else {
+        too_long = true;
+      }
+      i = j;
+    }
+    return too_long || lost > 0.08 * aw;
+  }
+
+  // Up to three consecutive badly hit rows are replaced by a distance-weighted blend of the clean rows
+  // immediately above and below. Longer runs are left alone; no previous field is sampled.
+  void mend_rows(int64_t k, bool hit) {
+    if (mend_field != fields_seen || mend_cur != cur_field) {
+      mend_field = fields_seen;
+      mend_cur = cur_field;
+      bad_from = -1;
+      bad_rows.fill(0);
+    }
+    if (hit) {
+      if (bad_from < 0) bad_from = k;
+      else if (k - bad_from > 3) bad_from = -1;
+      return;
+    }
+    if (bad_from >= 1 && k - bad_from <= 3) {
+      const uint8_t *top = reinterpret_cast<const uint8_t *>(row_to_draw(bad_from - 1));
+      const uint8_t *bottom = reinterpret_cast<const uint8_t *>(row_to_draw(k));
+      const size_t row_bytes = static_cast<size_t>(o.width) * 4;
+      const int span = static_cast<int>(k - (bad_from - 1));
+      for (int64_t r = bad_from; r < k; ++r) {
+        const int wb = static_cast<int>(r - (bad_from - 1)), wt = span - wb;
+        uint8_t *dst = reinterpret_cast<uint8_t *>(row_to_draw(r));
+        for (size_t x = 0; x < row_bytes; ++x)
+          dst[x] = static_cast<uint8_t>((top[x] * wt + bottom[x] * wb + span / 2) / span);
+        ++lines_kept;
+      }
+    }
+    bad_from = -1;
   }
 
   // What the burst lock makes of a line's burst (b; none: it was not there to measure): whether the line is in

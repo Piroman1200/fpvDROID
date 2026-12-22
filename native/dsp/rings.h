@@ -41,8 +41,11 @@ struct SampleRings {
   // brightness and colour still together, and nothing in `chroma`.
   std::vector<float> luma;
   std::vector<std::complex<float>> chroma;
+  std::vector<uint8_t> bad;  // FM-click marks, kept on the same absolute sample grid as luma/chroma
 
-  SampleRings() : luma(kSize, 0), chroma(kSize) {}
+  SampleRings() : luma(kSize, 0), chroma(kSize), bad(kSize, 0) {}
+
+  void put_bad(uint64_t at, const uint8_t *src, size_t cnt) { ring_put(bad.data(), mask, at, src, cnt); }
 
   // The next cnt samples as they are; w moves on by cnt.
   void put_raw(const float *d, size_t cnt) {

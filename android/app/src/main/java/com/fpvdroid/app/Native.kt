@@ -141,7 +141,7 @@ interface Engine {
  */
 data class PictureOpts(
     val comb: Boolean, val smoothLines: Boolean, val holdTorn: Boolean, val strips: Boolean, val autoLevels: Boolean,
-    val noiseFilter: Boolean, val weakSignal: Boolean,
+    val noiseFilter: Boolean, val weakSignal: Boolean, val sparkleRepair: Boolean = false,
 )
 
 /**
@@ -183,11 +183,11 @@ object Native : Engine {
     external override fun setBlindSpotRepair(on: Boolean)
     override fun setPicture(picture: PictureOpts) =
         setPicture(picture.comb, picture.smoothLines, picture.holdTorn, picture.strips, picture.autoLevels,
-            picture.noiseFilter, picture.weakSignal)
+            picture.noiseFilter, picture.weakSignal, picture.sparkleRepair)
     /** [setPicture] as JNI takes it. */
     private external fun setPicture(
         comb: Boolean, smoothLines: Boolean, holdTorn: Boolean, strips: Boolean, autoLevels: Boolean,
-        noiseFilter: Boolean, weakSignal: Boolean,
+        noiseFilter: Boolean, weakSignal: Boolean, sparkleRepair: Boolean,
     )
     external override fun latency(): String
     external override fun pictureGeneration(): Long

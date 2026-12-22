@@ -12,6 +12,7 @@
 #include "channel_filter.h"
 #include "discriminator.h"
 #include "half_demod.h"
+#include "half.h"
 #include "sums.h"
 #include "vec.h"
 #include "video.h"
@@ -52,6 +53,14 @@ float FrontEnd::begin(size_t n, Demodulated &out, const StreamCut &cut) {
   const size_t made = _decimate ? (n + 1 - static_cast<size_t>(_phase)) / 2 : n;
   out.d.resize(made);
   out.noisy.clear();
+  _repair = _picture.load(std::memory_order_relaxed).sparkle_repair;
+  if (_repair) {
+    out.bad.assign(made, 0);
+    _env.resize(made);
+  } else {
+    out.bad.clear();
+    _env.clear();
+  }
   out.holes.clear();
   out.cut = cut;
   out.t_end = 0;
@@ -93,6 +102,11 @@ void FrontEnd::mark(size_t at, int ny, Demodulated &out) const {
 void FrontEnd::demod(const IqBlock &x, Demodulated &out, const StreamCut &cut) {
   if (!x.half) return demod(x.iq.data(), x.iq.size(), out, cut);
 #if defined(__aarch64__)
+  if (_picture.load(std::memory_order_relaxed).sparkle_repair) {
+    _float_iq.resize(x.size());
+    for (size_t i = 0; i < x.size(); i++) _float_iq[i] = cf(half::to32(x.r[i]), half::to32(x.i[i]));
+    return demod(_float_iq.data(), _float_iq.size(), out, cut);
+  }
   const float centre = begin(x.size(), out, cut), k = to_mhz();
   size_t done = 0;  // outputs so far
   for (size_t at = 0, n = x.size(); at < n; at += kTab) {
@@ -131,7 +145,7 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
     const float pr = rot.real(), pi = rot.imag();
     const float *tr = _tr.data(), *ti = _ti.data();
 #if defined(__aarch64__)
-    if (_half_demod) {  // (at 40 MS/s in 16-bit floats, from here to the output)
+    if (_half_demod && !_repair) {  // (at 40 MS/s in 16-bit floats, from here to the output)
       ny = _half_demod->run(FloatSamples{xs}, m, _phase, _dc, rot, tr, ti, k, centre, _follow, d);
       continue;
     }
@@ -237,6 +251,8 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
       const float *r = _past_r.take(f.r, ny), *q = _past_q.take(f.q, ny);
       if (_follow > 0) {  // (the carrier followed: from here to the output. The filter is half its length late.)
         constexpr int kThen = P - ChannelFilter::kHistory / 2;
+        if (_repair)
+          for (int j = 0; j < ny; j++) _env[done + static_cast<size_t>(j)] = r[j] * r[j] + q[j] * q[j];
         _track->demod(r, q, fr + kThen, fq + kThen, ny, _follow, _chan->taps(), centre, d);
         continue;
       }
@@ -244,10 +260,48 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
       yr = r - CarrierTrack::kDelay, yi = q - CarrierTrack::kDelay;
       _prev = cf(yr[-1], yi[-1]);
     }
+    if (_repair)
+      for (int j = 0; j < ny; j++) _env[done + static_cast<size_t>(j)] = yr[j] * yr[j] + yi[j] * yi[j];
     discriminate(yr, yi, ny, _prev.real(), _prev.imag(), k, d);
     _prev = cf(yr[ny - 1], yi[ny - 1]);
     if (centre != 0)
       for (int j = 0; j < ny; j++) d[j] += centre;
+  }
+  if (_repair) mark_sparkles(out);
+}
+
+// A carrier-envelope dip alone is not a click: indoor multipath makes similar dips at fixed picture levels.
+// A real FM click also slips phase. Require both a deep, short power dip and enough discriminator area to
+// represent roughly three quarters of a turn. The two samples either side account for filter ringing.
+void FrontEnd::mark_sparkles(Demodulated &out) {
+  constexpr float kDip = 0.12f;
+  constexpr size_t kWiden = 2;
+  constexpr double kSlip = 0.7;
+  double mean = 0;
+  for (float e : _env) mean += e;
+  if (_env.empty()) return;
+  mean /= static_cast<double>(_env.size());
+  _env_ref = _env_ref <= 0 ? static_cast<float>(mean) : _env_ref + 0.1f * (static_cast<float>(mean) - _env_ref);
+  const float threshold = kDip * _env_ref;
+  const size_t count = std::min(_env.size(), out.d.size());
+  const double turns_per_sample = 1e6 / _fs_out;
+  std::fill(out.bad.begin(), out.bad.end(), 0);
+  for (size_t i = 0; i < count;) {
+    if (_env[i] >= threshold) { ++i; continue; }
+    size_t j = i;
+    while (j < count && _env[j] < threshold) ++j;
+    const size_t a = i >= kWiden ? i - kWiden : 0;
+    const size_t b = std::min(count, j + kWiden);
+    bool click = true;
+    if (a >= 3 && b + 3 <= count) {
+      const float baseline = (out.d[a - 1] + out.d[a - 2] + out.d[a - 3] +
+                              out.d[b] + out.d[b + 1] + out.d[b + 2]) / 6.f;
+      double area = 0;
+      for (size_t q = a; q < b; ++q) area += out.d[q] - baseline;
+      click = std::fabs(area * turns_per_sample) > kSlip;
+    }
+    if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
+    i = j;
   }
 }
 
