@@ -137,6 +137,8 @@
     <string name="auto_levels_detail">Adjust the white/black point based on the video feed, increases contrast without clipping</string>
     <string name="noise_filter">Analog: Noise filter</string>
     <string name="noise_filter_detail">Reduces colour speckle and grain. Needs the comb filter. Off saves processing</string>
+    <string name="weak_signal">Analog: Weak signal recovery</string>
+    <string name="weak_signal_detail">Brings shapes back out of the static when the signal is weak, a little softer. Off saves processing</string>
     <string name="max_screen_hz">Max screen Hz</string>
     <string name="max_screen_hz_detail">Force max screen refresh rate, minimises latency</string>
     <!-- a line under Max screen Hz's words: the screen's refresh rate now, and with the menu closed where that differs -->
@@ -203,9 +205,13 @@
     <string name="dev_capture_length">IQ capture length</string>
     <!-- "About 1.6 GB at 40 MS/s, both antennas, before packing" -->
     <string name="dev_capture_length_detail">About %1$s at %2$d MS/s, both antennas, before packing</string>
+    <string name="dev_capture_again">Repeat captures</string>
+    <string name="dev_capture_again_detail">One after another until stopped. Each starts %1$d s after the last one is saved</string>
     <string name="dev_capture">IQ capture</string>
     <string name="dev_capture_detail">The watched channel\'s raw samples and the app\'s logs, packed into one .zip for kp_replay</string>
     <string name="dev_capture_button">Capture</string>
+    <!-- on the button while captures repeat: the one under way is finished and saved, and no more follow -->
+    <string name="dev_capture_stop">Stop</string>
     <!-- on the button while a capture runs, and while a capture or the logs are being saved -->
     <string name="dev_capture_running">Capturing</string>
     <string name="dev_saving">Saving</string>
@@ -221,6 +227,10 @@
     <string name="dev_capture_saved_cut">Cut short when the adapter closed. Saved what came: %1$s · %2$s</string>
     <!-- after the saved line, where the phone could not store all of the capture: "12% of it left out: the phone stored it too slowly" -->
     <string name="dev_capture_left_out">%1$d%% of it left out: the phone stored it too slowly</string>
+    <!-- before what the capture is doing, while captures repeat: "Capture 3 · Capturing 1.2 of 5 s" -->
+    <string name="dev_capture_nth">Capture %1$d · %2$s</string>
+    <!-- after the saved line, while captures repeat -->
+    <string name="dev_capture_next">The next one starts in %1$d s</string>
     <string name="dev_capture_no_room">Not enough room on the phone: %1$s needed, %2$s free</string>
     <string name="dev_capture_not_written">Not captured: the app could not write its file</string>
     <string name="dev_capture_not_saved">Not saved: %1$s</string>
@@ -390,6 +400,8 @@
     <!-- the same two with Diversity on Best already -->
     <string name="overload_advice_on_best">The phone can\'t keep up. Turn off Comb filter or Smooth lines.</string>
     <string name="hdzero_overload_advice_on_best">The phone can\'t keep up with HDZero.</string>
+    <!-- the analog one where it is that switch's own thread that is full: the others would not help it -->
+    <string name="overload_advice_weak_signal">The phone can\'t keep up. Turn off Weak signal recovery.</string>
     <!-- after the analog advice on the Signal tab -->
     <string name="overload_rate_advice">Or set Sample rate to 20.</string>
     <!-- %1$s: the HDZero mode the VTX is in ("1080p24") -->

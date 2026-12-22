@@ -115,6 +115,7 @@ class Settings(private val prefs: SharedPreferences) {
     var holdTorn by pref("hold_torn", true)                  // analog lines torn by interference: the frame before's
     var autoLevels by pref("auto_levels", true)              // analog black and white at the camera's learned range
     var noiseFilter by pref("noise_filter", true)            // analog noise smoothed where the picture is level
+    var weakSignal by pref("weak_signal", true)              // a weak analog signal's carrier followed
     var maxScreenHz by pref("max_screen_hz", true)           // the display asked for its fastest refresh rate
     var vsync by pref("vsync", false)                        // each picture shown whole; off: in strips as it is decoded
     var osd by pref("hdz_osd", true)                         // HDZero: the flight controller's OSD over the picture
@@ -151,7 +152,8 @@ class Settings(private val prefs: SharedPreferences) {
     val aspect get() = if (widePicture) 16f / 9f else 4f / 3f
     /** The decoder's picture switches ([Engine.setPicture]): without Vsync the picture goes up in strips. */
     val picture get() =
-        PictureOpts(comb, smoothLines, holdTorn, strips = !vsync, autoLevels = autoLevels, noiseFilter = noiseFilter)
+        PictureOpts(comb, smoothLines, holdTorn, strips = !vsync, autoLevels = autoLevels, noiseFilter = noiseFilter,
+            weakSignal = weakSignal)
     /** How the picture is laid out ([Engine.setView]): with goggles, at their own size and lined up with their lenses. */
     val view: ViewOpts get() {
         if (!goggles) return ViewOpts(aspect, fit, scale)
@@ -189,7 +191,7 @@ class Settings(private val prefs: SharedPreferences) {
         const val FIT = 0
         const val STRETCH = 1
         const val CROP = 2
-        const val SCALE_MIN = 0.5f
+        const val SCALE_MIN = 0.2f
         const val SCALE_MAX = 1.5f
         const val EYE_SHIFT_MAX = 0.08f
         const val EYE_OFFSET_X_MAX = 0.1f

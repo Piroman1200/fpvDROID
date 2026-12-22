@@ -8,7 +8,9 @@
 #include <cmath>
 #include <cstring>
 
+#include "carrier_track.h"
 #include "channel_filter.h"
+#include "discriminator.h"
 #include "half_demod.h"
 #include "sums.h"
 #include "vec.h"
@@ -38,11 +40,31 @@ void FrontEnd::tune(double hz) {
 #endif
 }
 
-// A demod() begins: the channel filter as decode() last wanted it. Its middle goes to 0 (the mixer), and comes back
-// onto the discriminator's output: that much, in MHz, is what this returns.
-float FrontEnd::retune() {
+// A demod() of n samples begins. The channel filter is as decode() last wanted it: its middle goes to 0 (the mixer), and
+// comes back onto the discriminator's output: that much, in MHz, is what this returns.
+// The output is sized once, and not emptied first: a vector that comes in this long, as the radio's blocks do (their
+// buffers go round, analog_queue.h), is then not filled with zeros ahead of the discriminator's own writes. (Grown
+// chunk by chunk from nothing, it would be 16 KiB of zeros a bank.)
+float FrontEnd::begin(size_t n, Demodulated &out, const StreamCut &cut) {
   if (_chan && _chan->retune()) tune(_shift + _chan->centre() * 1e6);
-  return _chan ? _chan->centre() : 0.f;
+  // One output a sample, or at 40 MS/s one for each even place of the halfband's windows among the n (the first of
+  // those is sample _phase)
+  const size_t made = _decimate ? (n + 1 - static_cast<size_t>(_phase)) / 2 : n;
+  out.d.resize(made);
+  out.noisy.clear();
+  out.holes.clear();
+  out.cut = cut;
+  out.t_end = 0;
+  if (!_chan) return 0;
+  const bool wanted = _picture.load(std::memory_order_relaxed).follow_carrier && _chan->in();
+  _follow = wanted ? _period.load(std::memory_order_relaxed) : 0;
+  if (_follow > 0) {
+    out.noisy.assign((made + Demodulated::kMark - 1) / Demodulated::kMark, 0);
+    _track->lost(cut.lost, _follow);
+  } else {
+    _track->stop();
+  }
+  return _chan->centre();
 }
 
 // The discriminator's output, rad a sample, in MHz.
@@ -58,63 +80,36 @@ cf FrontEnd::next_chunk(int m, cf mean) {
   return rot;
 }
 
-namespace {
-// Branch-free atan2 (a polynomial, max error ~1e-4 rad) so the discriminator's loops vectorise. In three steps,
-// each a loop of its own there: the ratio of the smaller of |x| and |y| to the larger (the divide), that ratio's
-// angle (the polynomial), and the angle put where (x, y) is, times k.
-struct Atan {
-  float p3, p2, p1, half_pi, pi, tiny;
-};
-// (Read from memory once a call, which volatile sees to: as literals in the loops, each is made again from an
-// integer at every pass on arm64, six instructions more for four outputs.)
-const volatile Atan kAtan = {-0.0464964749f, 0.15931422f, -0.327622764f, 1.57079637f, 3.14159274f, 1e-20f};
-inline float atan_ratio(float y, float x, const Atan &c) {
-  const float ax = std::fabs(x), ay = std::fabs(y);
-  const float mx = ax > ay ? ax : ay, mn = ax > ay ? ay : ax;
-  return mn / (mx + c.tiny);
+// The marks of the ny outputs from `at` on, by the one in the middle of each kMark.
+void FrontEnd::mark(size_t at, int ny, Demodulated &out) const {
+  constexpr size_t kMark = Demodulated::kMark;
+  if (_follow <= 0) return;
+  const uint8_t *noisy = _track->noisy();
+  const size_t end = at + static_cast<size_t>(ny);
+  for (size_t m = at / kMark; m < out.noisy.size() && m * kMark + kMark / 2 < end; m++)
+    if (const size_t i = m * kMark + kMark / 2; i >= at) out.noisy[m] = noisy[i - at];
 }
-inline float atan_small(float a, const Atan &c) {
-  const float s = a * a;
-  return ((c.p3 * s + c.p2) * s + c.p1) * s * a + a;
-}
-// (under the x axis the angle is the other way: times -k there, which is the angle negated and then times k to
-// the bit, and one operation less)
-inline float atan_place(float r, float y, float x, float k, const Atan &c) {
-  r = std::fabs(y) > std::fabs(x) ? c.half_pi - r : r;
-  r = x < 0 ? c.pi - r : r;
-  return r * (y < 0 ? -k : k);
-}
-// atan2(y, x) k, the three steps for one output
-inline float atan2_bf(float y, float x, float k, const Atan &c) {
-  return atan_place(atan_small(atan_ratio(y, x, c), c), y, x, k, c);
-}
-}  // namespace
 
-void FrontEnd::demod(const IqBlock &x, std::vector<float> &out) {
-  if (!x.half) return demod(x.iq.data(), x.iq.size(), out);
+void FrontEnd::demod(const IqBlock &x, Demodulated &out, const StreamCut &cut) {
+  if (!x.half) return demod(x.iq.data(), x.iq.size(), out, cut);
 #if defined(__aarch64__)
-  const size_t n = x.size();
-  out.resize((n + 1 - static_cast<size_t>(_phase)) / 2);  // (as below, at 40 MS/s)
-  const float centre = retune(), k = to_mhz();
-  float *d = out.data();
-  for (size_t at = 0; at < n; at += kTab) {
+  const float centre = begin(x.size(), out, cut), k = to_mhz();
+  size_t done = 0;  // outputs so far
+  for (size_t at = 0, n = x.size(); at < n; at += kTab) {
     const int m = static_cast<int>(std::min<size_t>(n - at, kTab));
     const HalfSamples in = {x.r.data() + at, x.i.data() + at};
     const cf rot = next_chunk(m, HalfDemod::mean(in, m));
-    d += _half_demod->run(in, m, _phase, _dc, rot, _tr.data(), _ti.data(), k, centre, d);
+    const int ny = _half_demod->run(in, m, _phase, _dc, rot, _tr.data(), _ti.data(), k, centre, _follow,
+                                    out.d.data() + done);
+    mark(done, ny, out);
+    done += static_cast<size_t>(ny);
   }
 #endif
 }
 
-void FrontEnd::demod(const cf *xs, size_t n, std::vector<float> &out) {
-  // One output a sample, or at 40 MS/s one for each even place of the halfband's windows among the n (the first of
-  // those is sample _phase). Sized once, and not emptied first: a vector that comes in this long, as the radio's
-  // blocks do (their buffers go round, decode_queue.h), is then not filled with zeros ahead of the discriminator's
-  // own writes. (Grown chunk by chunk from nothing, it would be 16 KiB of zeros a bank.)
-  out.resize(_decimate ? (n + 1 - static_cast<size_t>(_phase)) / 2 : n);
-  float *d = out.data();
-  const float centre = retune(), k = to_mhz();
-  const Atan at = {kAtan.p3, kAtan.p2, kAtan.p1, kAtan.half_pi, kAtan.pi, kAtan.tiny};
+void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &cut) {
+  const float centre = begin(n, out, cut), k = to_mhz();
+  size_t done = 0;  // outputs so far
   // The channel filter wants room for its history in front of each chunk it is given: in front of the mixed samples,
   // or at 40 MS/s of the decimated ones.
   constexpr int P = ChannelFilter::kHistory;
@@ -122,8 +117,10 @@ void FrontEnd::demod(const cf *xs, size_t n, std::vector<float> &out) {
   // (the arrays' room in front is made from the halfband's length, in the constructor: enough for the channel
   // filter's history while that filter has no more taps than the halfband)
   static_assert(P <= kHb - 1);
-  for (int m, ny; n > 0; d += ny, xs += m, n -= m) {  // (a chunk: m samples in, ny outputs)
+  // (a chunk: m samples in, ny outputs at d)
+  for (int m, ny; n > 0; mark(done, ny, out), done += static_cast<size_t>(ny), xs += m, n -= m) {
     m = static_cast<int>(std::min<size_t>(n, kTab));
+    float *d = out.d.data() + done;
     float sr = 0, si = 0;
     for (int i = 0; i < m; i++) {
       sr += xs[i].real();
@@ -135,7 +132,7 @@ void FrontEnd::demod(const cf *xs, size_t n, std::vector<float> &out) {
     const float *tr = _tr.data(), *ti = _ti.data();
 #if defined(__aarch64__)
     if (_half_demod) {  // (at 40 MS/s in 16-bit floats, from here to the output)
-      ny = _half_demod->run(FloatSamples{xs}, m, _phase, _dc, rot, tr, ti, k, centre, d);
+      ny = _half_demod->run(FloatSamples{xs}, m, _phase, _dc, rot, tr, ti, k, centre, _follow, d);
       continue;
     }
 #endif
@@ -232,39 +229,25 @@ void FrontEnd::demod(const cf *xs, size_t n, std::vector<float> &out) {
       // written when that chunk starts at an odd place: its first sample goes there)
       for (float *v : {er, ei, cr, ci}) std::memmove(v, v + ny, E * sizeof(float));
     }
+    if (ny == 0) continue;
     // ... or with the channel filter what that makes of them
-    if (_chan && ny > 0) {
+    if (_chan) {
       _chan->look(fr + P, fq + P, ny);  // (now and then, the spectrum: where the carrier goes)
       const ChannelFilter::Stream f = _chan->run(fr, fq, ny);
-      yr = f.r;
-      yi = f.q;
-    }
-    float lr = _prev.real(), li = _prev.imag();
-    if (ny > 0) {
-      d[0] = atan2_bf(yi[0] * lr - yr[0] * li, yr[0] * lr + yi[0] * li, k, at);
-      // The rest a block at a time, in three loops: each sample times the conjugate of the one before and that
-      // product's ratio (atan_ratio), the ratios' angles (atan_small), the angles in place and in MHz
-      // (atan_place). In one loop, an output's operations hang on each other in a row some 75 cycles long on a
-      // phone's core, with the divide in the middle, and the core has to get through it before it can begin the
-      // next four outputs (LG G7: 59 cycles for four outputs; in two loops 44, in three 38).
-      constexpr int kBlock = 128;
-      float re[kBlock], im[kBlock], ratio[kBlock];
-      for (int b = 1; b < ny; b += kBlock) {
-        const int nb = std::min(kBlock, ny - b);
-        const float *r = yr + b, *q = yi + b;
-        for (int i = 0; i < nb; i++) {
-          re[i] = r[i] * r[i - 1] + q[i] * q[i - 1];
-          im[i] = q[i] * r[i - 1] - r[i] * q[i - 1];
-          ratio[i] = atan_ratio(im[i], re[i], at);
-        }
-        for (int i = 0; i < nb; i++) ratio[i] = atan_small(ratio[i], at);
-        float *o = d + b;
-        for (int i = 0; i < nb; i++) o[i] = atan_place(ratio[i], im[i], re[i], k, at);
+      const float *r = _past_r.take(f.r, ny), *q = _past_q.take(f.q, ny);
+      if (_follow > 0) {  // (the carrier followed: from here to the output. The filter is half its length late.)
+        constexpr int kThen = P - ChannelFilter::kHistory / 2;
+        _track->demod(r, q, fr + kThen, fq + kThen, ny, _follow, _chan->taps(), centre, d);
+        continue;
       }
-      _prev = cf(yr[ny - 1], yi[ny - 1]);
-      if (centre != 0)
-        for (int j = 0; j < ny; j++) d[j] += centre;
+      // (not followed, the stream is only as late as if it were)
+      yr = r - CarrierTrack::kDelay, yi = q - CarrierTrack::kDelay;
+      _prev = cf(yr[-1], yi[-1]);
     }
+    discriminate(yr, yi, ny, _prev.real(), _prev.imag(), k, d);
+    _prev = cf(yr[ny - 1], yi[ny - 1]);
+    if (centre != 0)
+      for (int j = 0; j < ny; j++) d[j] += centre;
   }
 }
 

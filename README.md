@@ -139,6 +139,7 @@ While you drag a slider on the View tab, the menu steps aside so you can judge t
 | Analog: Hold torn lines | Lines torn by interference, or lost for a frame or two, show the picture before. Off saves processing | On |
 | Analog: Auto levels | Adjust the white/black point based on the video feed, increases contrast without clipping | On |
 | Analog: Noise filter | Reduces colour speckle and grain. Needs the comb filter. Off saves processing | On |
+| Analog: Weak signal recovery | Brings shapes back out of the static when the signal is weak, a little softer. Off saves processing | On |
 | Max screen Hz | Holds the screen at its fastest refresh rate | On |
 | Vsync | Shows only complete pictures. Off, each part of the picture is drawn as soon as it is decoded | Off |
 | HDZero: Show OSD | The flight controller's OSD over an HDZero picture | On |
@@ -187,6 +188,8 @@ Tested using a 240fps recording, glass to screen latency using a flashing LED
 - **Developer options**, under the numbers, saves things worth sending with a bug report to **Download/fpvDROID**:
   an IQ capture (2, 5 or 10 seconds of the channel as the adapter sends it, both antennas, with the app's logs, in
   one .zip: about 100 to 200 MB a second at 40 MS/s, losslessly packed) and the app's logs alone, as one text file.
+  **Repeat captures** takes one capture after another until you press Stop, each starting 2 seconds after the last
+  one is saved.
 
 ### Recording
 

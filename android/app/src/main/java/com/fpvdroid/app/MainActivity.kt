@@ -173,8 +173,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * open; KEY= removes one), [--ez soak true] (a 40 MS/s stream test after every open instead of watching: how long
      * the link holds up, open after open).
      * IQ capture: [--es pack NAME] (a recording in the app's folder, NAME.pk48, NAME.json and the rest, made into
-     * NAME.zip in Download/fpvDROID as the Signal tab's IQ capture does: DevTools.saveRecording; NAME's files go once
-     * it is).
+     * NAME.zip in Download/fpvDROID as the Signal tab's IQ capture does: DevTools.pack; NAME's files go once it is).
      */
     private fun handleIntent(i: Intent?) {
         i ?: return
@@ -218,7 +217,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         }
         i.getStringExtra("pack")?.let { name ->
             engine.log("debug: pack $name")
-            dev.saveRecording(File(dataDir(), name).absolutePath)
+            dev.pack(File(dataDir(), name).absolutePath)
         }
         if (i.hasExtra("record")) {
             val secs = i.getFloatExtra("record", 3f).toDouble()
@@ -470,13 +469,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onDvrCount() = dvr.keepAndCountClips()
 
     // ---------------------------------------------------------------------------------------- developer options
-    override fun onCapture(seconds: Double) {
-        dev.startCapture(seconds)
+    override fun onCapture(seconds: Double, again: Boolean) {
+        dev.startCapture(seconds, again)
         refresh()
     }
 
-    override fun onCancelCapture() {
-        dev.cancelCapture()
+    override fun onStopCapture() {
+        dev.stopCapture()
         refresh()
     }
 
@@ -720,9 +719,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 undecoded != null -> base.copy(tone = Tone.WARN, headline = where, detail = undecoded,
                     stats = "$undecoded\n$stats")
                 // again on the Signal tab (a small screen may cut the status line short), with analog's sample rate
-                // there too (HDZero is at 40 MS/s whatever)
-                overloaded -> overloadAdvice(st.hdzero).let { advice ->
-                    val signalTab = if (st.hdzero) advice else "$advice ${getString(R.string.overload_rate_advice)}"
+                // there too (HDZero is at 40 MS/s whatever, and Weak signal recovery takes as long at 20)
+                overloaded -> getString(overloadAdvice(st)).let { advice ->
+                    val rateHelps = !st.hdzero && !weakSignalFillsIt(st)
+                    val signalTab = if (rateHelps) "$advice ${getString(R.string.overload_rate_advice)}" else advice
                     base.copy(tone = Tone.WARN, headline = where, detail = advice, stats = "$signalTab\n$stats")
                 }
                 v != null && locked -> base.copy(tone = Tone.LIVE, headline = where, detail = words.picture(v, st.snrDb))
@@ -736,12 +736,17 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     /**
      * What a phone that can't keep up is told, for an HDZero watch or an analog one: Diversity to Best only from
-     * Combine (on Best, HDZero has nothing left to suggest).
+     * Combine (on Best, HDZero has nothing left to suggest), and Weak signal recovery where that is what fills it.
      */
-    private fun overloadAdvice(hdzero: Boolean): String = getString(when (settings.diversity) {
-        Diversity.COMBINE -> if (hdzero) R.string.hdzero_overload_advice else R.string.overload_advice
-        Diversity.BEST -> if (hdzero) R.string.hdzero_overload_advice_on_best else R.string.overload_advice_on_best
-    })
+    private fun overloadAdvice(st: RadioStatus): Int = when {
+        weakSignalFillsIt(st) -> R.string.overload_advice_weak_signal
+        settings.diversity == Diversity.COMBINE ->
+            if (st.hdzero) R.string.hdzero_overload_advice else R.string.overload_advice
+        else -> if (st.hdzero) R.string.hdzero_overload_advice_on_best else R.string.overload_advice_on_best
+    }
+
+    /** The fullest thread is the one Weak signal recovery works on: no other switch makes that one's work less. */
+    private fun weakSignalFillsIt(st: RadioStatus) = !st.hdzero && keepingUp.demodFilled && settings.weakSignal
 
     /** The radio is on [mhz] by its own choice (after a scan), as HDZero or not: the picker and the saved channel follow. */
     private fun adoptChannel(mhz: Double, hdz: Boolean) {

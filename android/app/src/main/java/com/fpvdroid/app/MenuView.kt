@@ -118,10 +118,11 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         /** The DVR tab wants the clips kept within the space set for them and counted ([setDvrClips]): it was opened,
          * or that space ([Settings.dvrKeepGb]) was changed. */
         fun onDvrCount() {}
-        /** Developer options: capture the next [seconds] of the watched channel's IQ ([DevTools.startCapture]). */
-        fun onCapture(seconds: Double) {}
-        /** ... take back a capture still waiting for samples. */
-        fun onCancelCapture() {}
+        /** Developer options: capture the next [seconds] of the watched channel's IQ, and [again] and again until
+         * [onStopCapture] ([DevTools.startCapture]). */
+        fun onCapture(seconds: Double, again: Boolean) {}
+        /** ... no more of them after the one under way; one still waiting for samples is taken back. */
+        fun onStopCapture() {}
         /** ... save the logs to the phone. */
         fun onSaveLogs() {}
         /** ... show the folder they are saved to. */
@@ -830,6 +831,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         p.addView(toggle(R.string.auto_levels, R.string.auto_levels_detail, s.autoLevels) { s.autoLevels = it })
         p.addView(divider(context))
         p.addView(toggle(R.string.noise_filter, R.string.noise_filter_detail, s.noiseFilter) { s.noiseFilter = it })
+        p.addView(divider(context))
+        p.addView(toggle(R.string.weak_signal, R.string.weak_signal_detail, s.weakSignal) { s.weakSignal = it })
         p.addView(divider(context))
         maxHzRow = toggle(R.string.max_screen_hz, R.string.max_screen_hz_detail, s.maxScreenHz) { s.maxScreenHz = it }
         p.addView(maxHzRow)

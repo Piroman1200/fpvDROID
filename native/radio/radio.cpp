@@ -15,11 +15,6 @@
 
 namespace kp {
 
-int64_t now_ms() {
-  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
-      .count();
-}
-
 namespace {
 constexpr double kCapture = 0.09;    // s of IQ per scan step (60 ms acquisition + ~300 lines)
 constexpr double kPsdSpan = 0.012;   // s of it for the spectrum
@@ -117,7 +112,7 @@ void Radio::open(int fd) {
     _open = true;
     _mode = Mode::Idle;
     _mode_epoch++;
-    _hdz_lost = 0;
+    _watch_lost = 0;
     _req_hz = s.freq;
     _req_rate = s.rate_sel;
     _fb.adapter_opened();
@@ -133,13 +128,11 @@ void Radio::open(int fd) {
     std::lock_guard<std::mutex> l(_rxm);
     _rx = std::move(rx);
   }
-  _decq.reset_dropped();
   _gate.reset();
   _faults_seen = 0;
   _started = false;
   _combiner.new_adapter();
   _dsp = std::thread([this] { dsp_loop(); });
-  _decoder = std::thread([this] { decode_loop(); });
   _rx->start([this](const uint8_t *b, size_t n, const wsdr::BankMeta &m) { on_bank(b, n, m); });
   _started = true;
 }
@@ -149,11 +142,7 @@ void Radio::close() {
   _qcv.notify_all();
   if (_rx) _rx->stop();
   if (_dsp.joinable()) _dsp.join();
-  end_hdz();
-  _decq.wake();
-  if (_decoder.joinable()) _decoder.join();
-  _decq.clear();
-  _fe.reset();
+  end_watch();
   _rec.close();  // a recording cut short: what was taken stays (its own threads write it out), its .json saying so
   // out of status_json()'s sight first, then closed: closing can take a while, and a status poll (the app's
   // main thread) must not wait for it
@@ -383,9 +372,8 @@ void Radio::dsp_loop() {
     _epoch_seen = epoch;
     if (fresh) {
       // a mode change: set the radio up for it (a new watch builds a new decoder)
-      _fe.reset();
+      end_watch();
       _watch_order.reset();
-      end_hdz();
       if (mode != Mode::Watch) _fb.watch_ended();
       switch (mode) {
       case Mode::Watch: begin_watch(); break;
@@ -444,6 +432,7 @@ void Radio::begin_watch() {
   if (kind == Kind::Hdz) return begin_watch_hdz(hz);
   KP_LOGI("radio: watch %.3f MHz at %.0f MS/s", hz / 1e6, wsdr::Receiver::rate_of(rate) / 1e6);
   _fb.watch_started(now_ms(), may_fall_back);
+  _port_resets_seen = _rx->status().port_resets;
   _gain.watch_started(hz);
   _snr_psd.reset();
   _snr_t_ms = 0;
@@ -502,23 +491,40 @@ void Radio::note_faults(const wsdr::RxStatus &st) {
 
 // A new carrier or rate: a new decoder. No weights or noise estimates from the last one either, and the paths'
 // time offset is measured again (it is a number of samples, so it depends on the rate).
-void Radio::new_front_end(const Bank &b) {
-  DecoderOpts o;
-  _helps.fill(o);
-  _fe = std::make_shared<FrontEnd>(b.fs, b.shift_hz, _gate.sink(), o, _picture.load(), _gate.keeper());
-  _fe_fs = b.fs;
-  _fe_shift = b.shift_hz;
+void Radio::new_analog_watch(const Bank &b) {
+  end_watch();
+  AnalogWatch::Setup setup{b.fs, b.shift_hz, {}, _fast_cores};
+  _helps.fill(setup.opts);
+  auto made = std::make_unique<AnalogWatch>(setup, _picture, _gate, _cores_back);
   _combiner.reset({b.fs, b.shift_hz});
   _repair.new_stream();
+  std::lock_guard<std::mutex> l(_m);
+  _analog = std::move(made);
+}
+
+// Out of the status's sight first (the threads take a moment to end), with what it lost kept for the status's count.
+void Radio::end_watch() {
+  std::unique_ptr<AnalogWatch> analog;
+  std::unique_ptr<HdzWatch> hdz;
+  std::lock_guard<std::mutex> l(_m);
+  if (_analog) _watch_lost += _analog->lost();
+  if (_hdz) _watch_lost += _hdz->lost();
+  analog = std::move(_analog);
+  hdz = std::move(_hdz);
 }
 
 // The stream restarted with the same settings: the decoder is kept, and re-phases onto the new stream within a
 // few lines (HDZero's locks again within a frame). True: one restart too many for 40 MS/s (FallbackPolicy; never in
-// an HDZero watch).
+// an HDZero watch). One for a reset of the USB port is not held against the rate.
 bool Radio::stream_restarted(const Bank &b, int64_t t_ms) {
-  std::string why;
-  if (_rx) why = _rx->status().last_fault;
-  KP_LOGW("radio: stream restarted (gen %u, %s), decoder keeps going", b.gen, why.c_str());
+  const wsdr::RxStatus st = _rx ? _rx->status() : wsdr::RxStatus{};
+  const bool port_reset = st.port_resets != _port_resets_seen;
+  KP_LOGW("radio: stream restarted (gen %u, %s%s), decoder keeps going", b.gen, st.last_fault.c_str(),
+          port_reset ? "; the USB port was reset" : "");
+  if (port_reset) {
+    _port_resets_seen = st.port_resets;
+    _fb.port_reset(t_ms);
+  }
   return _fb.stream_restarted(t_ms, b.fs);
 }
 
@@ -529,8 +535,8 @@ bool Radio::blocks_lost(const Bank &b, int64_t t_ms) {
   double load;
   {
     std::lock_guard<std::mutex> l(_m);
-    // the DSP thread, or the decoding after it: the analog decode thread, or an HDZero watch's busiest thread
-    load = std::max(_load, _hdz ? _hdz->load() : _dload);
+    // the DSP thread, or the watch's busiest thread after it
+    load = std::max({_load, _hdz ? _hdz->load() : 0, _analog ? _analog->load() : 0});
   }
   return _fb.blocks_lost(t_ms, b.fs, _rx->status().drops, load);
 }
@@ -538,7 +544,7 @@ bool Radio::blocks_lost(const Bank &b, int64_t t_ms) {
 // The watch does not hold up at 40 MS/s (FallbackPolicy has it at 20 MS/s from here on): the bank in hand is
 // from the old stream, the next ones come at 20 MS/s to a new decoder.
 void Radio::fall_back(double hz) {
-  _fe.reset();
+  end_watch();
   _watch_order.reset();
   tune(hz, 2, true);  // as a watch: off-centre tuning picks the centre for 20 MS/s
 }
@@ -577,45 +583,6 @@ void Radio::measure_snr(const std::vector<cf> &iq, double fs, double centre_hz, 
   std::lock_guard<std::mutex> l(_m);
   _snr_db = c.snr_db;
   _carrier_hz = c.centre_hz ? centre_hz + *c.centre_hz : 0;
-}
-
-void Radio::decode_loop() {
-  boost_thread("decode");
-  CoreKeeper cores("decode", _fast_cores);
-  std::shared_ptr<FrontEnd> cur;
-  double busy = 0;
-  int64_t t0 = now_ms();
-  while (!_stop) {
-    DemodBlock blk;
-    if (!_decq.pop(blk, 200, _stop)) continue;
-    const auto ta = std::chrono::steady_clock::now();
-    if (blk.fe != cur) {
-      cur = blk.fe;
-      _frames_at_last = 0;
-      _fps_t0_ms = now_ms();
-    }
-    if (blk.gap) _gate.gap(now_ms());  // the frame this block is in is torn, and the next while the decoder re-phases
-    cur->lost(blk.lost);               // (samples lost before it: the decoder runs on over them, as over its holes)
-    cur->decode(blk.d, blk.t_sampled, blk.holes);
-    busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - ta).count();
-    _decq.recycle(std::move(blk));
-    const int64_t t = now_ms();
-    if (t - _fps_t0_ms >= 1000) {
-      const auto s = cur->stats();
-      std::lock_guard<std::mutex> l(_m);
-      _vstats = s;
-      _fps = static_cast<float>((s.frames - _frames_at_last) * 1000.0 / (t - _fps_t0_ms));
-      _frames_at_last = s.frames;
-      _fps_t0_ms = t;
-    }
-    if (t - t0 >= 1000) {
-      if (cores.look()) _cores_back++;  // (as the DSP thread's; here with the first block after a pause)
-      std::lock_guard<std::mutex> l(_m);
-      _dload = busy / ((t - t0) / 1000.0);
-      busy = 0;
-      t0 = t;
-    }
-  }
 }
 
 // The steps of a scan or of a sweep's pass, from the first, each capture first just enough for the spectrum.

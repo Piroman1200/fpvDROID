@@ -3,13 +3,14 @@
 //
 //   kp_replay REC.cs16 [--offset HZ] [--start S] [--seconds S] [--cnr DB] [--fs HZ] [--mix HZ] [--flash MHZ]
 //             [--as20] [--frames] [--woven] [--comb] [--smooth] [--hold-torn] [--auto-levels] [--noise-filter]
+//             [--follow]
 //             [--no-levels] [--no-flywheel] [--no-hold] [--no-coast] [--coast-s S] [--no-filter] [--grid FILE] [-v]
 //             [--filter-in] [--no-filter-colour] [--demod-float]
 //             [--loop N] [--fade T:DB,T:DB,...] [--fade-every S] [--drop T:N,T:N,...] [--seq REC.seq] [--joined]
 //             [--fades N] [--fade-ms MS] [--fade-db DB]
 //             [--undc | --no-undc] [--undc-us US] [--undc-fixed] [--holes N [--hole-zeros] | --lose-banks N]
-//   --comb, --smooth, --hold-torn, --auto-levels, --noise-filter: the picture switches of video.h (comb filter, smooth
-//   lines, hold torn lines, auto levels, noise filter).
+//   --comb, --smooth, --hold-torn, --auto-levels, --noise-filter, --follow: the picture switches of video.h (comb
+//   filter, smooth lines, hold torn lines, auto levels, noise filter, weak signal recovery).
 //   --as20: a 40 MS/s recording as the adapter delivers it at 20 MS/s: through the chip's 20 MHz receive filter, then
 //   every other sample (Adapter20 below). So of the noise of --cnr and --fade, which is the 40 MS/s stream's, what that filter passes lands in it.
 //   --mix HZ: the recording shifted by HZ first (scanner edge tests). --fs HZ: for a recording without a .json.
@@ -41,7 +42,7 @@
 //   Where they step over banks, the stream lost those while the recording was made, and their samples are not in
 //   it. --start from a whole bank (8192 samples).
 //   What goes missing (--drop, --seq) the decoder is told of, as the app's watch tells it of lost banks and its decode
-//   thread of a block it drops (FrontEnd::lost; a hole of up to FrontEnd::kLostMostS, as the app): it runs its grid
+//   thread of a block it drops (Demodulated::cut; a hole of up to FrontEnd::kLostMostS, as the app): it runs its grid
 //   on over them. --joined: not told, the stream joined over them, as the app was before (a hole moves the grid, the
 //   decoder finds it again a few lines later).
 //   --fades N: deep fades at random times, as when the quad flies through a multipath null or behind something: N a
@@ -237,11 +238,13 @@ int main(int argc, char **argv) {
     else if (k == "--smooth") pic.smooth_lines = true;
     else if (k == "--hold-torn") pic.hold_torn = true;
     else if (k == "--noise-filter") pic.noise_filter = true;
+    else if (k == "--follow") pic.follow_carrier = true;
     else if (k == "-v") set_log_debug(true);
     else if (k[0] != '-') file = k;
     else {
       std::fprintf(stderr, "usage: kp_replay REC.cs16 [--offset HZ] [--start S] [--seconds S] [--cnr DB] [--fs HZ] [--mix HZ] [--flash MHZ]\n"
                            "       [--as20] [--frames] [--woven] [--comb] [--smooth] [--hold-torn] [--auto-levels] [--noise-filter]\n"
+                           "       [--follow]\n"
                            "       [--no-levels] [--no-flywheel] [--no-hold] [--no-coast] [--coast-s S] [--no-filter]\n"
                            "       [--filter-in] [--no-filter-colour] [--grid FILE] [-v]\n"
                            "       [--loop N] [--fade T:DB,T:DB,...] [--fade-every S] [--drop T:N,T:N,...] [--seq REC.seq] [--joined]\n"
@@ -394,11 +397,11 @@ int main(int argc, char **argv) {
       if (hit(b)) drops.emplace_back(static_cast<double>((b - lost++) * kBank) / fs, static_cast<double>(kBank));
   size_t holed = 0;
   uint32_t hole_seed = 1;
-  std::vector<FrontEnd::Stretch> told;  // the block's output its holes reach, for the decoder
+  std::vector<Demodulated::Stretch> told;  // the block's output its holes reach, for the decoder
   std::optional<RandomFades> random_fades;
   if (fades.per_s > 0) random_fades.emplace(fades, fs);
   FILE *grid = grid_file.empty() ? nullptr : std::fopen(grid_file.c_str(), "w");
-  std::vector<float> dbuf;
+  Demodulated block;
   double t_demod = 0, t_decode = 0, flash_ph = 0;
   size_t done = 0, next_report = static_cast<size_t>(fs);
   uint64_t last_frames = 0;
@@ -466,7 +469,8 @@ int main(int argc, char **argv) {
     const size_t n = next_block(std::min<size_t>(65536, total - done));
     if (!n) break;
     // the samples missing before this block, to the decoder as discriminator output (--joined: none)
-    if (lost && !joined) fe.lost(static_cast<uint64_t>(std::llround(static_cast<double>(lost) * fe.fs_demod() / fs)));
+    const StreamCut cut = {
+        .lost = joined ? 0 : static_cast<uint64_t>(std::llround(static_cast<double>(lost) * fe.fs_demod() / fs))};
     lost = 0;
     if (flash != 0)
       for (size_t i = 0; i < n; i++) {
@@ -505,9 +509,10 @@ int main(int argc, char **argv) {
     t_dc += std::chrono::duration<double>(ta - tu).count();
     size_t nn = n;
     if (as20) nn = adapter20.run(x.data(), n);
-    fe.demod(x.data(), nn, dbuf);
+    fe.demod(x.data(), nn, block, cut);
+    block.holes = told;
     const auto tb = std::chrono::steady_clock::now();
-    fe.decode(dbuf, 0, told);
+    fe.decode(block);
     t_demod += std::chrono::duration<double>(tb - ta).count();
     t_decode += std::chrono::duration<double>(std::chrono::steady_clock::now() - tb).count();
     done += n;
