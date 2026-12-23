@@ -719,6 +719,11 @@ static void flat_colours_come_out_as_sent() {
         const BarDrawn d = bar_drawn(w.pics.back(), *tv, bar);
         const bool ok = d.off < 2 && d.m.ripple < 2;
         CHECK(ok);
+        if (tv == &kPalTv && !on && bar == 0) {
+          const BarDrawn first = bar_drawn(w.pics.back(), *tv, 0, 0, 12);
+          const bool first_line_ok = first.off < 4;
+          CHECK(first_line_ok);
+        }
         if (shown(ok))
           std::fprintf(stderr, "  %s bar %d, comb filter %s: drawn %.0f %.0f %.0f (ripple %.1f), sent %.0f %.0f %.0f: "
                        "off by %.1f\n", tv->std.name, bar, on ? "on" : "off", d.m.r, d.m.g, d.m.b, d.m.ripple, d.r, d.g,
@@ -757,44 +762,72 @@ static void a_third_of_the_burst_keeps_the_colour() {
 // they are what a decoder makes that had the switch that way all along. (Switched on, from the second after the frame
 // that the comb over frames looks back on: frame_comb.h.)
 static void the_comb_comes_and_goes_while_decoding() {
-  constexpr double kField = 1 / 59.94, kSettled = 2 * kField, kLooksBack = 2 * kField;  // seconds
-  constexpr double kOn = 0.14, kOff = 0.31;
-  const Signal &s = bars(kNtscTv).s;
-  std::vector<Picture> got;
-  FrontEnd fe(kFs, 0, [&](const Frame &f) {
-    const size_t bytes = static_cast<size_t>(f.width) * f.height * 4;
-    if (f.finished()) got.push_back(Picture{std::vector<uint8_t>(f.data, f.data + bytes), f.times});
-  }, DecoderOpts{}, PictureOpts{});
-  feed(fe, s, [&](size_t at) {
-    const double t = static_cast<double>(at) / kFs;
-    fe.set_picture(t >= kOn && t < kOff ? kComb : PictureOpts{});
-  });
-  const DecoderStats st = fe.stats();
-  const std::vector<Picture> &comb = bars(kNtscTv).comb.pics, &notch = bars(kNtscTv).notch.pics;
-  CHECK(st.acquisitions == 1 && st.losses == 0 && st.colour);
-  CHECK(got.size() >= 16 && got.size() == comb.size() && got.size() == notch.size());
-  if (got.size() != comb.size() || got.size() != notch.size()) return;
-  const auto furthest = [](const Picture &a, const Picture &b) {
-    int d = 0;
-    for (size_t k = 0; k < a.px.size(); k++) d = std::max(d, std::abs(a.px[k] - b.px[k]));
-    return d;
-  };
-  int before = 0, on = 0, off = 0;  // pictures checked in each stretch
-  bool ok = true;
-  for (size_t i = 0; i < got.size(); i++) {
-    const double t = got[i].times.t_last - kT0;  // when its last line was taken
-    const int dc = furthest(got[i], comb[i]), dn = furthest(got[i], notch[i]);
-    bool good = true;
-    if (t < kOn) before++, good = dn == 0;
-    else if (t >= kOn + kSettled + kLooksBack && t < kOff) on++, good = dc <= 3;
-    else if (t >= kOff + kSettled) off++, good = dn <= 3;
-    ok &= good;
-    if (shown(good))
-      std::fprintf(stderr, "  picture %zu (%.3f s): furthest from the comb filter's %d levels, from the notch chain's "
-                   "%d\n", i, t, dc, dn);
+  constexpr double kOn = 0.14;
+  for (const Tv *tv : kBothTv) {
+    const double kField = 1.0 / tv->std.field_hz();
+    const double kOff = tv->std.field_hz() < 55 ? 0.28 : 0.31;
+    const double settle_fields = tv->std.field_hz() < 55 ? 1.0 : 2.0;
+    const double kSettled = settle_fields * kField, kLooksBack = settle_fields * kField;
+    const Signal &s = bars(*tv).s;
+    std::vector<Picture> got;
+    FrontEnd fe(kFs, 0, [&](const Frame &f) {
+      const size_t bytes = static_cast<size_t>(f.width) * f.height * 4;
+      if (f.finished()) got.push_back(Picture{std::vector<uint8_t>(f.data, f.data + bytes), f.times});
+    }, DecoderOpts{}, PictureOpts{});
+    feed(fe, s, [&](size_t at) {
+      const double t = static_cast<double>(at) / kFs;
+      fe.set_picture(t >= kOn && t < kOff ? kComb : PictureOpts{});
+    });
+    const DecoderStats st = fe.stats();
+    const std::vector<Picture> &comb = bars(*tv).comb.pics, &notch = bars(*tv).notch.pics;
+    CHECK(st.acquisitions == 1 && st.losses == 0 && st.colour);
+    CHECK(got.size() >= 16 && got.size() == comb.size() && got.size() == notch.size());
+    if (got.size() != comb.size() || got.size() != notch.size()) continue;
+    const auto furthest = [](const Picture &a, const Picture &b) {
+      int d = 0;
+      for (size_t k = 0; k < a.px.size(); k++) d = std::max(d, std::abs(a.px[k] - b.px[k]));
+      return d;
+    };
+    int before = 0, on = 0, off = 0;
+    bool ok = true;
+    for (size_t i = 0; i < got.size(); i++) {
+      const double t = got[i].times.t_last - kT0;
+      const int dc = furthest(got[i], comb[i]), dn = furthest(got[i], notch[i]);
+      bool good = true;
+      if (t < kOn) before++, good = dn == 0;
+      else if (t >= kOn + kSettled + kLooksBack && t < kOff) on++, good = dc <= 3;
+      else if (t >= kOff + kSettled) off++, good = dn <= 3;
+      ok &= good;
+      if (shown(good))
+        std::fprintf(stderr, "  %s picture %zu (%.3f s): furthest from comb %d, from notch %d\n",
+                     tv->std.name, i, t, dc, dn);
+    }
+    CHECK(ok);
+    CHECK(before >= 3 && on >= 4 && off >= 3);
   }
-  CHECK(ok);
-  CHECK(before >= 3 && on >= 4 && off >= 3);
+}
+
+// A missing PAL picture row must break the one-line delay history; decoding and colour must recover on the next row.
+static void pal_delay_recovers_after_a_missing_row() {
+  const Tv &tv = kPalTv;
+  Signal s = bars(tv).s;
+  const size_t line_samples = static_cast<size_t>(std::llround(tv.line_us * kUs * kFs));
+  constexpr size_t missing_line = 150;
+  const size_t from = missing_line * line_samples;
+  CHECK(from + line_samples <= s.d.size());
+  if (from + line_samples > s.d.size()) return;
+  std::fill(s.d.begin() + static_cast<std::ptrdiff_t>(from),
+            s.d.begin() + static_cast<std::ptrdiff_t>(from + line_samples), kBlank);
+  const Watched w = watched(s, PictureOpts{});
+  CHECK(w.st.acquisitions == 1 && w.st.losses == 0 && w.st.colour);
+  CHECK(w.st.lines_lost > 0);
+  CHECK(!w.pics.empty());
+  if (!w.pics.empty()) {
+    const double off = bars_off(w.pics.back(), tv);
+    CHECK(off < 3);
+    if (shown(off < 3))
+      std::fprintf(stderr, "  PAL after a missing row: colour remains within %.1f levels of the bars\n", off);
+  }
 }
 
 // The filters run a piece of samples ahead of the pulse tracking, and a change to them falls on a sample inside a
@@ -970,6 +1003,7 @@ int main() {
   flat_colours_come_out_as_sent();
   a_third_of_the_burst_keeps_the_colour();
   the_comb_comes_and_goes_while_decoding();
+  pal_delay_recovers_after_a_missing_row();
   the_pieces_do_not_show_in_the_picture();
   the_sync_path_four_samples_a_step();
   highlights_over_the_standard_white_are_kept();

@@ -40,6 +40,8 @@ public:
   LineDrawer(int width, double fs, const FilterColour &filter);
   // Forgets the line before (PAL-D).
   void set_std(const VideoStd &s);
+  // A different picture path may have been active for several lines; do not reuse stale PAL-D or calm colour.
+  void forget();
   // The line into row (`width` RGBX pixels): luma between the two samples either side of each pixel, chroma
   // likewise, turned onto the burst's phase and scaled, PAL-D averaged with the line before, to RGB. Pixels
   // whose samples are not in the rings (past the stream's end, or too far back) are black. With the channel
@@ -76,6 +78,9 @@ private:
   static constexpr int kSizedTaps = 4;
   int _w;
   double _fs;
+  bool _pal_prev_valid = false;
+  int _pal_field = -1;
+  int64_t _pal_k = -1;
   const FilterColour &_filter;
   double _a0 = 0, _aw = 0;  // the picture's start after the line's, and its width, in samples
   bool _pal = false;

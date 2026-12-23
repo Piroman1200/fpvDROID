@@ -215,6 +215,7 @@ private:
   std::unique_ptr<LineSeparator> sep;
   bool comb = false;          // the lines go through it (refresh_switches)
   uint64_t stream_epoch = 0;  // bumped where the sample stream may have jumped: lines across it don't comb
+  uint64_t drawer_reset_at = UINT64_MAX;  // sample where the notch path next changes; PAL-D resets on its first affected line
   BurstLock burst;  // fpvDROID: colour. The reference the lines' bursts give (PAL: and each line's V switch)
   PictureFilters filt;  // the sync path and the notch chain (the luma and colour paths), a piece ahead
   PictureFilters snap;  // ... as they were at sample snap_at of the piece in hand (filters_change)
@@ -510,6 +511,11 @@ private:
     // (filters_change), which no line across the change may be drawn from; and the lines the separator was holding
     // back (it draws each a line or two late) are not drawn: their rows keep what the picture before had.
     filters_change([&] { comb = pic.comb; });
+    // Lines can still be waiting for the pulse tracker when this switch is observed. Forget now,
+    // then forget once more at the first line whose samples cross the switch; otherwise a queued
+    // pre-switch line can repopulate PAL-D with chroma from the old picture path.
+    drawer.forget();
+    drawer_reset_at = n;
     stream_epoch++;
     sep->forget();
   }
@@ -677,6 +683,12 @@ private:
   // means each line's colour with the line drawn before it: the first after lost ones is drawn beside the picture, to
   // be that line for the next, and its row keeps the picture before, as theirs do.
   void notch_line(LineInfo &l, bool locked, bool hit) {
+    // The tracker can render lines after the filter switch was observed. Do not let a queued
+    // line ending before the switch become PAL-D history for the first line affected by it.
+    if (drawer_reset_at != UINT64_MAX && l.ls + T > static_cast<double>(drawer_reset_at)) {
+      drawer.forget();
+      drawer_reset_at = UINT64_MAX;
+    }
     l.colour = colour(filt.burst(R, l.ls), locked);
     const DrawParams p{levels.sign, l.levels.tip, l.levels.blank, filt.cdel()};
     uint32_t *row = row_to_draw(l.k, std_ == &kPal && was_lost(1));

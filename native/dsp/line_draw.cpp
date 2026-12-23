@@ -27,6 +27,9 @@ void LineDrawer::set_std(const VideoStd &s) {
   _calm_u.assign(cells, 0.f);
   _calm_v.assign(cells, 0.f);
   _calm_k = -2;
+  _pal_prev_valid = false;
+  _pal_field = -1;
+  _pal_k = -1;
   _px_off.resize(_w + kPad);
   for (int x = 0; x < _w + kPad; x++) _px_off[x] = _aw * x / _w;
   constexpr int kStretch = FilterColour::kStretch;
@@ -34,6 +37,19 @@ void LineDrawer::set_std(const VideoStd &s) {
   _sized.assign(static_cast<size_t>(_w / 4 + kStretch / 4 + 1), 1.f);
   for (int q = 0; q < kSizedTaps; q++)
     _sized_at[q] = static_cast<int>(std::lround(_aw * kStretch / _w * (2 * q + 1) / (2 * kSizedTaps)));
+}
+
+// A picture-path switch breaks PAL-D adjacency and the calm-colour history.
+void LineDrawer::forget() {
+  std::fill(_prev_u.begin(), _prev_u.end(), 0.f);
+  std::fill(_prev_v.begin(), _prev_v.end(), 0.f);
+  std::fill(_calm_u.begin(), _calm_u.end(), 0.f);
+  std::fill(_calm_v.begin(), _calm_v.end(), 0.f);
+  _calm_k = -2;
+  _calm_field = -1;
+  _pal_prev_valid = false;
+  _pal_field = -1;
+  _pal_k = -1;
 }
 
 // Without colour: each pixel the luma between the two samples either side, then to bytes. The interpolation and
@@ -109,11 +125,16 @@ void LineDrawer::draw_colour(uint32_t *row, const SampleRings &R, double base, B
       v4f u = -((cre * rr - cim * ri) * k), v = -((cre * ri + cim * rr) * k);
       if (pal) {
         if (pal_v) v = -v;
-        const v4f lu = load4(pu + x), lv = load4(pv + x);  // the line before
-        store4(pu + x, u);
-        store4(pv + x, v);
-        u = 0.5f * (u + lu);
-        v = 0.5f * (v + lv);
+        // The first PAL line after a standard or picture-path reset has no preceding line to average with.
+        // Use it as-is, but retain it as the delay line for the next picture line.
+        const v4f line_u = u, line_v = v;
+        if (_pal_prev_valid) {
+          const v4f lu = load4(pu + x), lv = load4(pv + x);
+          u = 0.5f * (u + lu);
+          v = 0.5f * (v + lv);
+        }
+        store4(pu + x, line_u);
+        store4(pv + x, line_v);
       }
       const v4u px = yuv_px(y, u, v);
       store_lanes(row + x, px, cnt);
@@ -124,6 +145,7 @@ void LineDrawer::draw_colour(uint32_t *row, const SampleRings &R, double base, B
   if (pal) {
     std::memcpy(pu + x1, after_u, sizeof after_u);
     std::memcpy(pv + x1, after_v, sizeof after_v);
+    _pal_prev_valid = x1 > x0;
   }
 }
 
@@ -228,6 +250,13 @@ void LineDrawer::draw(uint32_t *row, const SampleRings &R, const LineInfo &l, co
   // chroma comes out as -(U + jV)/2 against a burst of +1/2 (see fpv_sim.py's composite()). Not by the gain: the
   // colour stays as the signal has it (picture_levels.h)
   const LineColour &c = l.colour;
+  // PAL-D is a one-line delay: never average against a line from another field, across a missing
+  // row, or across a grey/calm-colour line. The line number is field-local, so field changes
+  // always start a fresh delay line.
+  const bool pal_delay_line = _pal && c.on && c.calm.share == 0;
+  if (!pal_delay_line || l.field != _pal_field || l.k != _pal_k + 1) _pal_prev_valid = false;
+  _pal_field = l.field;
+  _pal_k = l.k;
   const float k_uv = 0.215f / std::max(c.size, 1e-6f);
   const std::complex<float> rot = std::polar(1.f, static_cast<float>(-c.phase));
   // [x0, x1): the pixels whose samples are in the rings (a pixel's first sample only grows with x). The others,
