@@ -62,14 +62,22 @@ public:
   }
   int read(float *out, size_t n) {
     std::lock_guard<std::mutex> lock(m);
-    const size_t take = std::min(n, size);
-    for (size_t i = 0; i < take; ++i) out[i] = data[(head + i) % kCapacity];
+    // If the bounded FIFO overflowed, preserve elapsed audio time by emitting silence for the
+    // discarded samples before returning the newer PCM. This keeps DVR timestamps continuous.
+    const size_t silence = static_cast<size_t>(std::min<uint64_t>(n, dropped));
+    std::fill_n(out, silence, 0.f);
+    dropped -= silence;
+    const size_t take = std::min(n - silence, size);
+    for (size_t i = 0; i < take; ++i) out[silence + i] = data[(head + i) % kCapacity];
     head = (head + take) % kCapacity;
     size -= take;
-    return static_cast<int>(take);
+    return static_cast<int>(silence + take);
   }
-  int queued() { std::lock_guard<std::mutex> lock(m); return static_cast<int>(size); }
-  void clear() { std::lock_guard<std::mutex> lock(m); head = size = 0; }
+  int queued() {
+    std::lock_guard<std::mutex> lock(m);
+    return static_cast<int>(std::min<uint64_t>(size + dropped, static_cast<uint64_t>(INT32_MAX)));
+  }
+  void clear() { std::lock_guard<std::mutex> lock(m); head = size = dropped = 0; }
 private:
   std::mutex m;
   std::vector<float> data = std::vector<float>(kCapacity, 0.f);
