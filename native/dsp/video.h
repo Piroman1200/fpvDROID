@@ -222,6 +222,8 @@ struct PictureOpts {
   // out of the noise; at 6 to 9 dB some fine detail goes with it. demod() costs two to three times
   // as much while it is at work (radio/analog_watch.h).
   bool follow_carrier : 1 = false;
+  // Sparkle repair (Play RX, GPL-2.0): detect FM clicks from the carrier envelope and interpolate over them.
+  bool sparkle_repair : 1 = false;
 };
 
 // Low latency: how many field lines a strip (PictureOpts::strips) holds: ~2 ms of picture, 8 strips a field NTSC,
@@ -291,6 +293,11 @@ private:
   // the channel filter's history (_yr, _yi)
   std::vector<float> _er, _ei, _cr, _ci;
   std::vector<float> _yr, _yi;
+  std::vector<float> _env;  // carrier power for sparkle-click detection; allocated only while the setting is on
+  std::vector<float> _slip; // plain-discriminator output for click detection before carrier-follow correction
+  std::vector<cf> _float_iq; // fallback for half-float input when no native half-demod path is available
+  float _env_ref = 0;
+  bool _repair = false;
   int _phase = 0;                  // start of the next halfband window in the next chunk (0 or 1)
   Demodulated _fed;  // feed()'s block
   // At 40 MS/s on a core with 16-bit floats (DecoderOpts::half_floats): demod() in them. Null: in 32-bit floats.
@@ -305,6 +312,7 @@ private:
   float begin(size_t n, Demodulated &out, const StreamCut &cut);
   cf next_chunk(int m, cf mean);
   void mark(size_t at, int ny, Demodulated &out) const;
+  void mark_sparkles(Demodulated &out);
   float to_mhz() const;
   std::unique_ptr<AnalogDecoder> _dec;
   std::unique_ptr<ChannelFilter> _chan;  // the channel filter (channel_filter.h); null: none (DecoderOpts::channel_filter)

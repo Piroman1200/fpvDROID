@@ -33,6 +33,9 @@ struct Demodulated {
   // its block: kept in the front end for decode(), it was a later block's, and with the decoder 4 blocks behind 3.6
   // lines in a hundred more were not found.)
   std::vector<uint8_t> noisy = {};
+  // Per discriminator sample: 1 where the carrier-envelope/phase test found an FM click.
+  // Empty while Sparkle repair is off, so normal decoding pays no per-sample storage cost.
+  std::vector<uint8_t> bad = {};
   StreamCut cut = {};  // the stream before it
   // Stretches of d itself lost on the way, in turn: the holes of a bank the stream handed on short, as far as they
   // reach (FrontEnd::reached). The decoder runs on over them as over samples lost before a block, whatever they hold,

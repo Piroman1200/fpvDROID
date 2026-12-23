@@ -83,8 +83,10 @@ picture when the signal is too weak for its sync pulses to be found, and cleans 
 - **Comb filter** gives a sharper picture, with no rainbow fringes on the OSD and fine detail.
 - **Smooth lines** gives clean diagonals instead of stair steps.
 - **Auto levels** adjusts the black and white points to the camera, for more contrast without clipping.
+- **Sparkle repair** (off by default) detects brief FM clicks from carrier-envelope dips and phase slips, then repairs them in the picture with either decoder path.
+  With the comb filter on, click marks are mapped through the resampler and repaired on the final RGB row after combing and colour/noise processing, before the row is published. It works in strip mode with Vsync off; severe rows can also be recovered from their neighbours when Vsync is on.
 
-All of it is on by default. Each one has a switch on the Picture tab.
+Each setting has a switch on the Picture tab.
 
 ### HDZero
 
