@@ -165,8 +165,7 @@ public:
     const uint64_t end = n + cnt;
     // Sparkle marks share the discriminator ring's absolute sample grid. A hole invalidates
     // every mark in its span; clear only the overwritten ring slots (or the whole ring if it wraps).
-    if (cnt >= SampleRings::kSize) std::fill(R.bad.begin(), R.bad.end(), 0);
-    else for (uint64_t i = 0; i < cnt; ++i) R.bad[static_cast<size_t>(n + i) & SampleRings::mask] = 0;
+    R.clear_bad(n, cnt);
     if (acquiring) return;
     const double settle = kSettleUs * 1e-6 * fs;
     if (static_cast<double>(n) - settle >= lost_to) lost_from = static_cast<double>(n) - settle;  // (else one with the last)

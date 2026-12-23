@@ -76,6 +76,19 @@ static void a_step_in_the_line_timing() {
   CHECK(st.acquisitions == 1 && st.losses == 0);
 }
 
+// Lost discriminator spans must invalidate click marks, including when the span wraps or covers the ring.
+static void sparkle_marks_clear_across_lost_spans() {
+  SampleRings rings;
+  std::fill(rings.bad.begin(), rings.bad.end(), 1);
+  rings.clear_bad(SampleRings::kSize - 2, 5);
+  CHECK(rings.bad[SampleRings::kSize - 2] == 0);
+  CHECK(rings.bad[SampleRings::kSize - 1] == 0);
+  CHECK(rings.bad[0] == 0 && rings.bad[1] == 0 && rings.bad[2] == 0);
+  CHECK(rings.bad[3] == 1);
+  rings.clear_bad(17, SampleRings::kSize);
+  CHECK(std::count(rings.bad.begin(), rings.bad.end(), uint8_t{1}) == 0);
+}
+
 // Sparkle repair must alter a weak-signal picture with the app's normal comb/strip path, even while the
 // carrier follower is active. The injected events have both a deep envelope collapse and a known phase slip.
 static void sparkle_repair_works_with_comb_and_strips() {
@@ -974,6 +987,7 @@ int main() {
   a_dip_ahead_of_the_hsync();
   a_gap_in_the_hsync();
   a_step_in_the_line_timing();
+  sparkle_marks_clear_across_lost_spans();
   sparkle_repair_works_with_comb_and_strips();
   strips_add_up_to_the_frames();
   kept_pictures_leave_the_strips_whole();
