@@ -1,6 +1,7 @@
 // kp_audio_tests: a VTX's sound (dsp/audio.h) from IQ made here: a picture-like composite with or without a sound
 // subcarrier in it, at 20 MS/s. Synthetic only: no real VTX's subcarrier level, deviation or pre-emphasis is in it.
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -163,6 +164,25 @@ static void front_end_delivers_pcm_from_the_unfiltered_composite() {
   }
 }
 
+static void disabled_audio_is_bypassed_and_can_be_enabled_live() {
+  const auto x = make({.seconds = 0.12});
+  FrontEnd fe(kFs, 0, [](const Frame &) {});
+  std::atomic<bool> enabled{false};
+  std::atomic<double> rate{0};
+  size_t samples = 0;
+  fe.set_audio_sink([&](const float *, size_t n) { samples += n; }, {}, &enabled, &rate);
+  Demodulated block;
+  fe.demod(x.data(), x.size(), block);
+  CHECK(samples == 0);
+  enabled.store(true, std::memory_order_relaxed);
+  fe.demod(x.data(), x.size(), block);
+  CHECK(samples > 5000);
+  const size_t heard = samples;
+  enabled.store(false, std::memory_order_relaxed);
+  fe.demod(x.data(), x.size(), block);
+  CHECK(samples == heard);
+}
+
 static void rate_is_trimmed() {
   const auto x = make({});
   AudioDemod a(kFs), b(kFs);
@@ -174,7 +194,8 @@ static void rate_is_trimmed() {
 int main(int argc, char **argv) {
   const TestCase cases[] = {KP_CASE(tone_comes_back), KP_CASE(scan_finds_the_other), KP_CASE(no_subcarrier_is_silence),
                             KP_CASE(noise_alone_is_silence), KP_CASE(rf_lost_is_muted_without_a_bang),
-                            KP_CASE(any_block_length), KP_CASE(rate_is_trimmed),
+                            KP_CASE(any_block_length), KP_CASE(disabled_audio_is_bypassed_and_can_be_enabled_live),
+                            KP_CASE(rate_is_trimmed),
                             KP_CASE(front_end_delivers_pcm_from_the_unfiltered_composite)};
   run_cases(cases, argc, argv);
   return g_failed ? 1 : 0;

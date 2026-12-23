@@ -1,6 +1,6 @@
 # Analog audio reception pipeline
 
-**Status: standalone native DSP implemented and connected to an optional front-end PCM callback; not yet audible in the app.** `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. JNI, Android playback, DVR routing and real VTX validation remain outstanding.
+**Status: native DSP, bounded JNI PCM transport and foreground Android AudioTrack playback are implemented.** Signal → Audio controls the live branch; the DSP is bypassed while off. DVR Device/VTX/Both recording, real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. JNI, Android playback, DVR routing and real VTX validation remain outstanding.
 
 ## Goals
 
@@ -38,7 +38,7 @@ flowchart TD
   O --> P[Android AudioTrack]
 ~~~
 
-The tap is implemented in `demod.cpp` before `_chan->run`; in `half_demod.cpp` it reads `_yr/_yi` immediately after `halve()` and before `ChannelFilter::run16`. The 16-bit halfband samples are converted to 32-bit complex samples for the shared decoder. `set_audio_sink()` must be called before streaming; an empty callback disables the decoder. The callback runs synchronously on the demodulation thread and therefore must only enqueue/copy the PCM into a bounded non-blocking buffer. The application does not yet install a sink.
+The tap is implemented in `demod.cpp` before `_chan->run`; in `half_demod.cpp` it reads `_yr/_yi` immediately after `halve()` and before `ChannelFilter::run16`. The 16-bit halfband samples are converted to 32-bit complex samples for the shared decoder. `set_audio_sink()` must be called before streaming; an empty callback disables the decoder. The callback runs synchronously on the demodulation thread and only copies PCM into a bounded one-second native queue. JNI drains it in batches; the Android AudioTrack worker performs blocking output writes away from the DSP and video threads. Queue occupancy drives a slow ±500 ppm resampler correction toward a 60 ms target. Signal → Audio disables the DSP branch and flushes queued samples when playback stops.
 
 ## Pipeline stages
 
@@ -124,8 +124,8 @@ Start with the currently selected source (A or B).
 1. **Front-end signal tap (implemented):** branch after RF mixing and optional halfband decimation, before the adaptive video channel filter, for both 32-bit and ARM64 16-bit paths. The optional `FrontEnd::set_audio_sink()` callback is the native PCM handoff; application playback is still separate.
 2. **Characterize supported VTX audio:** capture real IQ for target transmitters; measure 6.0/6.5 MHz carrier presence, modulation, deviation, bandwidth and weak-signal behavior. Confirm whether other profiles are needed.
 3. **Build standalone native DSP (first version implemented):** composite discriminator, NCO/mixer, fixed wide channel filter, anti-alias filtering/decimation, subcarrier discriminator, carrier qualification, profile-dependent de-emphasis and audio low-pass. Synthetic tests cover both candidate subcarriers, absent/noisy carrier muting, RF loss, arbitrary input block lengths and output-rate trim.
-4. **Implement clock-safe PCM transport:** bounded native SPSC ring, adaptive resampling to 48 kHz, batched JNI transfer and explicit underrun/overrun/retune handling.
-5. **Integrate Android playback:** AudioTrack lifecycle, mute, gain, device route, audio enable gating and clean shutdown.
+4. **Implement clock-safe PCM transport (first version implemented):** bounded one-second native PCM queue, batched JNI transfer and queue-occupancy resampling correction (±500 ppm). The queue drops oldest samples on overflow; underrun waits briefly for the next batch. Detailed counters and playback timestamp feedback remain to be added.
+5. **Integrate Android playback (first version implemented):** Signal → Audio toggle, foreground-only AudioTrack lifecycle, 48 kHz mono output, queue flush on disable/retune and bounded clock correction. User gain/focus routing and detailed underrun/overrun diagnostics remain.
 6. **Add DVR routing/settings:** Device/VTX/Both selection and independent Device/VTX recording gains, keeping capture paths distinct.
 7. **Profile on-device:** compare audio Off/On while video is active on a mid-range Android device; measure CPU, memory, thermal behavior, latency and underruns. Optimize only from measured bottlenecks.
 8. **Add diagnostics and validate:** carrier lock/quality, selected profile, audio level, queue occupancy, resampler correction, underruns/overruns, DSP timing and measured latency.
