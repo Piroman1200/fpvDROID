@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * with independent gains into one 48 kHz mono AAC track. Audio input is isolated from the video/DSP workers.
  */
 internal class DvrAudioInput(
-    context: Context,
+    private val context: Context,
     private val engine: Engine,
     private val source: DvrAudioSource,
     private val deviceGain: Float,
