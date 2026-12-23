@@ -632,22 +632,31 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     /** Show IQ capture only in the live FPV view, while Developer options are expanded; never in DVR. */
+    private var lastOverlayCapture: CaptureState = CaptureState.Idle
+
     private fun syncIqCapture(st: MenuState) {
         if (!::iqCapture.isInitialized || !::menu.isInitialized) return
         val capture = st.dev.capture
-        val available = !menu.isOpen && menu.developerOptionsEnabled && mode == Mode.WATCH
+        val available = !menu.isOpen && menu.developerOptionsEnabled && mode == Mode.WATCH && !settings.goggles
         iqCapture.visibility = if (available) View.VISIBLE else View.GONE
-        iqCapture.isEnabled = when {
-            capture is CaptureState.Waiting || st.dev.more -> true
-            capture is CaptureState.Capturing || capture is CaptureState.WritingOut || capture is CaptureState.Saving -> false
-            else -> true
-        }
-        iqCapture.text = when {
-            capture is CaptureState.Waiting -> getString(R.string.cancel)
-            st.dev.more -> getString(R.string.dev_capture_stop)
-            capture is CaptureState.Capturing || capture is CaptureState.WritingOut -> getString(R.string.dev_capture_running)
-            capture is CaptureState.Saving -> getString(R.string.dev_saving)
-            else -> getString(R.string.dev_capture_button)
+        val action = menu.captureAction(st.dev)
+        iqCapture.isEnabled = action.enabled
+        iqCapture.text = getString(action.label)
+
+        if (capture != lastOverlayCapture) {
+            when (capture) {
+                is CaptureState.Saved -> {
+                    val message = getString(
+                        if (capture.whole) R.string.dev_capture_saved else R.string.dev_capture_saved_cut,
+                        capture.name, sizeWords(resources, capture.bytes))
+                    val withLoss = if (capture.leftOutPercent > 0)
+                        "$message. ${getString(R.string.dev_capture_left_out, capture.leftOutPercent)}" else message
+                    toast(withLoss)
+                }
+                is CaptureState.Failed -> toast(capture.why)
+                else -> Unit
+            }
+            lastOverlayCapture = capture
         }
     }
 
@@ -917,13 +926,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt() })
 
-        // The developer-only IQ action shares the MENU button's baseline and surface, on the right.
+        // Keep the developer-only action above MENU, clear of the figures beside the picture.
         iqCapture = PictureButton(this, getString(R.string.dev_capture_button)).apply {
             visibility = View.GONE
             setOnClickListener { menu.captureFromOverlay(dev.state) }
         }
-        root.addView(iqCapture, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END)
-            .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt(); marginEnd = dp(16f).roundToInt() })
+        root.addView(iqCapture, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { bottomMargin = dp(InfoLine.ROW_DP + 64f).roundToInt() })
 
         menu = MenuView(this, settings, this)
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
