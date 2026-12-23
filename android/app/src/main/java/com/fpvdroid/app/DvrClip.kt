@@ -3,6 +3,8 @@ package com.fpvdroid.app
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaMuxer
+import android.media.MediaFormat
+import java.nio.ByteBuffer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -32,6 +34,8 @@ internal object DvrInput {
     /** The input worker: every picture into the encoder until the clip ends. 0: ended, -1: a graphics error. */
     external fun run(handle: Long): Int
     external fun close(handle: Long)
+    /** First picture capture time in steady-clock nanoseconds; -1 until the first frame is drawn. */
+    external fun firstCapturedNs(handle: Long): Long
     /** After both workers: the clip's native side let go. Returns the pictures dropped (the queue full). */
     external fun dispose(handle: Long): Int
     /** The calling thread out of the way of the radio's: nice 10, on the slow cores (kp::calm_thread). */
@@ -77,7 +81,9 @@ internal fun <T : Any> startDvrCandidate(candidates: List<DvrCandidate>, start: 
  * its submitter: draining on a separate thread lets the encoder keep returning output even during a slow swap.
  */
 internal class DvrClip(private val context: Context, private val std: VideoStd, private val wide: Boolean,
-                       private val osd: Boolean, private val policy: DvrBitrate) : Clip {
+                       private val osd: Boolean, private val policy: DvrBitrate,
+                       private val audioSource: DvrAudioSource = DvrAudioSource.OFF,
+                       private val deviceGain: Float = 1f, private val vtxGain: Float = 1f) : Clip {
     @Volatile private var abandoned = false   // the encoder failed or the file could not be written: no end of stream
     @Volatile private var inputError: Exception? = null
     @Volatile private var eosAt = 0L
@@ -148,21 +154,60 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
         } ?: error(str(R.string.dvr_no_encoder))
     }
 
+    private fun makeAudioCodec(): MediaCodec {
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        try {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48_000, 1)
+            format.setInteger(MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            format.setInteger(MediaFormat.KEY_BIT_RATE, 96_000)
+            format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 4096)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            return codec
+        } catch (e: Exception) {
+            codec.release()
+            throw e
+        }
+    }
+
     private fun encode(fd: FileDescriptor) {
         val (codec, surface, output, input) = startEncoder()
+        var audioCodec: MediaCodec? = null
+        var audioInput: DvrAudioInput? = null
         try {
-            try {
-                val mux = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                try { drain(codec, mux) } finally { mux.release() }
-            } finally {
-                // The clip ends here, saved or not: no end of stream into a codec about to stop. Stopping it frees a
-                // swap blocked on its surface, including on disk errors, before its worker is joined.
-                abandoned = true
-                stop()
-                try { codec.stop() } finally { input.join() }
+            val effectiveAudioSource = if (audioSource.usesDevice &&
+                context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                val fallback = if (audioSource.usesVtx) DvrAudioSource.VTX else DvrAudioSource.OFF
+                Engine.get().log("DVR: microphone permission unavailable; using $fallback audio")
+                fallback
+            } else audioSource
+            if (effectiveAudioSource != DvrAudioSource.OFF) {
+                val audio = makeAudioCodec()
+                audioCodec = audio
+                val capture = DvrAudioInput(context, Engine.get(), effectiveAudioSource, deviceGain, vtxGain)
+                audioInput = capture
+                capture.start(audio)
             }
+            val mux = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            try { drain(codec, audioCodec, audioInput, mux) } finally { mux.release() }
         } finally {
-            try { surface.release() } finally { codec.release() }
+            // Always stop/join the video producer, even if audio initialization or muxer creation fails.
+            abandoned = true
+            stop()
+            val a = audioCodec
+            val source = audioInput
+            if (a != null && source != null) {
+                try { source.stop(a, signalEos = false) } catch (_: Exception) {}
+            }
+            try {
+                try { codec.stop() } finally { input.join() }
+            } finally {
+                try { a?.stop() } catch (_: Exception) {}
+                try { a?.release() } finally {
+                    try { surface.release() } finally { codec.release() }
+                }
+            }
         }
     }
 
@@ -178,37 +223,118 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
         }
     }
 
-    private fun drain(codec: MediaCodec, mux: MediaMuxer) {
-        val info = MediaCodec.BufferInfo()
-        var track = -1
-        var samples = 0
+    private data class PendingSample(val audio: Boolean, val data: ByteArray, val pts: Long, val flags: Int)
+
+    private fun drain(video: MediaCodec, audio: MediaCodec?, audioInput: DvrAudioInput?, mux: MediaMuxer) {
+        val vi = MediaCodec.BufferInfo()
+        val ai = MediaCodec.BufferInfo()
+        var videoTrack = -1
+        var audioTrack = -1
+        var started = false
+        var videoEnded = false
+        var audioEnded = audio == null
+        var audioStopped = false
+        var videoSamples = 0
+        var timelineSet = false
+        var videoPtsOffsetUs = 0L
+        var audioPtsOffsetUs = 0L
         var lastOutput = 0L
         var stopAt = 0L
-        while (true) {
+        val pending = ArrayList<PendingSample>()
+
+        fun beginMuxIfReady() {
+            if (started || !timelineSet || videoTrack < 0 || audio != null && audioTrack < 0) return
+            mux.start()
+            started = true
+            pending.sortBy { it.pts + if (it.audio) audioPtsOffsetUs else videoPtsOffsetUs }
+            for (sample in pending) writeTimed(mux, sample, videoTrack, audioTrack)
+            pending.clear()
+        }
+
+        while (!videoEnded || !audioEnded) {
             inputError?.let { throw it }
-            val index = codec.dequeueOutputBuffer(info, 20_000)
-            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                track = mux.addTrack(codec.outputFormat)
-                mux.start()
-            } else if (index >= 0) {
+            audioInput?.error?.let { throw it }
+
+            val v = if (!videoEnded) video.dequeueOutputBuffer(vi, 10_000) else MediaCodec.INFO_TRY_AGAIN_LATER
+            if (v == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                videoTrack = mux.addTrack(video.outputFormat)
+                beginMuxIfReady()
+            } else if (v >= 0) {
                 lastOutput = SystemClock.elapsedRealtime()
                 try {
-                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        mux.writeSampleData(track, checkNotNull(codec.getOutputBuffer(index)), info)
-                        samples++
+                    if (vi.size > 0 && vi.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        val buffer = checkNotNull(video.getOutputBuffer(v)).duplicate()
+                        buffer.position(vi.offset)
+                        buffer.limit(vi.offset + vi.size)
+                        val bytes = ByteArray(vi.size)
+                        buffer.get(bytes)
+                        if (!timelineSet) {
+                            val videoStartNs = DvrInput.firstCapturedNs(handle)
+                            check(videoStartNs >= 0L) { "DVR video capture timestamp is unavailable" }
+                            val audioStartNs = audioInput?.startTimeNs ?: videoStartNs
+                            val originNs = minOf(videoStartNs, audioStartNs)
+                            videoPtsOffsetUs = (videoStartNs - originNs) / 1000L
+                            audioPtsOffsetUs = (audioStartNs - originNs) / 1000L
+                            timelineSet = true
+                            beginMuxIfReady()
+                        }
+                        val sample = PendingSample(false, bytes, vi.presentationTimeUs, vi.flags)
+                        if (started) writeTimed(mux, sample, videoTrack, audioTrack) else {
+                            check(pending.size < 256) { str(R.string.dvr_encoder_stuck) }
+                            pending += sample
+                        }
+                        videoSamples++
                     }
-                } finally { codec.releaseOutputBuffer(index, false) }
-                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-            } else {
-                // Include a producer stuck submitting its last frame, before it could send EOS. Once the clip
-                // has stopped, five seconds without output is a codec failure; release it and discard the file.
-                if (stopAt == 0L && DvrInput.stopped(handle)) stopAt = SystemClock.elapsedRealtime()
-                val finishing = maxOf(stopAt, eosAt)
-                if (finishing > 0 && SystemClock.elapsedRealtime() - maxOf(finishing, lastOutput) > 5000)
-                    error(str(R.string.dvr_encoder_stuck))
+                } finally { video.releaseOutputBuffer(v, false) }
+                if (vi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                    videoEnded = true
+                    if (audio != null && audioInput != null && !audioStopped) {
+                        audioInput.stop(audio, signalEos = true)
+                        audioStopped = true
+                    }
+                }
             }
+
+            if (audio != null && !audioEnded) {
+                val a = audio.dequeueOutputBuffer(ai, if (videoEnded) 10_000 else 0)
+                if (a == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    audioTrack = mux.addTrack(audio.outputFormat)
+                    beginMuxIfReady()
+                } else if (a >= 0) {
+                    lastOutput = SystemClock.elapsedRealtime()
+                    try {
+                        if (ai.size > 0 && ai.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                            val buffer = checkNotNull(audio.getOutputBuffer(a)).duplicate()
+                            buffer.position(ai.offset)
+                            buffer.limit(ai.offset + ai.size)
+                            val bytes = ByteArray(ai.size)
+                            buffer.get(bytes)
+                            val sample = PendingSample(true, bytes, ai.presentationTimeUs, ai.flags)
+                            if (started) writeTimed(mux, sample, videoTrack, audioTrack) else {
+                                check(pending.size < 256) { str(R.string.dvr_encoder_stuck) }
+                                pending += sample
+                            }
+                        }
+                    } finally { audio.releaseOutputBuffer(a, false) }
+                    if (ai.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) audioEnded = true
+                }
+            }
+
+            if (!started && videoTrack >= 0 && audio == null) beginMuxIfReady()
+            if (!videoEnded && stopAt == 0L && DvrInput.stopped(handle)) stopAt = SystemClock.elapsedRealtime()
+            val finishing = maxOf(stopAt, eosAt)
+            if (finishing > 0 && SystemClock.elapsedRealtime() - maxOf(finishing, lastOutput) > 5000)
+                error(str(R.string.dvr_encoder_stuck))
         }
-        check(samples > 0) { str(R.string.dvr_no_pictures) }
-        mux.stop()  // finalizes the MP4 before the pending MediaStore entry is published
+        check(videoSamples > 0) { str(R.string.dvr_no_pictures) }
+        check(started) { "DVR muxer did not receive encoder formats" }
+        mux.stop()
+    }
+
+    private fun writeTimed(mux: MediaMuxer, sample: PendingSample, videoTrack: Int, audioTrack: Int) {
+        val info = MediaCodec.BufferInfo()
+        val offset = if (sample.audio) audioPtsOffsetUs else videoPtsOffsetUs
+        info.set(0, sample.data.size, sample.pts + offset, sample.flags)
+        mux.writeSampleData(if (sample.audio) audioTrack else videoTrack, ByteBuffer.wrap(sample.data), info)
     }
 }

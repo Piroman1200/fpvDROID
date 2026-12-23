@@ -9,7 +9,7 @@ set(FPVDROID_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 option(FPVDROID_RADIO "Build the radio (wifi-sdr + devourer + libusb)" ON)
 
 # ---- DSP: no hardware, shared by the app and the desktop tools ----
-add_library(fpvdroid_dsp STATIC dsp/video.cpp dsp/acquire.cpp dsp/burst_lock.cpp dsp/carrier_lines.cpp
+add_library(fpvdroid_dsp STATIC dsp/video.cpp dsp/acquire.cpp dsp/audio.cpp dsp/burst_lock.cpp dsp/carrier_lines.cpp
             dsp/carrier_span.cpp dsp/carrier_strength.cpp dsp/carrier_track.cpp dsp/colour_cells.cpp
             dsp/channel_filter.cpp dsp/dc_restore.cpp dsp/deinterlace.cpp dsp/demod.cpp dsp/discriminator.cpp
             dsp/drawn_levels.cpp dsp/even_fir.cpp dsp/field_rhythm.cpp dsp/filter_colour.cpp dsp/fold.cpp
@@ -172,6 +172,10 @@ if(NOT ANDROID)
   target_compile_options(kp_scan_tests PRIVATE -O2 -Wall -Wextra)
   add_test(NAME scan COMMAND kp_scan_tests)
   # the decoder's sync tracking, on a signal the test makes itself
+  add_executable(kp_audio_tests tests/audio_tests.cpp)
+  target_link_libraries(kp_audio_tests PRIVATE fpvdroid_dsp)
+  target_compile_options(kp_audio_tests PRIVATE -O2 -Wall -Wextra)
+  kp_case_tests(audio kp_audio_tests)
   add_executable(kp_decoder_tests tests/decoder_tests.cpp)
   target_link_libraries(kp_decoder_tests PRIVATE fpvdroid_dsp)
   target_compile_options(kp_decoder_tests PRIVATE -O2 -Wall -Wextra)

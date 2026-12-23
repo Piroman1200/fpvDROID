@@ -1,6 +1,7 @@
 // fpvDROID front end: demod()'s 40 MS/s half in 16-bit floats. See half_demod.h.
 #if defined(__aarch64__)
 #include "half_demod.h"
+#include "audio.h"
 
 #include <algorithm>
 #include <cmath>
@@ -146,9 +147,20 @@ void FrontEnd::HalfDemod::tune(double hz, double fs_in) {
 
 template <class In>
 int FrontEnd::HalfDemod::run(In in, int m, int &phase, cf dc, cf rot, const float *tr, const float *ti, float k,
-                             float centre, float follow, float *out, float *envelope, float *slip) {
+                             float centre, float follow, float *out, float *envelope, float *slip, AudioDemod *audio,
+                             const std::function<void(const float *, size_t)> *sink, std::vector<cf> *audio_iq,
+                             std::vector<float> *audio_pcm) {
   const int ny = halve(in, m, phase, dc, rot * kScale, tr, ti);
   if (ny == 0) return 0;
+  // _yr/_yi are post-halfband and still precede ChannelFilter::run16.
+  if (audio && sink && *sink && audio_iq && audio_pcm) {
+    audio_iq->resize(static_cast<size_t>(ny));
+    for (int j = 0; j < ny; j++)
+      (*audio_iq)[static_cast<size_t>(j)] = cf(half::to32(_yr[kRoom + j]), half::to32(_yi[kRoom + j]));
+    audio_pcm->clear();
+    audio->feed(audio_iq->data(), audio_iq->size(), *audio_pcm);
+    if (!audio_pcm->empty()) (*sink)(audio_pcm->data(), audio_pcm->size());
+  }
   ChannelFilter::Stream16 y = {_yr.data() + kRoom, _yi.data() + kRoom};
   if (_chan) {
     _chan->look16(y.r, y.q, ny);
@@ -245,9 +257,13 @@ int FrontEnd::HalfDemod::halve(In in, int m, int &phase, cf dc, cf rot, const fl
 }
 
 template int FrontEnd::HalfDemod::run(FloatSamples, int, int &, cf, cf, const float *, const float *, float, float,
-                                      float, float *, float *, float *);
+                                      float, float *, float *, float *, AudioDemod *,
+                                      const std::function<void(const float *, size_t)> *, std::vector<cf> *,
+                                      std::vector<float> *);
 template int FrontEnd::HalfDemod::run(HalfSamples, int, int &, cf, cf, const float *, const float *, float, float,
-                                      float, float *, float *, float *);
+                                      float, float *, float *, float *, AudioDemod *,
+                                      const std::function<void(const float *, size_t)> *, std::vector<cf> *,
+                                      std::vector<float> *);
 
 }  // namespace kp
 #endif

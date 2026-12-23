@@ -161,6 +161,8 @@
     <string name="hdzero_hide_detail">Corrupted video blocks show the block from the previous frame. Off saves processing</string>
 
     <!-- ======================================================================== Signal tab -->
+    <string name="audio_enabled">Audio</string>
+    <string name="audio_enabled_detail">Play analogue VTX audio recovered from the received video signal. Uses the 6.0/6.5 MHz subcarrier detector.</string>
     <string name="sample_rate">SDR sample rate MS/s</string>
     <string name="sample_rate_detail">40 captures more data and can improve signal slightly. 20 is easier on the USB link. Auto runs at 40 and falls back to 20 if 40 keeps dropping out</string>
     <string name="sample_rate_40" translatable="false">40</string>
@@ -285,6 +287,16 @@
     <string name="dvr_auto_record_detail">Start recording when signal locks, save it when drops</string>
     <string name="dvr_record_osd">HDZero: Record OSD</string>
     <string name="dvr_record_osd_detail">MSP overlay in the clips. Off: on screen only</string>
+    <string name="dvr_audio_source">Audio recording</string>
+    <string name="dvr_audio_source_detail">Choose the audio captured into each DVR clip. Both is mixed into one AAC track.</string>
+    <string name="dvr_audio_off">Off</string>
+    <string name="dvr_audio_device">Device</string>
+    <string name="dvr_audio_vtx">VTX</string>
+    <string name="dvr_audio_both">Both</string>
+    <string name="dvr_audio_device_gain">Device volume</string>
+    <string name="dvr_audio_vtx_gain">VTX volume</string>
+    <string name="dvr_audio_gain_value">%1$d%%</string>
+    <string name="dvr_audio_permission">Microphone permission is needed for Device audio recording.</string>
     <string name="dvr_quality">Quality</string>
     <string name="dvr_quality_detail">Recording bitrate</string>
     <string name="dvr_quality_low">Low</string>

@@ -59,6 +59,12 @@ enum class Diversity(val code: Int, val label: Int) {
  * How much of the info section the full-screen picture has ([InfoLine]): none of its figures (the Record button
  * still), the few that go last ([InfoLine.MINIMAL_RANK]), or all. In the View tab's order, [label] its choice there.
  */
+enum class DvrAudioSource(val label: Int) {
+    OFF(R.string.dvr_audio_off), DEVICE(R.string.dvr_audio_device), VTX(R.string.dvr_audio_vtx), BOTH(R.string.dvr_audio_both);
+    val usesDevice get() = this == DEVICE || this == BOTH
+    val usesVtx get() = this == VTX || this == BOTH
+}
+
 enum class InfoDetail(val label: Int) {
     NONE(R.string.info_detail_none), MINIMAL(R.string.info_detail_minimal), FULL(R.string.info_detail_full)
 }
@@ -89,6 +95,9 @@ class Settings(private val prefs: SharedPreferences) {
     // dvr: Auto-record starts a clip when a picture locks and saves it when the picture fades
     var autoRecord by pref("auto_record", false)
     var dvrOsd by pref("dvr_osd", true)                      // HDZero's OSD in the clips (else on screen only)
+    var dvrAudioSource by pref("dvr_audio_source", DvrAudioSource.OFF)
+    var dvrDeviceGain by pref("dvr_device_gain", 1f)
+    var dvrVtxGain by pref("dvr_vtx_gain", 1f)
     var dvrBitrate by pref("dvr_bitrate_bps", DEFAULT_DVR_BITRATE)   // the Custom bitrate (bits/s)
     var dvrQuality by pref("dvr_quality", DvrQuality.BALANCED)
     val recordingBitrate get() = DvrBitrate(dvrQuality, dvrBitrate)
@@ -133,6 +142,7 @@ class Settings(private val prefs: SharedPreferences) {
     var blindSpotRepair by pref("blind_spot_repair", true) // what the chip's blind spot does, undone in the samples
     var gainAuto by pref("gain_auto", true)                  // the gain left to the radio (native/radio/gain_control.h)
     var gainDb by pref("gain_db", 30f)                       // when it is not: 0..GAIN_MAX
+    var audioEnabled by pref("audio_enabled", false)        // live analog VTX audio playback
     // spectrum: whose channels it marks (Plans)
     var spectrumSystem by pref("spectrum_marks", ChannelSystem.ANALOG)
     var djiModel by pref("dji_model", 0)                     // Plans.djiModels

@@ -121,6 +121,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         /** The DVR tab wants the clips kept within the space set for them and counted ([setDvrClips]): it was opened,
          * or that space ([Settings.dvrKeepGb]) was changed. */
         fun onDvrCount() {}
+        fun onDvrAudioSourceChanged(source: DvrAudioSource) {}
         /** Developer options: capture the next [seconds] of the watched channel's IQ, and [again] and again until
          * [onStopCapture] ([DevTools.startCapture]). */
         fun onCapture(seconds: Double, again: Boolean) {}
@@ -247,7 +248,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             Tab.VIEW -> buildViewPage()
             Tab.PICTURE -> page().also { picturePage = PicturePage(it, s, on::onPicture) }
             Tab.SIGNAL -> buildSignalPage()
-            Tab.DVR -> page().also { dvrPage = DvrPage(it, s, on::onDvrCount) { state.record.std } }
+            Tab.DVR -> page().also { dvrPage = DvrPage(it, s, on::onDvrCount, { state.record.std }, on::onDvrAudioSourceChanged) }
         })
         for (p in pages) card.addView(p, LayoutParams(-1, -1))
         // along the top, the whole width: a line of the status's words, in from either end as far as the tabs' and
@@ -760,6 +761,9 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // ------------------------------------------------------------------------------------------ signal
     private fun buildSignalPage(): View {
         val p = page()
+        p.addView(SettingRow(context, str(R.string.audio_enabled), str(R.string.audio_enabled_detail),
+            Toggle(context, s.audioEnabled) { v -> s.audioEnabled = v; on.onSignal() }))
+        p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]
