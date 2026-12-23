@@ -275,8 +275,10 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         // (also while it is away: the button is right the moment the section comes)
         record.state = st.record
         record.visibility = if (st.record == RecordState.Off) GONE else VISIBLE
-        iqCapture.visibility = record.visibility
         val capture = st.dev.capture
+        val captureActive = capture is CaptureState.Waiting || capture is CaptureState.Capturing ||
+            capture is CaptureState.WritingOut || capture is CaptureState.Saving
+        iqCapture.visibility = if (st.record == RecordState.Off && !captureActive) GONE else VISIBLE
         when (capture) {
             is CaptureState.Waiting -> {
                 iqCapture.text = "IQ\nCancel"
