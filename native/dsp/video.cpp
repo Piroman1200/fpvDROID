@@ -687,7 +687,7 @@ private:
   void comb_line(const LineInfo &l, bool picture, bool locked, bool hit = false) {
     if (picture && l.k >= 0 && l.k < static_cast<int64_t>(bad_rows.size())) bad_rows[static_cast<size_t>(l.k)] = hit;
     const LineSeparator::Place at{l.field, l.k, stream_epoch, fields_seen};
-    if (picture) sep->refer(colour(sep->take(R, l.ls, at, levels.sign, l.levels), locked));
+    if (picture) sep->refer(colour(sep->take(R, l.ls, at, levels.sign, l.levels, pic.sparkle_repair), locked));
     else sep->pass(at);
     const int64_t above = l.k - sep->lag();
     if (!in_picture(above)) return;
@@ -707,34 +707,63 @@ private:
     const int64_t s0 = static_cast<int64_t>(ls + a0) - 4;
     const int64_t s1 = static_cast<int64_t>(ls + a0 + aw) + 4;
     constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
-    if (s0 < kBack + 1 || !R.has(s0 - kBack - 1, s1 + kFwd + 1)) return false;
+    const int64_t scan0 = s0 - kBack - kMaxRun - 1;
+    const int64_t scan1 = s1 + kFwd + 1;
+    if (scan0 < 1 || !R.has(scan0 - 1, scan1)) return false;
+
     int64_t lost = 0;
     bool too_long = false;
-    for (int64_t i = s0; i < s1;) {
+    int64_t i = scan0;
+    while (i < scan1) {
       if (!R.bad[static_cast<size_t>(i) & SampleRings::mask]) { ++i; continue; }
-      int64_t j = i;
-      while (j < s1 + kFwd && R.bad[static_cast<size_t>(j) & SampleRings::mask]) ++j;
-      lost += j - i;
-      const int64_t a = i - kBack, b = j + kFwd;
-      if (b - a <= kMaxRun && R.has(a - 1, b + 1)) {
-        if (interpolate) {
-          const size_t ia = static_cast<size_t>(a - 1) & SampleRings::mask;
-          const size_t ib = static_cast<size_t>(b) & SampleRings::mask;
-          const float la = R.luma[ia], lb = R.luma[ib];
-          const auto ca = R.chroma[ia], cb = R.chroma[ib];
-          const float inv = 1.f / static_cast<float>(b - a + 1);
-          for (int64_t q = a; q < b; ++q) {
-            const float t = static_cast<float>(q - a + 1) * inv;
-            const size_t iq = static_cast<size_t>(q) & SampleRings::mask;
-            R.luma[iq] = la + (lb - la) * t;
-            if (!comb) R.chroma[iq] = ca + (cb - ca) * t;
-          }
-          ++clicks_repaired;
-        }
-      } else {
+      const int64_t run_start = i;
+      while (i < scan1 && R.bad[static_cast<size_t>(i) & SampleRings::mask]) ++i;
+      int64_t run_end = i;
+      if (run_end <= s0 || run_start >= s1) continue;
+      if (run_start == scan0 || run_end == scan1) {
         too_long = true;
+        continue;
       }
-      i = j;
+
+      int64_t a = run_start - kBack, b = run_end + kFwd;
+      // Merge damaged runs whose padded interpolation spans overlap.
+      while (i < scan1) {
+        int64_t next = i;
+        while (next < scan1 && !R.bad[static_cast<size_t>(next) & SampleRings::mask]) ++next;
+        if (next >= scan1) { i = scan1; break; }
+        if (next - kBack > b) { i = next; break; }
+        int64_t next_end = next;
+        while (next_end < scan1 && R.bad[static_cast<size_t>(next_end) & SampleRings::mask]) ++next_end;
+        run_end = next_end;
+        b = run_end + kFwd;
+        i = next_end;
+        if (run_end == scan1) break;
+      }
+
+      // Extend the padded interval until both interpolation endpoints are clean.
+      while (a > scan0 && R.bad[static_cast<size_t>(a - 1) & SampleRings::mask]) --a;
+      while (b < scan1 && R.bad[static_cast<size_t>(b) & SampleRings::mask]) ++b;
+      if (a <= scan0 || b >= scan1 || R.bad[static_cast<size_t>(a - 1) & SampleRings::mask] ||
+          R.bad[static_cast<size_t>(b) & SampleRings::mask] || !R.has(a - 1, b + 1) || b - a > kMaxRun) {
+        too_long = true;
+        continue;
+      }
+
+      lost += std::max<int64_t>(0, std::min(run_end, s1) - std::max(run_start, s0));
+      if (!interpolate) continue;
+
+      const size_t ia = static_cast<size_t>(a - 1) & SampleRings::mask;
+      const size_t ib = static_cast<size_t>(b) & SampleRings::mask;
+      const float la = R.luma[ia], lb = R.luma[ib];
+      const auto ca = R.chroma[ia], cb = R.chroma[ib];
+      const float inv = 1.f / static_cast<float>(b - a + 1);
+      for (int64_t q = a; q < b; ++q) {
+        const float t = static_cast<float>(q - a + 1) * inv;
+        const size_t iq = static_cast<size_t>(q) & SampleRings::mask;
+        R.luma[iq] = la + (lb - la) * t;
+        if (!comb) R.chroma[iq] = ca + (cb - ca) * t;
+      }
+      ++clicks_repaired;
     }
     return too_long || lost > 0.08 * aw;
   }

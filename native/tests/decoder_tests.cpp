@@ -76,6 +76,39 @@ static void a_step_in_the_line_timing() {
   CHECK(st.acquisitions == 1 && st.losses == 0);
 }
 
+// Sparkle repair must alter a weak-signal picture with the app's normal comb/strip path, even while the
+// carrier follower is active. The injected events have both a deep envelope collapse and a known phase slip.
+static void sparkle_repair_works_with_comb_and_strips() {
+  const Signal signal = coloured(0.34, 0.3);
+  auto iq = on_a_carrier(signal, 5.0, 0.0);
+  int injected = 0;
+  for (int64_t line = 120; line < 5200; line += 14) {
+    const size_t at = static_cast<size_t>(std::llround(line * kT + 30 * kUs));
+    if (at + 3 >= iq.size()) continue;
+    for (int j = 0; j < 3; j++) {
+      const double phase = 2 * M_PI * 0.4 * (j + 1);
+      iq[at + static_cast<size_t>(j)] *=
+          cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
+    }
+    ++injected;
+  }
+  PictureOpts p;
+  p.comb = true;
+  p.strips = true;
+  p.follow_carrier = true;
+  p.sparkle_repair = false;
+  const auto without = watch(iq, 0.0, DecoderOpts{}, p);
+  p.sparkle_repair = true;
+  const auto with = watch(iq, 0.0, DecoderOpts{}, p);
+  const bool changed = without.pics.size() == with.pics.size() && !without.pics.empty() &&
+                       !same_pictures(without.pics, with.pics);
+  CHECK(injected >= 300);
+  CHECK(changed);
+  if (shown(changed))
+    std::fprintf(stderr, "  %d synthetic FM clicks, comb on, strips on, carrier follower on: %s\n", injected,
+                 changed ? "repair changed the decoded picture" : "picture was unchanged");
+}
+
 // ---------------------------------------------------------------------------------------- strips
 
 // With strips on, the pictures are the same as without them, lines and times, and every field goes out in strips
@@ -925,6 +958,7 @@ int main() {
   a_dip_ahead_of_the_hsync();
   a_gap_in_the_hsync();
   a_step_in_the_line_timing();
+  sparkle_repair_works_with_comb_and_strips();
   strips_add_up_to_the_frames();
   kept_pictures_leave_the_strips_whole();
   frames_say_when_their_lines_were_taken();
