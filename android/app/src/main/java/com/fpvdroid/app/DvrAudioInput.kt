@@ -106,8 +106,8 @@ internal class DvrAudioInput(
                             if (extra <= 0) break
                             appendVtx(vtxRead, extra)
                         }
-                        if (vtxCount >= nd + 2) {
-                            val error = (vtxCount - nd).toDouble()
+                        if (vtxCount >= device.size) {
+                            val error = (vtxCount - device.size).toDouble()
                             vtxIntegral = (vtxIntegral + error * 0.000002).coerceIn(-250.0, 250.0)
                             val ppm = (error * 0.035 + vtxIntegral).coerceIn(-500.0, 500.0)
                             val step = 1.0 + ppm * 1e-6
