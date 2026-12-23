@@ -661,8 +661,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             lastOverlayCapture = capture
         }
         // Also observe series state: stopping during the pause after Saved does not change capture itself.
-        val finished = capture is CaptureState.Idle || capture is CaptureState.Saved || capture is CaptureState.Failed
-        if (finished && !st.dev.more) overlayCaptureActive = false
+        val finished = capture is CaptureState.Idle || capture is CaptureState.Saved
+        if (capture is CaptureState.Failed || finished && !st.dev.more) overlayCaptureActive = false
     }
 
     /** What the radio has seen of the span the Spectrum tab shows. */
