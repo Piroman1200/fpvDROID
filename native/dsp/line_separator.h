@@ -73,8 +73,8 @@ public:
 
   // A line has ended, every one in its turn. One of the picture's: the line that starts at ls, off the ring of the
   // discriminator's output (SampleRings::put_raw) onto the pixel grid, against these levels (sign: the polarity).
-  // When repair is enabled, marked samples are mapped through the resampler and repaired at matching subcarrier
-  // phase before the line is separated. Its burst comes back; nothing when the line is not in the ring.
+  // When repair is enabled, marked samples are mapped through the resampler to a pixel mask. The mask is applied
+  // to the final RGB row after combing and colour/noise processing, before that row is published.
   virtual std::optional<Burst> take(const SampleRings &R, double ls, Place at, float sign, LevelPair lv, bool repair) = 0;
   // ... what the burst lock made of that burst: whether the line is in colour, and the reference its colour is
   // drawn against.

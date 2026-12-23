@@ -649,8 +649,8 @@ private:
     if (picture && locked && !own && !hold.holding()) levels.measure(R, ls);
     l.levels = own.value_or(LevelPair{levels.tip, levels.blank});
     if (picture) measure_line(l, locked);
-    // In comb mode R.luma is still composite video. Do not interpolate it here: the separator repairs the
-    // resampled composite at matching subcarrier phase, before it separates luma and chroma.
+    // In comb mode R.luma is still composite video. The separator carries the click mask through resampling and
+    // applies it to the final RGB row after combing, before the row is published.
     const bool hit = picture && pic.sparkle_repair && patch_line(ls, !comb);
     if (comb) comb_line(l, picture, locked, hit);
     else if (picture) notch_line(l, locked, hit);

@@ -148,7 +148,7 @@ private:
   // take()'s passes
   void onto_grid(Line &l, const float *ring, size_t span, double base, int64_t first);
   void mark_bad(Line &l, const SampleRings &R, double base, int64_t first, int64_t last);
-  void repair_composite(Line &l);
+  void repair_row(uint32_t *row, const std::vector<uint8_t> &bad);
   template <int TAPS> static void fir(const T *in, T *out, const T *h, int n);
   void colour_band(Line &l, int x0, int x1);
   void bands(Line &l);
@@ -316,10 +316,7 @@ std::optional<Burst> Separator<N>::take(const SampleRings &R, double ls, Place a
     in = _in.data();
   }
   onto_grid(l, in, span, base, first);
-  if (repair) {
-    mark_bad(l, R, base, first, last);
-    repair_composite(l);
-  }
+  if (repair) mark_bad(l, R, base, first, last);
   // Whole, the colour band and the brightness below it are for the comb, which a line that is drawn grey never
   // comes to: of such a line only the burst is read. Whether a line is in colour the burst lock says once it has
   // that burst (refer). So a line after one in colour gets them whole here, and a line after one that was not gets
@@ -405,28 +402,49 @@ void Separator<N>::mark_bad(Line &l, const SampleRings &R, double base, int64_t 
 
 // Repair the resampled composite before colour separation. Interpolation endpoints are an integer number of
 // subcarrier cycles away, so the colour waveform has the same phase on both sides of each repaired run.
-template <typename N> void Separator<N>::repair_composite(Line &l) {
-  const double radians_per_pixel = _wsc * _step;
-  if (!(radians_per_pixel > 0)) return;
-  const double cycle = 2 * M_PI / radians_per_pixel;
-  T *s = l.s.data() + kPad;
-  const auto sample = [&](double x) {
-    const int lo = static_cast<int>(std::floor(x));
-    const float f = static_cast<float>(x - lo);
-    return N::value(s[lo]) + (N::value(s[lo + 1]) - N::value(s[lo])) * f;
-  };
-  for (int i = 0; i < _n;) {
-    if (!l.bad[static_cast<size_t>(i)]) { ++i; continue; }
-    const int first = i;
-    while (i < _n && l.bad[static_cast<size_t>(i)]) ++i;
-    const int last = i;
-    const int length = last - first;
-    const double offset = std::ceil((length + 2.0) / cycle) * cycle;
-    if (first - offset < 1 || last - 1 + offset >= _n - 1) continue;
-    for (int x = first; x < last; x++)
-      s[x] = N::from(0.5f * (sample(x - offset) + sample(x + offset)));
+template <typename N> void Separator<N>::repair_row(uint32_t *row, const std::vector<uint8_t> &bad) {
+  constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
+  int i = 0;
+  while (i < _w) {
+    if (!bad[static_cast<size_t>(i)]) { ++i; continue; }
+    int a = i;
+    while (i < _w && bad[static_cast<size_t>(i)]) ++i;
+    int b = i;
+    a -= kBack;
+    b += kFwd;
+    // Merge runs whose padded pixel spans overlap.
+    while (i < _w) {
+      int next = i;
+      while (next < _w && !bad[static_cast<size_t>(next)]) ++next;
+      if (next == _w || next - kBack > b) { i = next; break; }
+      int next_end = next;
+      while (next_end < _w && bad[static_cast<size_t>(next_end)]) ++next_end;
+      b = next_end + kFwd;
+      i = next_end;
+    }
+    a = std::max(a, 1);
+    b = std::min(b, _w - 1);
+    // Endpoints must be clean; don't interpolate across an adjacent marked run.
+    while (a > 1 && bad[static_cast<size_t>(a - 1)]) --a;
+    while (b < _w - 1 && bad[static_cast<size_t>(b)]) ++b;
+    if (a <= 1 || b >= _w - 1 || b - a > kMaxRun ||
+        bad[static_cast<size_t>(a - 1)] || bad[static_cast<size_t>(b)]) continue;
+    const uint32_t left = row[a - 1], right = row[b];
+    const int span = b - a + 1;
+    for (int x = a; x < b; ++x) {
+      const int n = x - a + 1;
+      uint32_t pixel = 0xff000000u;
+      for (int shift : {0, 8, 16}) {
+        const int l = static_cast<int>((left >> shift) & 0xffu);
+        const int r = static_cast<int>((right >> shift) & 0xffu);
+        const int v = (l * (span - n) + r * n + span / 2) / span;
+        pixel |= static_cast<uint32_t>(v) << shift;
+      }
+      row[x] = pixel;
+    }
   }
 }
+
 
 template <typename N>
 void Separator<N>::onto_grid(Line &l, const float *ring, [[maybe_unused]] size_t span, double base, int64_t first) {
@@ -571,6 +589,9 @@ template <typename N> bool Separator<N>::draw(uint32_t *row, BlackWhite bw) {
     if (filter) y = _noise_filter.brightness(y, mid.yl.data(), mid.noise, edge, filter_on);
     paint(row, y, mid.k_uv, bw);
   }
+  // Repair only after the comb, PAL averaging, and colour/noise filters have produced the output row.
+  // This is still before the caller publishes the row to the frame/Vsync path.
+  if (mid.have) repair_row(row, mid.bad);
   return true;
 }
 
