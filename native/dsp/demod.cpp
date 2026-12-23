@@ -59,9 +59,11 @@ float FrontEnd::begin(size_t n, Demodulated &out, const StreamCut &cut) {
   if (_repair) {
     out.bad.assign(made, 0);
     _env.resize(made);
+    _slip.resize(made);
   } else {
     out.bad.clear();
     _env.clear();
+    _slip.clear();
   }
   out.holes.clear();
   out.cut = cut;
@@ -253,13 +255,17 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
       const float *r = _past_r.take(f.r, ny), *q = _past_q.take(f.q, ny);
       if (_follow > 0) {  // (the carrier followed: from here to the output. The filter is half its length late.)
         constexpr int kThen = P - ChannelFilter::kHistory / 2;
-        if (_repair)
+        if (_repair) {
+          const float *plain_r = r - CarrierTrack::kDelay;
+          const float *plain_q = q - CarrierTrack::kDelay;
+          discriminate(plain_r, plain_q, ny, plain_r[-1], plain_q[-1], k, _slip.data() + done);
+          if (centre != 0)
+            for (int j = 0; j < ny; j++) _slip[done + static_cast<size_t>(j)] += centre;
           for (int j = 0; j < ny; j++) {
-            // CarrierTrack's discriminator output is delayed by kDelay relative to r/q.
-            // Use the same historical sample for the envelope and the phase-slip test.
             const int s = j - CarrierTrack::kDelay;
             _env[done + static_cast<size_t>(j)] = r[s] * r[s] + q[s] * q[s];
           }
+        }
         _track->demod(r, q, fr + kThen, fq + kThen, ny, _follow, _chan->taps(), centre, d);
         continue;
       }
@@ -273,6 +279,7 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
     _prev = cf(yr[ny - 1], yi[ny - 1]);
     if (centre != 0)
       for (int j = 0; j < ny; j++) d[j] += centre;
+    if (_repair) std::copy(d, d + ny, _slip.data() + done);
   }
   if (_repair) mark_sparkles(out);
 }
@@ -303,10 +310,11 @@ void FrontEnd::mark_sparkles(Demodulated &out) {
     // the previous implementation treated every such dip as one, causing false repairs on block boundaries.
     bool click = false;
     if (a >= 3 && b + 3 <= count) {
-      const float baseline = (out.d[a - 1] + out.d[a - 2] + out.d[a - 3] +
-                              out.d[b] + out.d[b + 1] + out.d[b + 2]) / 6.f;
+      const float *phase = _slip.empty() ? out.d.data() : _slip.data();
+      const float baseline = (phase[a - 1] + phase[a - 2] + phase[a - 3] +
+                              phase[b] + phase[b + 1] + phase[b + 2]) / 6.f;
       double area = 0;
-      for (size_t q = a; q < b; ++q) area += out.d[q] - baseline;
+      for (size_t q = a; q < b; ++q) area += phase[q] - baseline;
       click = std::fabs(area * turns_per_sample) > kSlip;
     }
     if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
