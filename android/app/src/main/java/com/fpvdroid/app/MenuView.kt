@@ -98,6 +98,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         fun onTune()
         fun onScan()
         fun onRecord()
+        /** Start one IQ capture from the full-screen control below DVR Record. */
+        fun onIqCapture() {}
         /** A view setting changed (aspect, scaling, size, screen brightness, goggles). */
         fun onView()
         /** A picture switch changed. */
@@ -175,7 +177,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         ellipsize = TextUtils.TruncateAt.END
     }
     internal val statusLine = StatusLine(ctx) { on.onStatusAction() }
-    internal val infoLine = InfoLine(ctx) { on.onRecord() }
+    internal val infoLine = InfoLine(ctx, { on.onRecord() }, { on.onIqCapture() }, { on.onStopCapture() })
 
     // rail
     private val tabViews = ArrayList<TextView>()
