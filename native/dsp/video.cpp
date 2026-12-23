@@ -264,6 +264,7 @@ private:
   uint64_t lines_lost = 0;
   // Sparkle repair: click-damaged rows awaiting a clean row below them, per field.
   std::array<uint8_t, 320> bad_rows{};
+  std::vector<uint8_t> sparkle_row_bad;
   int64_t bad_from = -1;
   bool bad_run_too_long = false;
   uint64_t mend_field = ~0ull;
@@ -654,7 +655,7 @@ private:
     if (picture) measure_line(l, locked);
     // In comb mode R.luma is still composite video. The separator carries the click mask through resampling and
     // applies it to the final RGB row after combing, before the row is published.
-    const bool hit = picture && pic.sparkle_repair && patch_line(ls, !comb);
+    const bool hit = picture && pic.sparkle_repair && patch_line(ls);
     if (comb) comb_line(l, picture, locked, hit);
     else if (picture) notch_line(l, locked, hit);
   }
@@ -678,7 +679,9 @@ private:
   void notch_line(LineInfo &l, bool locked, bool hit) {
     l.colour = colour(filt.burst(R, l.ls), locked);
     const DrawParams p{levels.sign, l.levels.tip, l.levels.blank, filt.cdel()};
-    drawer.draw(row_to_draw(l.k, std_ == &kPal && was_lost(1)), R, l, p, pic_levels.drawn());
+    uint32_t *row = row_to_draw(l.k, std_ == &kPal && was_lost(1));
+    drawer.draw(row, R, l, p, pic_levels.drawn());
+    if (pic.sparkle_repair) repair_sparkle_rgb(row);
     if (pic.sparkle_repair && !pic.strips) mend_rows(l.k, hit);  // strips are published before the clean row below is available
     row_drawn(l.k);
   }
@@ -703,73 +706,59 @@ private:
     }
   }
 
-  // Sparkle repair for the notch path: interpolate click-marked runs in the filtered luma/chroma rings.
-  // Sync samples are deliberately untouched, so line and field timing cannot be moved by the repair.
-  bool patch_line(double ls, bool interpolate) {
+  // PlayRX marks damaged discriminator samples, but repair is deliberately deferred until the complete
+  // RGB row exists. This keeps both notch and comb paths in the same post-processing position, immediately
+  // before row_drawn() publishes the row to strips/Vsync.
+  bool patch_line(double ls) {
     const double a0 = std_->window.start_us * 1e-6 * fs;
     const double aw = std_->window.width_us * 1e-6 * fs;
-    const int64_t s0 = static_cast<int64_t>(ls + a0) - 4;
-    const int64_t s1 = static_cast<int64_t>(ls + a0 + aw) + 4;
-    constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
-    const int64_t scan0 = s0 - kBack - kMaxRun - 1;
-    const int64_t scan1 = s1 + kFwd + 1;
-    if (scan0 < 1 || !R.has(scan0 - 1, scan1)) return false;
-
-    int64_t lost = 0;
-    bool too_long = false;
-    int64_t i = scan0;
-    while (i < scan1) {
-      if (!R.bad[static_cast<size_t>(i) & SampleRings::mask]) { ++i; continue; }
-      const int64_t run_start = i;
-      while (i < scan1 && R.bad[static_cast<size_t>(i) & SampleRings::mask]) ++i;
-      int64_t run_end = i;
-      if (run_end <= s0 || run_start >= s1) continue;
-      if (run_start == scan0 || run_end == scan1) {
-        too_long = true;
-        continue;
+    const double step = aw / static_cast<double>(o.width);
+    const int64_t s0 = static_cast<int64_t>(ls + a0) - 16;
+    const int64_t s1 = static_cast<int64_t>(ls + a0 + aw) + 16;
+    if (s0 < 1 || !R.has(s0 - 1, s1 + 1)) {
+      sparkle_row_bad.assign(static_cast<size_t>(o.width), 0);
+      return false;
+    }
+    sparkle_row_bad.assign(static_cast<size_t>(o.width), 0);
+    int64_t damaged = 0;
+    for (int x = 0; x < o.width; ++x) {
+      const double centre = ls + a0 + (static_cast<double>(x) + 0.5) * step;
+      const int64_t lo = static_cast<int64_t>(std::floor(centre - 0.5 * step)) - 11;
+      const int64_t hi = static_cast<int64_t>(std::ceil(centre + 0.5 * step)) + 11;
+      for (int64_t q = lo; q <= hi; ++q) {
+        if (R.bad[static_cast<size_t>(q) & SampleRings::mask]) {
+          sparkle_row_bad[static_cast<size_t>(x)] = 1;
+          ++damaged;
+          break;
+        }
       }
+    }
+    return damaged > static_cast<int64_t>(o.width) * 8 / 100;
+  }
 
-      int64_t a = run_start - kBack, b = run_end + kFwd;
-      // Merge damaged runs whose padded interpolation spans overlap.
-      while (i < scan1) {
-        int64_t next = i;
-        while (next < scan1 && !R.bad[static_cast<size_t>(next) & SampleRings::mask]) ++next;
-        if (next >= scan1) { i = scan1; break; }
-        if (next - kBack > b) { i = next; break; }
-        int64_t next_end = next;
-        while (next_end < scan1 && R.bad[static_cast<size_t>(next_end) & SampleRings::mask]) ++next_end;
-        run_end = next_end;
-        b = run_end + kFwd;
-        i = next_end;
-        if (run_end == scan1) break;
-      }
-
-      // Extend the padded interval until both interpolation endpoints are clean.
-      while (a > scan0 && R.bad[static_cast<size_t>(a - 1) & SampleRings::mask]) --a;
-      while (b < scan1 && R.bad[static_cast<size_t>(b) & SampleRings::mask]) ++b;
-      if (a <= scan0 || b >= scan1 || R.bad[static_cast<size_t>(a - 1) & SampleRings::mask] ||
-          R.bad[static_cast<size_t>(b) & SampleRings::mask] || !R.has(a - 1, b + 1) || b - a > kMaxRun) {
-        too_long = true;
-        continue;
-      }
-
-      lost += std::max<int64_t>(0, std::min(run_end, s1) - std::max(run_start, s0));
-      if (!interpolate) continue;
-
-      const size_t ia = static_cast<size_t>(a - 1) & SampleRings::mask;
-      const size_t ib = static_cast<size_t>(b) & SampleRings::mask;
-      const float la = R.luma[ia], lb = R.luma[ib];
-      const auto ca = R.chroma[ia], cb = R.chroma[ib];
-      const float inv = 1.f / static_cast<float>(b - a + 1);
-      for (int64_t q = a; q < b; ++q) {
-        const float t = static_cast<float>(q - a + 1) * inv;
-        const size_t iq = static_cast<size_t>(q) & SampleRings::mask;
-        R.luma[iq] = la + (lb - la) * t;
-        if (!comb) R.chroma[iq] = ca + (cb - ca) * t;
+  // Interpolate marked runs in the final RGB row, after picture/comb/colour/noise processing and
+  // immediately before row_drawn() publishes it to strips or the Vsync path.
+  void repair_sparkle_rgb(uint32_t *row) {
+    if (sparkle_row_bad.size() != static_cast<size_t>(o.width)) return;
+    constexpr int kMaxRun = 64;
+    auto *px = reinterpret_cast<uint8_t *>(row);
+    for (int x = 0; x < o.width;) {
+      if (!sparkle_row_bad[static_cast<size_t>(x)]) { ++x; continue; }
+      const int first = x;
+      while (x < o.width && sparkle_row_bad[static_cast<size_t>(x)]) ++x;
+      const int last = x;
+      if (first == 0 || last == o.width || last - first > kMaxRun) continue;
+      const uint8_t *left = px + static_cast<size_t>(first - 1) * 4;
+      const uint8_t *right = px + static_cast<size_t>(last) * 4;
+      const int span = last - first + 1;
+      for (int q = first; q < last; ++q) {
+        const int offset = q - first + 1;
+        uint8_t *dst = px + static_cast<size_t>(q) * 4;
+        for (int c = 0; c < 3; ++c)
+          dst[c] = static_cast<uint8_t>((left[c] * (span - offset) + right[c] * offset + span / 2) / span);
       }
       ++clicks_repaired;
     }
-    return too_long || lost > 0.08 * aw;
   }
 
   // Up to three consecutive badly hit rows are replaced by a distance-weighted blend of the clean rows

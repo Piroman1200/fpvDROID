@@ -300,24 +300,21 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
   if (_repair) mark_sparkles(out);
 }
 
-// A carrier-envelope dip alone is not a click: indoor multipath makes similar dips at fixed picture levels.
-// A real FM click also slips phase. Require both a deep, short power dip and enough discriminator area to
-// represent roughly three quarters of a turn. The two samples either side account for filter ringing.
+// PlayRX sparkle detector: a short carrier-envelope collapse and a discriminator-area phase slip.
+// Keep the original detector's block-level envelope reference and signed phase-area test. The marks are
+// consumed later by the video decoder; this function never changes sync or picture samples.
 void FrontEnd::mark_sparkles(Demodulated &out) {
   constexpr float kDip = 0.12f;
   constexpr size_t kWiden = 2;
-  constexpr size_t kEnvelopeContext = 8;
-  constexpr size_t kMaxDip = 8;
   constexpr double kSlip = 0.7;
+  if (_env.empty()) return;
   double mean = 0;
   for (float e : _env) mean += e;
-  if (_env.empty()) return;
   mean /= static_cast<double>(_env.size());
-  _env_ref = _env_ref <= 0 ? static_cast<float>(mean) : _env_ref + 0.1f * (static_cast<float>(mean) - _env_ref);
+  _env_ref = _env_ref <= 0 ? static_cast<float>(mean)
+                           : _env_ref + 0.1f * (static_cast<float>(mean) - _env_ref);
   const float threshold = kDip * _env_ref;
   const size_t count = std::min(_env.size(), out.d.size());
-  // out.d and _slip are MHz (to_mhz() = fs_out / (2*pi*1e6)); convert MHz-samples
-  // back to phase turns by multiplying by 1e6 / fs_out before applying the 0.7-turn threshold.
   const double turns_per_sample = 1e6 / _fs_out;
   std::fill(out.bad.begin(), out.bad.end(), 0);
   for (size_t i = 0; i < count;) {
@@ -326,27 +323,14 @@ void FrontEnd::mark_sparkles(Demodulated &out) {
     while (j < count && _env[j] < threshold) ++j;
     const size_t a = i >= kWiden ? i - kWiden : 0;
     const size_t b = std::min(count, j + kWiden);
-    // Only short, isolated collapses are candidates. A block-wide envelope mean is useful for finding candidates,
-    // but picture-level and carrier-follow changes make it a poor reference for deciding whether a local collapse
-    // is real. Compare the dip with the carrier immediately on both sides instead.
-    bool click = false;
-    if (j - i <= kMaxDip && i >= kEnvelopeContext && j + kEnvelopeContext <= count &&
-        a >= 3 && b + 3 <= count) {
-      double local = 0;
-      for (size_t q = i - kEnvelopeContext; q < i; ++q) local += _env[q];
-      for (size_t q = j; q < j + kEnvelopeContext; ++q) local += _env[q];
-      local /= static_cast<double>(2 * kEnvelopeContext);
-      float minimum = _env[i];
-      for (size_t q = i + 1; q < j; ++q) minimum = std::min(minimum, _env[q]);
-      const float *phase = _slip.empty() ? out.d.data() : _slip.data();
-      const float baseline = (phase[a - 1] + phase[a - 2] + phase[a - 3] +
-                              phase[b] + phase[b + 1] + phase[b + 2]) / 6.f;
-      // A click has a leading and a trailing phase impulse. Their signed areas can cancel
-      // even though both corrupt the discriminator, so accumulate absolute deviation.
+    bool click = true;  // A dip at a block edge has no complete phase context: preserve PlayRX behaviour.
+    if (a >= 3 && b + 3 <= count) {
+      // The signed area is intentional: it measures the net discriminator phase slip, as in PlayRX.
+      const float baseline = (out.d[a - 1] + out.d[a - 2] + out.d[a - 3] +
+                              out.d[b] + out.d[b + 1] + out.d[b + 2]) / 6.f;
       double area = 0;
-      for (size_t q = a; q < b; ++q) area += std::fabs(static_cast<double>(phase[q] - baseline));
-      click = local > 0 && minimum < kDip * static_cast<float>(local) &&
-              area * turns_per_sample > kSlip;
+      for (size_t q = a; q < b; ++q) area += static_cast<double>(out.d[q] - baseline);
+      click = std::fabs(area * turns_per_sample) > kSlip;
     }
     if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
     i = j;
