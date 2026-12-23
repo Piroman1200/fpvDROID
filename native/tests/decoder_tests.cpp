@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -116,11 +117,11 @@ static void sparkle_repair_works_with_comb_and_strips() {
   p.sparkle_repair = true;
   const auto with = watch(iq, 0.0, DecoderOpts{}, p);
   const auto mean_error = [](const Watched &got, const Watched &clean) {
-    if (got.pics.size() != clean.pics.size() || got.pics.empty()) return INFINITY;
+    if (got.pics.size() != clean.pics.size() || got.pics.empty()) return std::numeric_limits<double>::infinity();
     uint64_t error = 0, samples = 0;
     for (size_t frame = 0; frame < got.pics.size(); ++frame) {
       const auto &a = got.pics[frame].px, &b = clean.pics[frame].px;
-      if (a.size() != b.size()) return INFINITY;
+      if (a.size() != b.size()) return std::numeric_limits<double>::infinity();
       for (size_t i = 0; i < a.size(); ++i) error += static_cast<uint64_t>(std::abs(int(a[i]) - int(b[i])));
       samples += a.size();
     }
