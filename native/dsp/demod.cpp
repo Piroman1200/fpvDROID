@@ -314,6 +314,8 @@ void FrontEnd::mark_sparkles(Demodulated &out) {
   _env_ref = _env_ref <= 0 ? static_cast<float>(mean) : _env_ref + 0.1f * (static_cast<float>(mean) - _env_ref);
   const float threshold = kDip * _env_ref;
   const size_t count = std::min(_env.size(), out.d.size());
+  // out.d and _slip are MHz (to_mhz() = fs_out / (2*pi*1e6)); convert MHz-samples
+  // back to phase turns by multiplying by 1e6 / fs_out before applying the 0.7-turn threshold.
   const double turns_per_sample = 1e6 / _fs_out;
   std::fill(out.bad.begin(), out.bad.end(), 0);
   for (size_t i = 0; i < count;) {

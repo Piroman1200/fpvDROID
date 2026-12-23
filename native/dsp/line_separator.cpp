@@ -290,6 +290,9 @@ template <typename N> typename Separator<N>::Line &Separator<N>::next(Place at) 
   Line &l = _line[_last];
   l.at = at;
   l.have = l.col = false;
+  // The slot may be reused after a repaired line, a skipped line, or a setting change.
+  // Clear its mask unconditionally; pass() also comes through next().
+  std::fill(l.bad.begin(), l.bad.end(), 0);
   return l;
 }
 

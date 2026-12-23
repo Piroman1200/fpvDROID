@@ -447,12 +447,16 @@ static void sparkle_marks_survive_half_demod() {
   half.demod(halves, b);
   const size_t float_marks = static_cast<size_t>(std::count(a.bad.begin(), a.bad.end(), uint8_t{1}));
   const size_t half_marks = static_cast<size_t>(std::count(b.bad.begin(), b.bad.end(), uint8_t{1}));
+  size_t overlap = 0;
+  if (a.bad.size() == b.bad.size())
+    for (size_t i = 0; i < a.bad.size(); ++i) overlap += a.bad[i] && b.bad[i];
+  const bool positions_match = float_marks > 0 && half_marks > 0 &&
+                               overlap * 5 >= float_marks * 4 && overlap * 5 >= half_marks * 4;
   CHECK(injected >= 14);
-  CHECK(float_marks > 0);
-  CHECK(half_marks > 0);
-  if (shown(half_marks > 0))
-    std::printf("Sparkle detector, %d injected clicks: %zu marks in float, %zu in ARM64 half path\n",
-                injected, float_marks, half_marks);
+  CHECK(positions_match);
+  if (shown(positions_match))
+    std::printf("Sparkle detector, %d injected clicks: %zu float marks, %zu ARM64 half marks, %zu overlapping\n",
+                injected, float_marks, half_marks, overlap);
 }
 
 // The channel filter's 16-bit run (run16: the halfband's 16-bit samples straight in) gives what its run() in 16-bit

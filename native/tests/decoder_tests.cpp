@@ -79,7 +79,8 @@ static void a_step_in_the_line_timing() {
 // Sparkle repair must alter a weak-signal picture with the app's normal comb/strip path, even while the
 // carrier follower is active. The injected events have both a deep envelope collapse and a known phase slip.
 static void sparkle_repair_works_with_comb_and_strips() {
-  const Signal signal = coloured(0.34, 0.3);
+  const Signal clean_signal = coloured(0.34, 0.3);
+  Signal signal = clean_signal;
   auto iq = on_a_carrier(signal, 5.0, 0.0);
   int injected = 0;
   for (int64_t line = 120; line < 5200; line += 14) {
@@ -96,18 +97,32 @@ static void sparkle_repair_works_with_comb_and_strips() {
   p.comb = true;
   p.strips = true;
   p.follow_carrier = true;
+  const auto reference = watch(on_a_carrier(clean_signal, 5.0, 0.0), 0.0, DecoderOpts{}, p);
   p.sparkle_repair = false;
   const auto without = watch(iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = true;
   const auto with = watch(iq, 0.0, DecoderOpts{}, p);
-  const bool changed = without.pics.size() == with.pics.size() && !without.pics.empty() &&
-                       !same_pictures(without.pics, with.pics);
+  const auto mean_error = [](const Watched &got, const Watched &clean) {
+    if (got.pics.size() != clean.pics.size() || got.pics.empty()) return INFINITY;
+    uint64_t error = 0, samples = 0;
+    for (size_t frame = 0; frame < got.pics.size(); ++frame) {
+      const auto &a = got.pics[frame].px, &b = clean.pics[frame].px;
+      if (a.size() != b.size()) return INFINITY;
+      for (size_t i = 0; i < a.size(); ++i) error += static_cast<uint64_t>(std::abs(int(a[i]) - int(b[i])));
+      samples += a.size();
+    }
+    return samples ? static_cast<double>(error) / samples : INFINITY;
+  };
+  const double unrepaired_error = mean_error(without, reference);
+  const double repaired_error = mean_error(with, reference);
+  const bool improved = repaired_error < unrepaired_error;
   CHECK(injected >= 300);
   CHECK(without.widest > 0);  // the channel filter, and therefore the carrier-follow path, was active
-  CHECK(changed);
-  if (shown(changed))
-    std::fprintf(stderr, "  %d synthetic FM clicks, comb on, strips on, carrier follower on: %s\n", injected,
-                 changed ? "repair changed the decoded picture" : "picture was unchanged");
+  CHECK(without.pics.size() == reference.pics.size() && with.pics.size() == reference.pics.size());
+  CHECK(improved);
+  if (shown(improved))
+    std::fprintf(stderr, "  %d synthetic FM clicks, comb/strips/carrier follower on: mean RGB error %.3f -> %.3f\n",
+                 injected, unrepaired_error, repaired_error);
 }
 
 // ---------------------------------------------------------------------------------------- strips
