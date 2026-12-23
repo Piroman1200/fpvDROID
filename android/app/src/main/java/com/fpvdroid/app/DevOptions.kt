@@ -15,6 +15,7 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
     private val ctx = page.context
     private val res = ctx.resources
     private var open = false
+    val isOpen get() = open
     private var seconds = LENGTHS_S[1]
     private var again = false   // captures one after another, until stopped
 
@@ -72,6 +73,9 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
 
     /** What the capture button says, and what a [press] of it does (null: nothing, it is greyed). */
     private class Action(val label: Int, val press: (() -> Unit)?)
+
+    /** The FPV overlay invokes the exact same action as the Signal-tab Capture button. */
+    fun captureFromOverlay(st: DevState) { captureAction(st).press?.invoke() }
 
     private fun captureAction(st: DevState): Action {
         val c = st.capture
