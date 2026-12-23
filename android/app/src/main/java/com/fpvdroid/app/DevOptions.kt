@@ -15,6 +15,7 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
     private val ctx = page.context
     private val res = ctx.resources
     private var open = false
+    val isOpen get() = open
     private var seconds = LENGTHS_S[1]
     private var again = false   // captures one after another, until stopped
 
@@ -69,17 +70,20 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
         lengthRow.detailView.say(lengthWords())
     }
 
-    /** What the capture button says, and what a [press] of it does (null: nothing, it is greyed). */
-    private class Action(val label: Int, val press: (() -> Unit)?)
+    /** One capture action shared by the Signal tab and the live FPV overlay. */
+    internal data class Action(val label: Int, val enabled: Boolean, val press: (() -> Unit)?)
 
-    private fun captureAction(st: DevState): Action {
+    /** The FPV overlay invokes the exact same action as the Signal-tab Capture button. */
+    fun captureFromOverlay(st: DevState) { captureAction(st).press?.invoke() }
+
+    fun captureAction(st: DevState): Action {
         val c = st.capture
         return when {
-            c is CaptureState.Waiting -> Action(R.string.cancel, on::onStopCapture)
-            st.more -> Action(R.string.dev_capture_stop, on::onStopCapture)
-            c is CaptureState.Capturing || c is CaptureState.WritingOut -> Action(R.string.dev_capture_running, null)
-            c is CaptureState.Saving -> Action(R.string.dev_saving, null)
-            else -> Action(R.string.dev_capture_button) { on.onCapture(seconds, again) }
+            c is CaptureState.Waiting -> Action(R.string.cancel, true, on::onStopCapture)
+            st.more -> Action(R.string.dev_capture_stop, true, on::onStopCapture)
+            c is CaptureState.Capturing || c is CaptureState.WritingOut -> Action(R.string.dev_capture_running, false, null)
+            c is CaptureState.Saving -> Action(R.string.dev_saving, false, null)
+            else -> Action(R.string.dev_capture_button, true) { on.onCapture(seconds, again) }
         }
     }
 
@@ -111,7 +115,7 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
         captureRow.detailView.say(captureWords(st))
         val action = captureAction(st)
         captureButton.say(res.getString(action.label))
-        captureButton.isEnabled = action.press != null
+        captureButton.isEnabled = action.enabled
         val l = st.logs
         logsRow.detailView.say(when (l) {
             LogsState.Idle -> res.getString(R.string.dev_logs_detail)
