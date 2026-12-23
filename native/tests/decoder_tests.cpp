@@ -811,7 +811,7 @@ static void the_comb_comes_and_goes_while_decoding() {
 static void pal_delay_recovers_after_a_missing_row() {
   const Tv &tv = kPalTv;
   Signal s = bars(tv).s;
-  const size_t line_samples = static_cast<size_t>(std::llround(tv.line_us * kUs * kFs));
+  const size_t line_samples = static_cast<size_t>(std::llround(tv.line_us * kUs));
   constexpr size_t missing_line = 150;
   const size_t from = missing_line * line_samples;
   CHECK(from + line_samples <= s.d.size());
@@ -848,19 +848,16 @@ static void the_pieces_do_not_show_in_the_picture() {
       FrontEnd fe(kFs, 0, [&](const Frame &f) {
         if (f.finished()) got[k].emplace_back(f.data, f.data + static_cast<size_t>(f.width) * f.height * 4);
       }, o, PictureOpts{});
-      // Start both schedules 640 samples into the signal. Switches then land at the same sample in
-      // both blockings, but halfway between PAL line boundaries rather than exactly on one.
-      const size_t block_size = k ? 300 : 4096;
-      Demodulated block;
-      for (size_t at = 0; at < s.d.size();) {
+      // Shift the signal by half a PAL line while keeping the input block boundaries unchanged.
+      // Since kSwitch is a common block boundary, both runs change picture mode at the same sample,
+      // away from a PAL line edge.
+      Signal shifted;
+      shifted.edges = s.edges;
+      shifted.d.assign(640, kBlank);
+      shifted.d.insert(shifted.d.end(), s.d.begin(), s.d.end());
+      feed(fe, shifted, [&](size_t at) {
         fe.set_picture(at / kSwitch % 2 ? kComb : PictureOpts{});
-        const size_t count = at == 0 ? 640 : block_size;
-        const size_t end = std::min(s.d.size(), at + count);
-        block.d.assign(s.d.begin() + at, s.d.begin() + end);
-        block.t_end = kT0 + static_cast<double>(end - 1) / kFs;
-        fe.decode(block);
-        at = end;
-      }
+      }, k ? 300 : 4096);
       st[k] = fe.stats();
     }
     CHECK(std::string_view(st[1].std_name) == tv->std.name && st[1].acquisitions == 1 && st[1].losses == 0);
