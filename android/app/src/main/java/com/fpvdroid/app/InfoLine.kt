@@ -57,8 +57,7 @@ import kotlin.math.roundToInt
  * clip is then started and saved by Auto-record, or before the goggles are put on.)
  */
 @SuppressLint("ViewConstructor")
-internal class InfoLine(ctx: Context, private val onRecord: () -> Unit, private val onIqCapture: () -> Unit,
-                        private val onStopIqCapture: () -> Unit) : ViewGroup(ctx) {
+internal class InfoLine(ctx: Context, onRecord: () -> Unit, private val onIqCapture: () -> Unit, private val onStopIqCapture: () -> Unit) : ViewGroup(ctx) {
     /**
      * A figure's words: its [number] as the app writes it (or a name: the channel's, the format), placed in [format] (a
      * string with one %1$s) where it has one. The words before the number are its name ("Lock", "USB"), those after it
