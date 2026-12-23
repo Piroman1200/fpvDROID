@@ -115,7 +115,7 @@ internal class DvrAudioInput(
                                 val at = vtxPhase
                                 val index = at.toInt()
                                 val fraction = (at - index).toFloat()
-                                vtx[i] = vtxBuffer[index] + (vtxBuffer[index + 1] - vtxBuffer[index]) * fraction
+                                vtx[i] = if (index + 1 < vtxCount) vtxBuffer[index] + (vtxBuffer[index + 1] - vtxBuffer[index]) * fraction else vtxBuffer[index]
                                 vtxPhase += step
                             }
                             val consumed = vtxPhase.toInt().coerceIn(0, vtxCount)
