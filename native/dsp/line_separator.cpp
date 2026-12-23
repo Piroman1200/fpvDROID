@@ -95,7 +95,7 @@ public:
   std::optional<Burst> take(const SampleRings &R, double ls, Place at, float sign, LevelPair lv, bool repair) override;
   void refer(const LineColour &c) override;
   void pass(Place at) override { next(at); }
-  bool draw(uint32_t *row, BlackWhite bw) override;
+  bool draw(uint32_t *row, BlackWhite bw, bool repair) override;
   void lost_row(int field, int64_t k) override {
     if (!_pal && field == _drawn.field && k == _drawn.k + 1) _drawn.k = k;
   }
