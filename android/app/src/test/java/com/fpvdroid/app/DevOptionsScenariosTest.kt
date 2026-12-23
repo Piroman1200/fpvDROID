@@ -504,6 +504,7 @@ class DevOptionsScenariosTest : MenuScenarioSteps() {
         running()
         openDevOptions()
         click(preview())   // live picture, with Developer options still expanded
+        advance(300)        // let the next poll synchronize the overlay
 
         val overlay = views().filterIsInstance<PictureButton>().single { it.text == str(R.string.iq_capture_button) }
         assertTrue(overlay.isShown)
