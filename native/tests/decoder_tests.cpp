@@ -719,6 +719,11 @@ static void flat_colours_come_out_as_sent() {
         const BarDrawn d = bar_drawn(w.pics.back(), *tv, bar);
         const bool ok = d.off < 2 && d.m.ripple < 2;
         CHECK(ok);
+        if (tv == &kPalTv && !on && bar == 0) {
+          const BarDrawn first = bar_drawn(w.pics.back(), *tv, 0, 0, 12);
+          const bool first_line_ok = first.off < 4;
+          CHECK(first_line_ok);
+        }
         if (shown(ok))
           std::fprintf(stderr, "  %s bar %d, comb filter %s: drawn %.0f %.0f %.0f (ripple %.1f), sent %.0f %.0f %.0f: "
                        "off by %.1f\n", tv->std.name, bar, on ? "on" : "off", d.m.r, d.m.g, d.m.b, d.m.ripple, d.r, d.g,
