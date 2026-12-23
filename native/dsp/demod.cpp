@@ -341,10 +341,12 @@ void FrontEnd::mark_sparkles(Demodulated &out) {
       const float *phase = _slip.empty() ? out.d.data() : _slip.data();
       const float baseline = (phase[a - 1] + phase[a - 2] + phase[a - 3] +
                               phase[b] + phase[b + 1] + phase[b + 2]) / 6.f;
+      // A click has a leading and a trailing phase impulse. Their signed areas can cancel
+      // even though both corrupt the discriminator, so accumulate absolute deviation.
       double area = 0;
-      for (size_t q = a; q < b; ++q) area += phase[q] - baseline;
+      for (size_t q = a; q < b; ++q) area += std::fabs(static_cast<double>(phase[q] - baseline));
       click = local > 0 && minimum < kDip * static_cast<float>(local) &&
-              std::fabs(area * turns_per_sample) > kSlip;
+              area * turns_per_sample > kSlip;
     }
     if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
     i = j;
