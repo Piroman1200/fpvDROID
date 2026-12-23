@@ -20,7 +20,7 @@ add_subdirectory(${ROOT}/third_party/wifi-sdr wifi-sdr EXCLUDE_FROM_ALL)
 # proxied transfers missed the chip's deadline at 20 MS/s (90.8 % of banks, 11 restarts in 20 s; this: 100 %, 0)
 target_compile_definitions(wsdrcore PRIVATE WSDR_JS_BULKIN)
 
-add_library(fpvdroid_dsp STATIC ${ROOT}/native/dsp/video.cpp ${ROOT}/native/dsp/acquire.cpp
+add_library(fpvdroid_dsp STATIC ${ROOT}/native/dsp/video.cpp ${ROOT}/native/dsp/acquire.cpp ${ROOT}/native/dsp/audio.cpp
             ${ROOT}/native/dsp/burst_lock.cpp ${ROOT}/native/dsp/carrier_lines.cpp ${ROOT}/native/dsp/carrier_span.cpp
             ${ROOT}/native/dsp/carrier_strength.cpp ${ROOT}/native/dsp/carrier_track.cpp
             ${ROOT}/native/dsp/channel_filter.cpp ${ROOT}/native/dsp/colour_cells.cpp

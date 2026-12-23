@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "analog_decoder.h"
+#include "audio.h"
 #include "carrier_track.h"
 #include "channel_filter.h"
 #include "half.h"
@@ -50,6 +51,19 @@ FrontEnd::FrontEnd(double fs_in, double shift_hz, FrameSink sink, const DecoderO
 }
 
 FrontEnd::~FrontEnd() = default;
+
+void FrontEnd::set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts) {
+  // Call before streaming: the callback executes synchronously on the demodulation thread and must not block.
+  _audio_sink = std::move(sink);
+  _audio.reset();
+  _audio_iq.clear();
+  _audio_pcm.clear();
+  if (_audio_sink) {
+    _audio = std::make_unique<AudioDemod>(_fs_out, opts);
+    _audio_iq.reserve(kTab + 32);
+    _audio_pcm.reserve(1024);
+  }
+}
 
 DecoderStats FrontEnd::stats() const {
   DecoderStats s = _dec->stats();

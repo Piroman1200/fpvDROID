@@ -15,6 +15,7 @@
 #include <cstring>
 #include <vector>
 
+#include "audio.h"
 #include "demodulated.h"
 #include "history.h"
 #include "iq_block.h"
@@ -245,6 +246,8 @@ public:
   // Any thread. decode() takes the new set at the next line of video.
   void set_picture(const PictureOpts &p) { _picture.store(p, std::memory_order_relaxed); }
   void feed(const cf *x, size_t n);  // demod + decode
+  // Configure before streaming. An empty sink disables all audio-only DSP work.
+  void set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts = {});
   // The two halves, for running them on two threads, each half on one: demod() makes a block of discriminator output,
   // decode() frames of that. What the one has found of the block goes with it (demodulated.h).
   // cut: how the block follows on from the one before it. out is filled anew, but for what only the caller knows of the
@@ -300,6 +303,11 @@ private:
   bool _repair = false;
   int _phase = 0;                  // start of the next halfband window in the next chunk (0 or 1)
   Demodulated _fed;  // feed()'s block
+  // Optional VTX-audio path. Buffers are reused on the demodulation thread.
+  std::unique_ptr<AudioDemod> _audio;
+  std::function<void(const float *, size_t)> _audio_sink;
+  std::vector<cf> _audio_iq;
+  std::vector<float> _audio_pcm;
   // At 40 MS/s on a core with 16-bit floats (DecoderOpts::half_floats): demod() in them. Null: in 32-bit floats.
   std::unique_ptr<HalfDemod> _half_demod;
   bool _half = false;  // half()

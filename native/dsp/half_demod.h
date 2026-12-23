@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "audio.h"
 #include "carrier_track.h"
 #include "channel_filter.h"
 #include "video.h"
@@ -38,7 +39,9 @@ public:
   // discriminator evidence for Sparkle repair; null pointers leave the normal fast path unchanged.
   template <class In>
   int run(In in, int m, int &phase, cf dc, cf rot, const float *tr, const float *ti, float k, float centre,
-          float follow, float *out, float *envelope = nullptr, float *slip = nullptr);
+          float follow, float *out, float *envelope = nullptr, float *slip = nullptr, AudioDemod *audio = nullptr,
+          const std::function<void(const float *, size_t)> *sink = nullptr, std::vector<cf> *audio_iq = nullptr,
+          std::vector<float> *audio_pcm = nullptr);
   // The mean of a chunk of m samples.
   static cf mean(HalfSamples in, int m);
 
