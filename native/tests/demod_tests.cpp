@@ -96,6 +96,47 @@ static double apart(const std::vector<float> &a, const std::vector<float> &b, si
   return worst;
 }
 
+// Sparkle clicks must remain detectable when one envelope collapse is split between demod() calls.
+// The current detector deliberately keeps its PlayRX edge fallback: each block marks its own half,
+// rather than delaying a mark for samples that have already been handed to decode().
+static void sparkle_clicks_cross_demod_blocks() {
+  constexpr double fs = 20e6;
+  constexpr size_t block = 4096;
+  DecoderOpts o;
+  o.channel_filter = false;
+  PictureOpts p;
+  p.sparkle_repair = true;
+
+  for (const size_t length : {size_t(48), size_t(16)}) {
+    const std::vector<size_t> splits = length == 48
+        ? std::vector<size_t>{0, 8, 16, 24, 32, 40, 48}
+        : std::vector<size_t>{0, 6, 8, 10, 16};
+    const double phase_per_sample = length == 48 ? 0.02 : 0.05;
+    for (const size_t before : splits) {
+      auto x = carrier(fs, block * 4, 7.0, [](size_t) { return 0.3; });
+      const size_t start = block - before;
+      for (size_t j = 0; j < length; ++j) {
+        const double phase = 2 * M_PI * phase_per_sample * static_cast<double>(j + 1);
+        x[start + j] *= cf(static_cast<float>(0.04 * std::cos(phase)),
+                           static_cast<float>(0.04 * std::sin(phase)));
+      }
+      FrontEnd fe(fs, 7e6, [](const Frame &) {}, o, p);
+      Demodulated d;
+      std::array<size_t, 4> marks{};
+      for (size_t at = 0; at < x.size(); at += block) {
+        fe.demod(x.data() + at, block, d);
+        marks[at / block] = static_cast<size_t>(std::count(d.bad.begin(), d.bad.end(), uint8_t{1}));
+      }
+      const size_t total = marks[0] + marks[1] + marks[2] + marks[3];
+      CHECK(total > 0);
+      if (before > 0 && before < length) {
+        CHECK(marks[0] > 0);
+        CHECK(marks[1] > 0);
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------- the tests
 
 // A carrier that stands still comes out as its distance from where the front end is tuned, in MHz: one output a
@@ -518,6 +559,7 @@ int main() {
     the_channel_filter_reaches_a_deep_sync_tip();
   }
   g_half = false;
+  sparkle_clicks_cross_demod_blocks();
   if (half::cpu_has_fp16()) {
     sixteen_bits_read_as_thirty_two();
 #if defined(__aarch64__)
