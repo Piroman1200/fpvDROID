@@ -93,9 +93,16 @@ static void sparkle_marks_clear_across_lost_spans() {
 // Sparkle repair must alter a weak-signal picture with the app's normal comb/strip path, even while the
 // carrier follower is active. The injected events have both a deep envelope collapse and a known phase slip.
 static void sparkle_repair_works_with_comb_and_strips() {
-  const Signal clean_signal = coloured(0.34, 0.3);
-  Signal signal = clean_signal;
-  auto iq = on_a_carrier(signal, 5.0, 0.0);
+  const Signal signal = coloured(0.34, 0.3);
+  auto snowy_iq = on_a_carrier(signal, 5.0, 0.0);
+  // Add repeatable RF snow before injecting the clicks. The repaired image is judged against this
+  // same noisy signal, not against an ideal pre-snow picture.
+  Noise snow{0x6a09e667f3bcc909ull};
+  for (cf &sample : snowy_iq) {
+    const auto [i, q] = snow.normal2(0.012);
+    sample += cf(static_cast<float>(i), static_cast<float>(q));
+  }
+  auto iq = snowy_iq;
   int injected = 0;
   for (int64_t line = 120; line < 5200; line += 14) {
     const size_t at = static_cast<size_t>(std::llround(line * kT + 30 * kUs));
@@ -111,7 +118,7 @@ static void sparkle_repair_works_with_comb_and_strips() {
   p.comb = true;
   p.strips = true;
   p.follow_carrier = true;
-  const auto reference = watch(on_a_carrier(clean_signal, 5.0, 0.0), 0.0, DecoderOpts{}, p);
+  const auto reference = watch(snowy_iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = false;
   const auto without = watch(iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = true;
