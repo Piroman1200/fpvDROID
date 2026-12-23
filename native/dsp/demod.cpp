@@ -314,7 +314,10 @@ void FrontEnd::mark_sparkles(Demodulated &out) {
   _env_ref = _env_ref <= 0 ? static_cast<float>(mean)
                            : _env_ref + 0.1f * (static_cast<float>(mean) - _env_ref);
   const float threshold = kDip * _env_ref;
-  const size_t count = std::min(_env.size(), out.d.size());
+  // Use the untracked discriminator stream: the carrier follower deliberately removes phase
+  // excursions from out.d, which is the corrected video stream. _slip retains the raw phase
+  // excursion so the detector can still recognise clicks while follow_carrier is enabled.
+  const size_t count = std::min(_env.size(), _slip.size());
   const double turns_per_sample = 1e6 / _fs_out;
   std::fill(out.bad.begin(), out.bad.end(), 0);
   for (size_t i = 0; i < count;) {
@@ -326,10 +329,10 @@ void FrontEnd::mark_sparkles(Demodulated &out) {
     bool click = true;  // A dip at a block edge has no complete phase context: preserve PlayRX behaviour.
     if (a >= 3 && b + 3 <= count) {
       // The signed area is intentional: it measures the net discriminator phase slip, as in PlayRX.
-      const float baseline = (out.d[a - 1] + out.d[a - 2] + out.d[a - 3] +
-                              out.d[b] + out.d[b + 1] + out.d[b + 2]) / 6.f;
+      const float baseline = (_slip[a - 1] + _slip[a - 2] + _slip[a - 3] +
+                              _slip[b] + _slip[b + 1] + _slip[b + 2]) / 6.f;
       double area = 0;
-      for (size_t q = a; q < b; ++q) area += static_cast<double>(out.d[q] - baseline);
+      for (size_t q = a; q < b; ++q) area += static_cast<double>(_slip[q] - baseline);
       click = std::fabs(area * turns_per_sample) > kSlip;
     }
     if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
