@@ -474,6 +474,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         refresh()
     }
 
+    /** The full-screen IQ Cap. control uses the standard five-second, one-shot capture. */
+    override fun onIqCapture() {
+        dev.startCapture(5.0, again = false)
+        refresh()
+    }
+
     override fun onStopCapture() {
         dev.stopCapture()
         refresh()
