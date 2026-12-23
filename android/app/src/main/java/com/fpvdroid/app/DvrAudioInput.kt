@@ -135,16 +135,27 @@ internal class DvrAudioInput(
                             if (extra <= 0) break
                             appendVtx(vtxRead, extra)
                         }
-                        if (vtxCount >= device.size) {
+                        if (vtxCount == 0) {
+                            vtx.fill(0f)
+                            vtxPhase = 0.0
+                            vtxIntegral = 0.0
+                        } else {
+                            // Run the clock controller on both sides of the target. A small negative FIFO
+                            // error slows consumption; a positive one speeds it up. Underflow is padded with
+                            // silence but does not disable correction on the next block.
                             val error = (vtxCount - device.size).toDouble()
-                            vtxIntegral = (vtxIntegral + error * 0.000002).coerceIn(-250.0, 250.0)
-                            val ppm = (error * 0.035 + vtxIntegral).coerceIn(-500.0, 500.0)
+                            vtxIntegral = (vtxIntegral + error * 0.001).coerceIn(-500.0, 500.0)
+                            val ppm = (error * 100.0 + vtxIntegral).coerceIn(-500.0, 500.0)
                             val step = 1.0 + ppm * 1e-6
                             for (i in 0 until device.size) {
                                 val at = vtxPhase
                                 val index = at.toInt()
                                 val fraction = (at - index).toFloat()
-                                vtx[i] = if (index + 1 < vtxCount) vtxBuffer[index] + (vtxBuffer[index + 1] - vtxBuffer[index]) * fraction else vtxBuffer[index]
+                                vtx[i] = when {
+                                    index >= vtxCount -> 0f
+                                    index + 1 < vtxCount -> vtxBuffer[index] + (vtxBuffer[index + 1] - vtxBuffer[index]) * fraction
+                                    else -> vtxBuffer[index]
+                                }
                                 vtxPhase += step
                             }
                             val consumed = vtxPhase.toInt().coerceIn(0, vtxCount)
@@ -153,11 +164,7 @@ internal class DvrAudioInput(
                                 vtxCount -= consumed
                                 vtxPhase -= consumed
                             }
-                        } else {
-                            // On underflow, discard late samples rather than playing them against a later mic block.
-                            for (i in 0 until device.size) vtx[i] = if (i < vtxCount) vtxBuffer[i] else 0f
-                            vtxCount = 0
-                            vtxPhase = 0.0
+                            if (vtxCount == 0) vtxPhase = 0.0
                         }
                         nv = device.size
                         count = device.size
