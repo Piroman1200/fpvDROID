@@ -88,15 +88,25 @@ internal class DvrAudioInput(
             }
             // VTX-only recording needs a valid AAC track even if the carrier is absent (e.g. HDZero).
             var lastVtxPcmAt = SystemClock.elapsedRealtime() - 10
+            var lastDevicePcmAt = System.nanoTime()
             try {
                 while (running) {
-                    val nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
+                    var nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
+                    if (source.usesDevice) {
+                        val now = System.nanoTime()
+                        if (nd > 0) lastDevicePcmAt = now
+                        else if (now - lastDevicePcmAt >= 10_000_000L) {
+                            // A stalled/short microphone read still occupies its 10 ms place on the shared timeline.
+                            device.fill(0)
+                            nd = device.size
+                            lastDevicePcmAt = now
+                        } else {
+                            Thread.sleep(2)
+                            continue
+                        }
+                    }
                     var nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
                     if (nv > 0) lastVtxPcmAt = SystemClock.elapsedRealtime()
-                    if (source.usesDevice && nd == 0) {
-                        Thread.sleep(2)
-                        continue
-                    }
                     if (source.usesDevice && nd < device.size) device.fill(0, nd, device.size)
                     var count = if (source.usesDevice) device.size else maxOf(nd, nv)
                     if (source == DvrAudioSource.BOTH && nd > 0) {
