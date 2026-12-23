@@ -9,6 +9,7 @@ import kotlin.math.roundToInt
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
     @Volatile private var running = false
+    @Volatile private var generation = 0L
     private var worker: Thread? = null
     private var track: AudioTrack? = null
 
@@ -31,6 +32,14 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             track = null
             return
         }
+        track?.let { old ->
+            try { old.pause(); old.flush(); old.stop() } catch (_: IllegalStateException) {}
+            old.release()
+        }
+        track = null
+        worker = null
+        generation++
+        val myGeneration = generation
         val minimum = AudioTrack.getMinBufferSize(48_000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0) { "48 kHz mono playback is not supported" }
         val output = AudioTrack(AudioManager.STREAM_MUSIC, 48_000, AudioFormat.CHANNEL_OUT_MONO,
@@ -45,12 +54,12 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             val shorts = ShortArray(480)
             var integral = 0.0
             try {
-                while (running) {
+                while (running && generation == myGeneration) {
                     val count = engine.readAudio(floats)
                     if (count > 0) {
                         for (i in 0 until count) shorts[i] = (floats[i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
                         var at = 0
-                        while (at < count && running) {
+                        while (at < count && running && generation == myGeneration) {
                             val n = output.write(shorts, at, count - at, AudioTrack.WRITE_BLOCKING)
                             if (n <= 0) break
                             at += n
@@ -62,9 +71,12 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                     engine.setAudioRatePpm((-(error * 0.035 + integral)).toFloat().coerceIn(-500f, 500f))
                 }
             } catch (_: InterruptedException) {
+                if (generation == myGeneration) running = false
                 Thread.currentThread().interrupt()
+            } catch (_: Exception) {
+                if (generation == myGeneration) running = false
             } finally {
-                engine.setAudioEnabled(false)
+                if (generation == myGeneration) engine.setAudioEnabled(false)
             }
         }
     }

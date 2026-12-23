@@ -6,6 +6,7 @@ import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaRecorder
 import android.os.SystemClock
+import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
@@ -36,7 +37,11 @@ internal class DvrAudioInput(
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 3, 8192))
             check(mic.state == AudioRecord.STATE_INITIALIZED) { mic.release(); "Cannot initialize Device audio capture" }
             recorder = mic
-            mic.startRecording()
+            try { mic.startRecording() } catch (e: Exception) {
+                recorder = null
+                mic.release()
+                throw e
+            }
         }
         if (source.usesVtx) engine.setDvrAudioEnabled(true)
         running = true
@@ -44,14 +49,24 @@ internal class DvrAudioInput(
             val device = ShortArray(480)
             val vtx = FloatArray(480)
             val mixed = ShortArray(480)
+            var lastVtxPcmAt = SystemClock.elapsedRealtime()
             try {
                 while (running) {
                     val nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
                     val nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
-                    val count = maxOf(nd, nv)
+                    if (nv > 0) lastVtxPcmAt = SystemClock.elapsedRealtime()
+                    var count = maxOf(nd, nv)
                     if (count <= 0) {
-                        Thread.sleep(2)
-                        continue
+                        // HDZero has no analogue VTX-audio stream. Start a silent AAC track after a short
+                        // acquisition grace period so selecting VTX never stalls MP4 muxer startup.
+                        if (source.usesVtx && !source.usesDevice &&
+                            SystemClock.elapsedRealtime() - lastVtxPcmAt >= 100) {
+                            mixed.fill(0)
+                            count = mixed.size
+                        } else {
+                            Thread.sleep(2)
+                            continue
+                        }
                     }
                     for (i in 0 until count) {
                         val d = if (i < nd) device[i] / 32768f * deviceGain else 0f
@@ -64,6 +79,7 @@ internal class DvrAudioInput(
                         if (index < 0) continue
                         val input = checkNotNull(codec.getInputBuffer(index))
                         input.clear()
+                        input.order(ByteOrder.LITTLE_ENDIAN)
                         val shorts = input.asShortBuffer()
                         val n = minOf(count, shorts.remaining())
                         shorts.put(mixed, 0, n)

@@ -30,6 +30,8 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
     private val keepButton = PillButton(ctx, keepLabel(s.dvrKeepGb)).apply { setOnClickListener { chooseKeep() } }
     /** The clips in the folder, as the app last counted them (null: not yet). */
     private var clips: DvrClips? = null
+    private lateinit var deviceGainRow: SettingRow
+    private lateinit var vtxGainRow: SettingRow
 
     init {
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_auto_record), ctx.getString(R.string.dvr_auto_record_detail),
