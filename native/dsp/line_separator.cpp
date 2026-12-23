@@ -407,31 +407,34 @@ void Separator<N>::mark_bad(Line &l, const SampleRings &R, double base, int64_t 
 // Repair the rendered RGB row only after the comb and colour processing are complete.
 template <typename N> void Separator<N>::repair_row(uint32_t *row, const std::vector<uint8_t> &bad) {
   constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
+  // `bad` is indexed on the separator's full grid, including kPre margin pixels;
+  // `row` starts at the visible picture, so translate every lookup by kPre.
+  const auto damaged = [&](int x) { return bad[static_cast<size_t>(kPre + x)] != 0; };
   int i = 0;
   while (i < _w) {
-    if (!bad[static_cast<size_t>(i)]) { ++i; continue; }
+    if (!damaged(i)) { ++i; continue; }
     int a = i;
-    while (i < _w && bad[static_cast<size_t>(i)]) ++i;
+    while (i < _w && damaged(i)) ++i;
     int b = i;
     a -= kBack;
     b += kFwd;
     // Merge runs whose padded pixel spans overlap.
     while (i < _w) {
       int next = i;
-      while (next < _w && !bad[static_cast<size_t>(next)]) ++next;
+      while (next < _w && !damaged(next)) ++next;
       if (next == _w || next - kBack > b) { i = next; break; }
       int next_end = next;
-      while (next_end < _w && bad[static_cast<size_t>(next_end)]) ++next_end;
+      while (next_end < _w && damaged(next_end)) ++next_end;
       b = next_end + kFwd;
       i = next_end;
     }
     a = std::max(a, 1);
     b = std::min(b, _w - 1);
     // Endpoints must be clean; don't interpolate across an adjacent marked run.
-    while (a > 1 && bad[static_cast<size_t>(a - 1)]) --a;
-    while (b < _w - 1 && bad[static_cast<size_t>(b)]) ++b;
+    while (a > 1 && damaged(a - 1)) --a;
+    while (b < _w - 1 && damaged(b)) ++b;
     if (a <= 1 || b >= _w - 1 || b - a > kMaxRun ||
-        bad[static_cast<size_t>(a - 1)] || bad[static_cast<size_t>(b)]) continue;
+        damaged(a - 1) || damaged(b)) continue;
     const uint32_t left = row[a - 1], right = row[b];
     const int span = b - a + 1;
     for (int x = a; x < b; ++x) {
