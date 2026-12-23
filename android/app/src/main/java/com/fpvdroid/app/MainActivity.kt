@@ -643,7 +643,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         iqCapture.visibility = if (available) View.VISIBLE else View.GONE
         val action = menu.captureAction(st.dev)
         iqCapture.isEnabled = action.enabled
-        iqCapture.text = getString(action.label)
+        iqCapture.text = getString(if (action.label == R.string.dev_capture_button) R.string.iq_capture_button else action.label)
 
         if (capture != lastOverlayCapture) {
             if (overlayCaptureActive) when (capture) {
@@ -658,11 +658,11 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 is CaptureState.Failed -> toast(capture.why)
                 else -> Unit
             }
-            if (capture is CaptureState.Failed || capture is CaptureState.Saved && !st.dev.more) {
-                overlayCaptureActive = false
-            }
             lastOverlayCapture = capture
         }
+        // Also observe series state: stopping during the pause after Saved does not change capture itself.
+        val finished = capture is CaptureState.Idle || capture is CaptureState.Saved || capture is CaptureState.Failed
+        if (finished && !st.dev.more) overlayCaptureActive = false
     }
 
     /** What the radio has seen of the span the Spectrum tab shows. */
@@ -932,7 +932,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt() })
 
         // Keep the developer-only action above MENU, clear of the figures beside the picture.
-        iqCapture = PictureButton(this, getString(R.string.dev_capture_button)).apply {
+        iqCapture = PictureButton(this, getString(R.string.iq_capture_button)).apply {
             visibility = View.GONE
             setOnClickListener {
                 val current = dev.state
@@ -945,13 +945,16 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             }
         }
         root.addView(iqCapture, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f) })
+            .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt() })
         val placeIqCapture = {
-            val params = iqCapture.layoutParams as FrameLayout.LayoutParams
-            val margin = dp(InfoLine.ROW_DP + 8f) + hint.height + dp(8f)
-            if (params.bottomMargin != margin) {
-                params.bottomMargin = margin
-                iqCapture.layoutParams = params
+            // Layout callbacks can run while the view hierarchy is in layout; defer the params mutation.
+            iqCapture.post {
+                val params = iqCapture.layoutParams as FrameLayout.LayoutParams
+                val margin = (dp(InfoLine.ROW_DP + 8f) + hint.height + dp(8f)).roundToInt()
+                if (params.bottomMargin != margin) {
+                    params.bottomMargin = margin
+                    iqCapture.layoutParams = params
+                }
             }
         }
         hint.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeIqCapture() }
