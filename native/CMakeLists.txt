@@ -9,7 +9,7 @@ set(FPVDROID_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 option(FPVDROID_RADIO "Build the radio (wifi-sdr + devourer + libusb)" ON)
 
 # ---- DSP: no hardware, shared by the app and the desktop tools ----
-add_library(fpvdroid_dsp STATIC dsp/video.cpp dsp/acquire.cpp dsp/burst_lock.cpp dsp/carrier_lines.cpp
+add_library(fpvdroid_dsp STATIC dsp/video.cpp dsp/acquire.cpp dsp/audio.cpp dsp/burst_lock.cpp dsp/carrier_lines.cpp
             dsp/carrier_span.cpp dsp/carrier_strength.cpp dsp/carrier_track.cpp dsp/colour_cells.cpp
             dsp/channel_filter.cpp dsp/dc_restore.cpp dsp/deinterlace.cpp dsp/demod.cpp dsp/discriminator.cpp
             dsp/drawn_levels.cpp dsp/even_fir.cpp dsp/field_rhythm.cpp dsp/filter_colour.cpp dsp/fold.cpp
@@ -255,6 +255,11 @@ if(NOT ANDROID)
   target_compile_options(kp_demod_tests PRIVATE -O2 -Wall -Wextra)
   add_dependencies(kp_decoder_tests kp_demod_tests)
   add_test(NAME demod COMMAND kp_demod_tests)
+  # a VTX's sound (dsp/audio.h) from synthetic IQ made by the test
+  add_executable(kp_audio_tests tests/audio_tests.cpp)
+  target_link_libraries(kp_audio_tests PRIVATE fpvdroid_dsp)
+  target_compile_options(kp_audio_tests PRIVATE -O2 -Wall -Wextra)
+  kp_case_tests(audio kp_audio_tests)
   # the Spectrum tab telling DJI, HDZero and other digital signals apart, from sweep steps of synthetic IQ
   add_executable(kp_digital_tests tests/digital_tests.cpp radio/sweep.cpp)
   target_include_directories(kp_digital_tests PRIVATE radio tools)
