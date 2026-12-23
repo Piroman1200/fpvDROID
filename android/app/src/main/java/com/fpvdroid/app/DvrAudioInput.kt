@@ -29,7 +29,8 @@ internal class DvrAudioInput(
     private var recorder: AudioRecord? = null
     private var worker: Thread? = null
     private var samplesSent = 0L
-    private var eosSent = false
+    @Volatile private var eosSent = false
+    private var eosWorker: Thread? = null
 
     fun start(codec: MediaCodec) {
         if (source.usesDevice) {
@@ -118,15 +119,28 @@ internal class DvrAudioInput(
         recorder?.release()
         recorder = null
         if (source.usesVtx) engine.setDvrAudioEnabled(false)
-        if (signalEos && !eosSent) {
-            var index = -1
-            val deadline = SystemClock.elapsedRealtime() + 5000
-            while (index < 0 && SystemClock.elapsedRealtime() < deadline)
-                index = codec.dequeueInputBuffer(10_000)
-            check(index >= 0) { "Timed out finishing DVR audio input" }
-            codec.queueInputBuffer(index, 0, 0, samplesSent * 1_000_000L / 48_000L,
-                MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-            eosSent = true
+        if (signalEos && !eosSent && eosWorker == null) {
+            // Queue EOS on a separate worker: the muxer thread must keep draining AAC output while
+            // the encoder waits for an input slot, otherwise a full output queue can deadlock shutdown.
+            eosWorker = thread(name = "DVR audio EOS", isDaemon = true) {
+                try {
+                    var index = -1
+                    val deadline = SystemClock.elapsedRealtime() + 5000
+                    while (index < 0 && SystemClock.elapsedRealtime() < deadline &&
+                        !Thread.currentThread().isInterrupted) {
+                        index = codec.dequeueInputBuffer(10_000)
+                    }
+                    check(index >= 0) { "Timed out finishing DVR audio input" }
+                    codec.queueInputBuffer(index, 0, 0, samplesSent * 1_000_000L / 48_000L,
+                        MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    eosSent = true
+                } catch (e: Exception) {
+                    error = e
+                }
+            }
+        } else if (!signalEos) {
+            eosWorker?.interrupt()
+            eosWorker?.join(1000)
         }
     }
 
