@@ -105,6 +105,7 @@ private:
   struct Line {
     Place at;
     std::vector<T> s;           // the line: 0 blanking, 1 white (from s[kPad] on, its ends held either side)
+    std::vector<uint8_t> bad;   // pixels whose resampling taps include a marked FM-click sample
     std::vector<T> qr, qi;      // its colour band at baseband: against the oscillator (take), on the burst's
                                 // reference (refer)
     std::vector<T> yl;          // its brightness below the colour band
@@ -146,6 +147,8 @@ private:
   const Line &back(int lines) const { return _line[(_last + kKept - lines) % kKept]; }
   // take()'s passes
   void onto_grid(Line &l, const float *ring, size_t span, double base, int64_t first);
+  void mark_bad(Line &l, const SampleRings &R, double base);
+  void repair_composite(Line &l);
   template <int TAPS> static void fir(const T *in, T *out, const T *h, int n);
   void colour_band(Line &l, int x0, int x1);
   void bands(Line &l);
@@ -254,6 +257,7 @@ template <typename N> void Separator<N>::set_std(const VideoStd &s) {
   _frame_comb.set(_pal ? 0 : s.window.lines, _w);
   for (Line &l : _line) {
     l.s.assign(padded, 0);
+    l.bad.assign(_n, 0);
     for (auto *a : {&l.qr, &l.qi, &l.yl}) a->assign(_n, 0);
   }
   forget();
@@ -312,6 +316,8 @@ std::optional<Burst> Separator<N>::take(const SampleRings &R, double ls, Place a
     in = _in.data();
   }
   onto_grid(l, in, span, base, first);
+  mark_bad(l, R, base);
+  repair_composite(l);
   // Whole, the colour band and the brightness below it are for the comb, which a line that is drawn grey never
   // comes to: of such a line only the burst is read. Whether a line is in colour the burst lock says once it has
   // that burst (refer). So a line after one in colour gets them whole here, and a line after one that was not gets
@@ -382,6 +388,46 @@ template <typename N> void Separator<N>::bands(Line &l) {
 // The stream's samples at `ring` (span of them, from its sample `first` on) onto the pixel grid, 0 at blanking and 1
 // at white: each pixel kTaps of the stream's samples round it, by the weights for where between two samples it falls.
 // The row's ends are held, for the filters that read it in place (bands, grey).
+template <typename N> void Separator<N>::mark_bad(Line &l, const SampleRings &R, double base) {
+  std::fill(l.bad.begin(), l.bad.end(), 0);
+  constexpr int before = kTaps / 2 - 1, after = kTaps / 2;
+  for (int x = 0; x < _n; x++) {
+    const int64_t centre = static_cast<int64_t>(std::floor(base + x * _step));
+    for (int t = -before; t <= after; t++) {
+      const int64_t sample = centre + t;
+      if (sample >= 0 && R.bad[static_cast<size_t>(sample) & SampleRings::mask]) {
+        l.bad[static_cast<size_t>(x)] = 1;
+        break;
+      }
+    }
+  }
+}
+
+// Repair the resampled composite before colour separation. Interpolation endpoints are an integer number of
+// subcarrier cycles away, so the colour waveform has the same phase on both sides of each repaired run.
+template <typename N> void Separator<N>::repair_composite(Line &l) {
+  const double radians_per_pixel = _wsc * _step;
+  if (!(radians_per_pixel > 0)) return;
+  const double cycle = 2 * M_PI / radians_per_pixel;
+  T *s = l.s.data() + kPad;
+  const auto sample = [&](double x) {
+    const int lo = static_cast<int>(std::floor(x));
+    const float f = static_cast<float>(x - lo);
+    return N::value(s[lo]) + (N::value(s[lo + 1]) - N::value(s[lo])) * f;
+  };
+  for (int i = 0; i < _n;) {
+    if (!l.bad[static_cast<size_t>(i)]) { ++i; continue; }
+    const int first = i;
+    while (i < _n && l.bad[static_cast<size_t>(i)]) ++i;
+    const int last = i;
+    const int length = last - first;
+    const double offset = std::ceil((length + 2.0) / cycle) * cycle;
+    if (first - offset < 1 || last - 1 + offset >= _n - 1) continue;
+    for (int x = first; x < last; x++)
+      s[x] = N::from(0.5f * (sample(x - offset) + sample(x + offset)));
+  }
+}
+
 template <typename N>
 void Separator<N>::onto_grid(Line &l, const float *ring, [[maybe_unused]] size_t span, double base, int64_t first) {
   const float kn = l.sign / (2.5f * l.depth), off = l.blank;
