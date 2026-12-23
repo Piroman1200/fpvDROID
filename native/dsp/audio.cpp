@@ -100,6 +100,23 @@ void AudioDemod::reset() {
   _at = 0;
 }
 
+void AudioDemod::gap(std::vector<float> &pcm) {
+  constexpr int kFade = 480;  // 10 ms at 48 kHz
+  const float from = _last;
+  for (int i = 0; i < kFade; ++i)
+    pcm.push_back(from * (1.f - static_cast<float>(i + 1) / kFade));
+  for (Fir *f : {&_i1, &_q1, &_i2, &_q2, &_audio}) f->reset();
+  std::fill(_delay.begin(), _delay.end(), 0.f);
+  _ri = 1, _rq = 0, _zi = _zq = 0;
+  _held = _dc = _deem = _gain = _last = 0;
+  _settle = 500;
+  _pos = 0;
+  _at = 0;
+  _nco = 0;
+  // Retain _open, _good, _quiet, _m1/_m2 and _fsc: short holes must not restart carrier qualification
+  // or erase the subcarrier scan timer.
+}
+
 void AudioDemod::set_rate_ppm(double ppm) {
   _step = kMidRate / (kOutRate * (1 + std::clamp(ppm, -1000.0, 1000.0) * 1e-6));
 }

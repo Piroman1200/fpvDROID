@@ -28,7 +28,9 @@ public:
   explicit AudioDemod(double fs, const AudioOpts &o = {});
   // n samples of IQ, at any carrier offset and any scale; appends what they make to pcm. Blocks may be of any length.
   void feed(const std::complex<float> *x, size_t n, std::vector<float> &pcm);
-  // After a gap or a retune: forget everything heard.
+  // A true discontinuity: fade out and re-prime stream filters while retaining carrier/scan qualification.
+  void gap(std::vector<float> &pcm);
+  // Full reset, used when enabling/disabling the path or constructing it.
   void reset();
   // For the player's queue: positive makes more samples (the playback clock is fast), within +-1000 ppm.
   void set_rate_ppm(double ppm);

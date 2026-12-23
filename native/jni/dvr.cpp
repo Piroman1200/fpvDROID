@@ -59,7 +59,8 @@ struct Session {
   kp::LayerTexture layer;               // what lies over the pictures, where it is recorded
   kp::DvrResample resample;
   kp::CoreKeeper cores;  // the input worker's: on the slow cores (kp::calm_thread)
-  int64_t first_ns = -1, pts_ns = -1000;
+  std::atomic<int64_t> first_ns{-1};
+  int64_t pts_ns = -1000;
 
   // On the input worker: its EGL context on the encoder's surface, out_w x out_h. A raster of fewer lines than the
   // decoder's (NTSC's 480 or HDZero 540's 528, for encoders that take only multiples of 16) leaves out as many at the
@@ -149,8 +150,12 @@ struct Session {
     const bool layered = record_layer && layer.bind(p.layer, kp::DvrResample::kLayerUnit, width, height);
     textures.fill(from, p.rgbx->data());
     resample.draw(layered);
-    if (first_ns < 0) first_ns = p.captured_ns;
-    pts_ns = std::max<int64_t>(pts_ns + 1000, p.captured_ns - first_ns);
+    int64_t first = first_ns.load(std::memory_order_relaxed);
+    if (first < 0) {
+      first_ns.compare_exchange_strong(first, p.captured_ns, std::memory_order_release, std::memory_order_relaxed);
+      first = first_ns.load(std::memory_order_acquire);
+    }
+    pts_ns = std::max<int64_t>(pts_ns + 1000, p.captured_ns - first);
     const bool ok = glGetError() == GL_NO_ERROR && timestamp(display, surface, pts_ns) && eglSwapBuffers(display, surface);
     if (textures.from_screen(from)) {
       std::lock_guard l(share_m);
@@ -271,6 +276,9 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_DvrInput_calmThread(JNIEnv *env, jo
   const char *name = env->GetStringUTFChars(what, nullptr);
   kp::calm_thread(name ? name : "dvr");
   if (name) env->ReleaseStringUTFChars(what, name);
+}
+JNIEXPORT jlong JNICALL Java_com_fpvdroid_app_DvrInput_firstCapturedNs(JNIEnv *, jobject, jlong h) {
+  return session(h)->first_ns.load(std::memory_order_acquire);
 }
 JNIEXPORT jint JNICALL Java_com_fpvdroid_app_DvrInput_dispose(JNIEnv *, jobject, jlong h) {
   std::unique_ptr<Session> s(session(h));  // detached, both workers have returned

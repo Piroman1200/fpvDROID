@@ -113,7 +113,11 @@ void FrontEnd::demod(const IqBlock &x, Demodulated &out, const StreamCut &cut) {
     const bool audio_on = _audio && (!_audio_enabled || _audio_enabled->load(std::memory_order_relaxed));
     if (_audio && audio_on != _audio_was_enabled) _audio->reset();
     _audio_was_enabled = audio_on;
-    if (audio_on && (cut.gap || cut.lost)) _audio->reset();
+    if (audio_on && (cut.gap || cut.lost)) {
+      _audio_pcm.clear();
+      _audio->gap(_audio_pcm);
+      if (_audio_sink && !_audio_pcm.empty()) _audio_sink(_audio_pcm.data(), _audio_pcm.size());
+    }
     if (audio_on && _audio_rate_ppm) _audio->set_rate_ppm(_audio_rate_ppm->load(std::memory_order_relaxed));
     const float centre = begin(x.size(), out, cut), k = to_mhz();
     size_t done = 0;
@@ -154,7 +158,11 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
   const bool audio_on = _audio && (!_audio_enabled || _audio_enabled->load(std::memory_order_relaxed));
   if (_audio && audio_on != _audio_was_enabled) _audio->reset();
   _audio_was_enabled = audio_on;
-  if (audio_on && (cut.gap || cut.lost)) _audio->reset();
+  if (audio_on && (cut.gap || cut.lost)) {
+      _audio_pcm.clear();
+      _audio->gap(_audio_pcm);
+      if (_audio_sink && !_audio_pcm.empty()) _audio_sink(_audio_pcm.data(), _audio_pcm.size());
+    }
   if (audio_on && _audio_rate_ppm) _audio->set_rate_ppm(_audio_rate_ppm->load(std::memory_order_relaxed));
   const float centre = begin(n, out, cut), k = to_mhz();
   size_t done = 0;  // outputs so far

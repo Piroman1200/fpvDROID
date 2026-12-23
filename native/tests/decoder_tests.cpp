@@ -804,7 +804,7 @@ static void the_comb_comes_and_goes_while_decoding() {
 // filter switched every 15 ms. To the byte without fast-math; with it (the decoder's own flags) a filter's last bits
 // change where a run of it ends, as they did when the filters followed the tracking: by a level at most.
 static void the_pieces_do_not_show_in_the_picture() {
-  constexpr size_t kSwitch = 3686400;  // 184.32 ms: aligned to both block sizes, allowing settled pictures between switches
+  constexpr size_t kSwitch = 307200;  // 15.36 ms: the filter-switch boundary stress interval
   DecoderOpts o;
   o.channel_filter = false;  // (it is steered block by block)
   for (const Tv *tv : kBothTv) {

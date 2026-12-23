@@ -31,6 +31,8 @@ internal class DvrAudioInput(
     private var samplesSent = 0L
     @Volatile private var eosSent = false
     private var eosWorker: Thread? = null
+    @Volatile var startTimeNs: Long = 0L
+        private set
 
     fun start(codec: MediaCodec) {
         if (source.usesDevice) {
@@ -58,19 +60,74 @@ internal class DvrAudioInput(
             }
         }
         if (source.usesVtx) engine.setDvrAudioEnabled(true)
+        startTimeNs = System.nanoTime()
         running = true
         worker = thread(name = "DVR audio input", isDaemon = true) {
             val device = ShortArray(480)
             val vtx = FloatArray(480)
+            val vtxRead = FloatArray(480)
             val mixed = ShortArray(480)
+            // Both uses the microphone clock as master. Keep VTX PCM in a bounded FIFO and
+            // correct its consumption rate slowly to absorb the independent hardware clocks.
+            val vtxBuffer = FloatArray(4800)
+            var vtxCount = 0
+            var vtxPhase = 0.0
+            var vtxIntegral = 0.0
+            fun appendVtx(samples: FloatArray, n: Int) {
+                if (n <= 0) return
+                val take = minOf(n, vtxBuffer.size)
+                val skipInput = n - take
+                val overflow = maxOf(0, vtxCount + take - vtxBuffer.size)
+                if (overflow > 0) {
+                    System.arraycopy(vtxBuffer, overflow, vtxBuffer, 0, vtxCount - overflow)
+                    vtxCount -= overflow
+                    vtxPhase = (vtxPhase - overflow).coerceAtLeast(0.0)
+                }
+                System.arraycopy(samples, skipInput, vtxBuffer, vtxCount, take)
+                vtxCount += take
+            }
             // VTX-only recording needs a valid AAC track even if the carrier is absent (e.g. HDZero).
             var lastVtxPcmAt = SystemClock.elapsedRealtime() - 10
             try {
                 while (running) {
                     val nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
-                    val nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
+                    var nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
                     if (nv > 0) lastVtxPcmAt = SystemClock.elapsedRealtime()
                     var count = maxOf(nd, nv)
+                    if (source == DvrAudioSource.BOTH && nd > 0) {
+                        appendVtx(vtx, nv)
+                        while (true) {
+                            val extra = engine.readDvrAudio(vtxRead)
+                            if (extra <= 0) break
+                            appendVtx(vtxRead, extra)
+                        }
+                        if (vtxCount >= nd + 2) {
+                            val error = (vtxCount - nd).toDouble()
+                            vtxIntegral = (vtxIntegral + error * 0.000002).coerceIn(-250.0, 250.0)
+                            val ppm = (error * 0.035 + vtxIntegral).coerceIn(-500.0, 500.0)
+                            val step = 1.0 + ppm * 1e-6
+                            for (i in 0 until nd) {
+                                val at = vtxPhase
+                                val index = at.toInt()
+                                val fraction = (at - index).toFloat()
+                                vtx[i] = vtxBuffer[index] + (vtxBuffer[index + 1] - vtxBuffer[index]) * fraction
+                                vtxPhase += step
+                            }
+                            val consumed = vtxPhase.toInt().coerceIn(0, vtxCount)
+                            if (consumed > 0) {
+                                System.arraycopy(vtxBuffer, consumed, vtxBuffer, 0, vtxCount - consumed)
+                                vtxCount -= consumed
+                                vtxPhase -= consumed
+                            }
+                        } else {
+                            // On underflow, discard late samples rather than playing them against a later mic block.
+                            for (i in 0 until nd) vtx[i] = if (i < vtxCount) vtxBuffer[i] else 0f
+                            vtxCount = 0
+                            vtxPhase = 0.0
+                        }
+                        nv = nd
+                        count = nd
+                    }
                     if (count <= 0) {
                         // No analogue VTX-audio stream (e.g. HDZero): keep the AAC track alive with silence.
                         val now = SystemClock.elapsedRealtime()
@@ -85,7 +142,7 @@ internal class DvrAudioInput(
                     }
                     for (i in 0 until count) {
                         val d = if (i < nd) device[i] / 32768f * deviceGain else 0f
-                        val v = if (i < nv) vtx[i] * vtxGain else 0f
+                        val v = if (source == DvrAudioSource.BOTH || i < nv) vtx[i] * vtxGain else 0f
                         mixed[i] = ((d + v).coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
                     }
                     var queued = false

@@ -34,6 +34,8 @@ internal object DvrInput {
     /** The input worker: every picture into the encoder until the clip ends. 0: ended, -1: a graphics error. */
     external fun run(handle: Long): Int
     external fun close(handle: Long)
+    /** First picture capture time in steady-clock nanoseconds; -1 until the first frame is drawn. */
+    external fun firstCapturedNs(handle: Long): Long
     /** After both workers: the clip's native side let go. Returns the pictures dropped (the queue full). */
     external fun dispose(handle: Long): Int
     /** The calling thread out of the way of the radio's: nice 10, on the slow cores (kp::calm_thread). */
@@ -173,10 +175,17 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
         var audioCodec: MediaCodec? = null
         var audioInput: DvrAudioInput? = null
         try {
-            if (audioSource != DvrAudioSource.OFF) {
+            val effectiveAudioSource = if (audioSource.usesDevice &&
+                context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                val fallback = if (audioSource.usesVtx) DvrAudioSource.VTX else DvrAudioSource.OFF
+                Engine.get().log("DVR: microphone permission unavailable; using $fallback audio")
+                fallback
+            } else audioSource
+            if (effectiveAudioSource != DvrAudioSource.OFF) {
                 val audio = makeAudioCodec()
                 audioCodec = audio
-                val capture = DvrAudioInput(context, Engine.get(), audioSource, deviceGain, vtxGain)
+                val capture = DvrAudioInput(context, Engine.get(), effectiveAudioSource, deviceGain, vtxGain)
                 audioInput = capture
                 capture.start(audio)
             }
@@ -226,16 +235,19 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
         var audioEnded = audio == null
         var audioStopped = false
         var videoSamples = 0
+        var timelineSet = false
+        var videoPtsOffsetUs = 0L
+        var audioPtsOffsetUs = 0L
         var lastOutput = 0L
         var stopAt = 0L
         val pending = ArrayList<PendingSample>()
 
         fun beginMuxIfReady() {
-            if (started || videoTrack < 0 || audio != null && audioTrack < 0) return
+            if (started || !timelineSet || videoTrack < 0 || audio != null && audioTrack < 0) return
             mux.start()
             started = true
-            pending.sortBy { it.pts }
-            for (sample in pending) writePending(mux, sample, videoTrack, audioTrack)
+            pending.sortBy { it.pts + if (it.audio) audioPtsOffsetUs else videoPtsOffsetUs }
+            for (sample in pending) writeTimed(mux, sample, videoTrack, audioTrack)
             pending.clear()
         }
 
@@ -256,8 +268,18 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
                         buffer.limit(vi.offset + vi.size)
                         val bytes = ByteArray(vi.size)
                         buffer.get(bytes)
+                        if (!timelineSet) {
+                            val videoStartNs = DvrInput.firstCapturedNs(handle)
+                            check(videoStartNs >= 0L) { "DVR video capture timestamp is unavailable" }
+                            val audioStartNs = audioInput?.startTimeNs ?: videoStartNs
+                            val originNs = minOf(videoStartNs, audioStartNs)
+                            videoPtsOffsetUs = (videoStartNs - originNs) / 1000L
+                            audioPtsOffsetUs = (audioStartNs - originNs) / 1000L
+                            timelineSet = true
+                            beginMuxIfReady()
+                        }
                         val sample = PendingSample(false, bytes, vi.presentationTimeUs, vi.flags)
-                        if (started) writePending(mux, sample, videoTrack, audioTrack) else {
+                        if (started) writeTimed(mux, sample, videoTrack, audioTrack) else {
                             check(pending.size < 256) { str(R.string.dvr_encoder_stuck) }
                             pending += sample
                         }
@@ -288,7 +310,7 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
                             val bytes = ByteArray(ai.size)
                             buffer.get(bytes)
                             val sample = PendingSample(true, bytes, ai.presentationTimeUs, ai.flags)
-                            if (started) writePending(mux, sample, videoTrack, audioTrack) else {
+                            if (started) writeTimed(mux, sample, videoTrack, audioTrack) else {
                                 check(pending.size < 256) { str(R.string.dvr_encoder_stuck) }
                                 pending += sample
                             }
@@ -309,9 +331,10 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
         mux.stop()
     }
 
-    private fun writePending(mux: MediaMuxer, sample: PendingSample, videoTrack: Int, audioTrack: Int) {
+    private fun writeTimed(mux: MediaMuxer, sample: PendingSample, videoTrack: Int, audioTrack: Int) {
         val info = MediaCodec.BufferInfo()
-        info.set(0, sample.data.size, sample.pts, sample.flags)
+        val offset = if (sample.audio) audioPtsOffsetUs else videoPtsOffsetUs
+        info.set(0, sample.data.size, sample.pts + offset, sample.flags)
         mux.writeSampleData(if (sample.audio) audioTrack else videoTrack, ByteBuffer.wrap(sample.data), info)
     }
 }
