@@ -77,6 +77,8 @@ private:
   uint64_t dropped = 0;
 };
 PcmQueue g_audio_pcm;
+PcmQueue g_dvr_audio_pcm;
+std::atomic<bool> g_live_audio_enabled{false}, g_dvr_audio_enabled{false};
 // Keeps an open and a close from overlapping. Only the worker that opens and closes takes it: the mode calls (scan,
 // watch, idle, streamTest) come from the main thread, which must never wait out a radio bring-up, and they need
 // no more than the radio's own lock (each only sets the mode, the radio ignores them while it is not open, and
@@ -185,7 +187,10 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_init(JNIEnv *env, jclass, js
     static std::atomic<uint64_t> posted{0};
     g_radio = std::make_unique<Radio>([](const Frame &f) { posted = g_screen->post(f); },
                                       [](const Frame &f, PictureBuffer &p) { keep_dvr_picture(f, p, posted); },
-                                      [](const float *pcm, size_t n) { g_audio_pcm.push(pcm, n); });
+                                      [](const float *pcm, size_t n) {
+                                        if (g_live_audio_enabled.load(std::memory_order_relaxed)) g_audio_pcm.push(pcm, n);
+                                        if (g_dvr_audio_enabled.load(std::memory_order_relaxed)) g_dvr_audio_pcm.push(pcm, n);
+                                      });
   });
   KP_LOGI("fpvDROID native ready");
 }
@@ -402,7 +407,21 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_testCard(JNIEnv *, jclass, j
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setAudioEnabled(JNIEnv *, jclass, jboolean on) {
   g_audio_pcm.clear();
-  if (g_radio) g_radio->set_audio_enabled(on);
+  g_live_audio_enabled.store(on, std::memory_order_relaxed);
+  if (g_radio) g_radio->set_audio_enabled(on || g_dvr_audio_enabled.load(std::memory_order_relaxed));
+}
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setDvrAudioEnabled(JNIEnv *, jclass, jboolean on) {
+  g_dvr_audio_pcm.clear();
+  g_dvr_audio_enabled.store(on, std::memory_order_relaxed);
+  if (g_radio) g_radio->set_audio_enabled(on || g_live_audio_enabled.load(std::memory_order_relaxed));
+}
+JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readDvrAudio(JNIEnv *env, jclass, jfloatArray out) {
+  if (!out) return 0;
+  jfloat *p = env->GetFloatArrayElements(out, nullptr);
+  if (!p) return 0;
+  const int got = g_dvr_audio_pcm.read(p, static_cast<size_t>(env->GetArrayLength(out)));
+  env->ReleaseFloatArrayElements(out, p, 0);
+  return got;
 }
 JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readAudio(JNIEnv *env, jclass, jfloatArray out) {
   if (!out) return 0;

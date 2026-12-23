@@ -1,0 +1,108 @@
+package com.fpvdroid.app
+
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaCodec
+import android.media.MediaRecorder
+import android.os.SystemClock
+import kotlin.concurrent.thread
+import kotlin.math.roundToInt
+
+/**
+ * Captures Device (the Android handset microphone), VTX PCM from the native DSP queue, or both. Both is mixed
+ * with independent gains into one 48 kHz mono AAC track. Audio input is isolated from the video/DSP workers.
+ */
+internal class DvrAudioInput(
+    context: Context,
+    private val engine: Engine,
+    private val source: DvrAudioSource,
+    private val deviceGain: Float,
+    private val vtxGain: Float,
+) {
+    @Volatile private var running = false
+    @Volatile var error: Exception? = null
+        private set
+    private var recorder: AudioRecord? = null
+    private var worker: Thread? = null
+    private var samplesSent = 0L
+    private var eosSent = false
+
+    fun start(codec: MediaCodec) {
+        if (source.usesDevice) {
+            val minimum = AudioRecord.getMinBufferSize(48_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            check(minimum > 0) { "48 kHz microphone capture is not supported" }
+            val mic = AudioRecord(MediaRecorder.AudioSource.MIC, 48_000, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 3, 8192))
+            check(mic.state == AudioRecord.STATE_INITIALIZED) { mic.release(); "Cannot initialize Device audio capture" }
+            recorder = mic
+            mic.startRecording()
+        }
+        if (source.usesVtx) engine.setDvrAudioEnabled(true)
+        running = true
+        worker = thread(name = "DVR audio input", isDaemon = true) {
+            val device = ShortArray(480)
+            val vtx = FloatArray(480)
+            val mixed = ShortArray(480)
+            try {
+                while (running) {
+                    val nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
+                    val nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
+                    val count = maxOf(nd, nv)
+                    if (count <= 0) {
+                        Thread.sleep(2)
+                        continue
+                    }
+                    for (i in 0 until count) {
+                        val d = if (i < nd) device[i] / 32768f * deviceGain else 0f
+                        val v = if (i < nv) vtx[i] * vtxGain else 0f
+                        mixed[i] = ((d + v).coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                    }
+                    var queued = false
+                    while (running && !queued) {
+                        val index = codec.dequeueInputBuffer(10_000)
+                        if (index < 0) continue
+                        val input = checkNotNull(codec.getInputBuffer(index))
+                        input.clear()
+                        val shorts = input.asShortBuffer()
+                        val n = minOf(count, shorts.remaining())
+                        shorts.put(mixed, 0, n)
+                        codec.queueInputBuffer(index, 0, n * 2, samplesSent * 1_000_000L / 48_000L, 0)
+                        samplesSent += n
+                        queued = true
+                    }
+                }
+            } catch (e: Exception) {
+                if (running) error = e
+            }
+        }
+    }
+
+    /** Stops capture and optionally queues AAC input EOS. Safe to call again from failure cleanup. */
+    fun stop(codec: MediaCodec, signalEos: Boolean = true) {
+        if (!running && eosSent) return
+        running = false
+        try { recorder?.stop() } catch (_: IllegalStateException) {}
+        worker?.interrupt()
+        worker?.join(1000)
+        worker = null
+        recorder?.release()
+        recorder = null
+        if (source.usesVtx) engine.setDvrAudioEnabled(false)
+        if (signalEos && !eosSent) {
+            var index = -1
+            val deadline = SystemClock.elapsedRealtime() + 5000
+            while (index < 0 && SystemClock.elapsedRealtime() < deadline)
+                index = codec.dequeueInputBuffer(10_000)
+            check(index >= 0) { "Timed out finishing DVR audio input" }
+            codec.queueInputBuffer(index, 0, 0, samplesSent * 1_000_000L / 48_000L,
+                MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            eosSent = true
+        }
+    }
+
+    private fun checkNotError(n: Int): Int {
+        check(n >= 0) { "Device audio capture failed ($n)" }
+        return n
+    }
+}

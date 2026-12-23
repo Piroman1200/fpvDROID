@@ -14,7 +14,8 @@ import android.widget.Toast
  * is, recorded in (null: none), for the bitrates the encoder can do for it.
  */
 internal class DvrPage(page: LinearLayout, private val s: Settings, private val countAgain: () -> Unit,
-                       private val standard: () -> VideoStd?) {
+                       private val standard: () -> VideoStd?,
+                       private val audioSourceChanged: (DvrAudioSource) -> Unit = {}) {
     private val ctx = page.context
     private val bitrateButton = PillButton(ctx, ctx.getString(s.dvrQuality.title)).apply { setOnClickListener { chooseQuality() } }
     /** The hardware encoders by picture format, once the app has asked the phone (null: not yet). */
@@ -36,11 +37,42 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_record_osd), ctx.getString(R.string.dvr_record_osd_detail),
             Toggle(ctx, s.dvrOsd) { s.dvrOsd = it }))
         page.addView(divider(ctx))
+        page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_audio_source), ctx.getString(R.string.dvr_audio_source_detail),
+            Segmented(ctx, DvrAudioSource.entries.map { ctx.getString(it.label) }, s.dvrAudioSource.ordinal) { i ->
+                s.dvrAudioSource = DvrAudioSource.entries[i]
+                audioSourceChanged(s.dvrAudioSource)
+                syncAudioRows()
+            }))
+        page.addView(divider(ctx))
+        deviceGainRow = SettingRow(ctx, ctx.getString(R.string.dvr_audio_device_gain), audioGainWords(s.dvrDeviceGain),
+            Slider(ctx, 0f, 2f, s.dvrDeviceGain, 0.1f) { v, _ ->
+                s.dvrDeviceGain = v
+                deviceGainRow.detailView.text = audioGainWords(v)
+            })
+        vtxGainRow = SettingRow(ctx, ctx.getString(R.string.dvr_audio_vtx_gain), audioGainWords(s.dvrVtxGain),
+            Slider(ctx, 0f, 2f, s.dvrVtxGain, 0.1f) { v, _ ->
+                s.dvrVtxGain = v
+                vtxGainRow.detailView.text = audioGainWords(v)
+            })
+        page.addView(deviceGainRow)
+        page.addView(vtxGainRow)
+        syncAudioRows()
+        page.addView(divider(ctx))
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_quality), ctx.getString(R.string.dvr_quality_detail), bitrateButton))
         page.addView(divider(ctx))
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_keep), ctx.getString(R.string.dvr_keep_detail), keepButton))
         page.addView(divider(ctx))
         page.addView(folderRow)
+    }
+
+    private lateinit var deviceGainRow: SettingRow
+    private lateinit var vtxGainRow: SettingRow
+
+    private fun audioGainWords(value: Float) = ctx.getString(R.string.dvr_audio_gain_value, (value * 100).roundToInt())
+
+    private fun syncAudioRows() {
+        deviceGainRow.setAvailable(s.dvrAudioSource.usesDevice)
+        vtxGainRow.setAvailable(s.dvrAudioSource.usesVtx)
     }
 
     /** The clips in the folder as the app has counted them, and the bytes [free] on the phone (null: not known). */

@@ -524,9 +524,41 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         applyBrightness()
     }
 
+    private var pendingRecordPermission = false
+
     override fun onRecord() {
+        if (settings.dvrAudioSource.usesDevice &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingRecordPermission = true
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO_PERMISSION)
+            return
+        }
         dvr.toggle(watchingOnScreen())
         refresh()
+    }
+
+    override fun onDvrAudioSourceChanged(source: DvrAudioSource) {
+        if (source.usesDevice &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO_PERMISSION)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_AUDIO_PERMISSION) return
+        val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            pendingRecordPermission = false
+            toast(getString(R.string.dvr_audio_permission))
+        } else if (pendingRecordPermission) {
+            pendingRecordPermission = false
+            dvr.toggle(watchingOnScreen())
+            refresh()
+        } else {
+            // Auto-record may have been waiting for microphone permission.
+            dvr.tuned(true)
+        }
     }
 
     private fun watchingOnScreen() = foreground && mode == Mode.WATCH
@@ -1050,6 +1082,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     companion object {
         const val HINT_MS = 3000L
         const val BACKGROUND_CLOSE_MS = 30000L
+        private const val REQUEST_AUDIO_PERMISSION = 4107
 
         /** The activity whose SurfaceView the native screen is drawing on, by its token (main thread only). */
         private var surfaceOwner: Any? = null

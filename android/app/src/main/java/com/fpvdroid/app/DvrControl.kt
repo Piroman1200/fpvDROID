@@ -149,7 +149,8 @@ internal class DvrControl(
     private fun start(s: VideoStd) {
         attempted = feed to s
         try {
-            making = Making(recorder.start(s, settings.wideFor(s), settings.dvrOsd, settings.recordingBitrate) { result ->
+            making = Making(recorder.start(s, settings.wideFor(s), settings.dvrOsd, settings.recordingBitrate,
+                settings.dvrAudioSource, settings.dvrDeviceGain, settings.dvrVtxGain) { result ->
                 making = null
                 engine.log(result)
                 if (!offUi.closed) {

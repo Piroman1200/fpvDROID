@@ -287,6 +287,16 @@
     <string name="dvr_auto_record_detail">Start recording when signal locks, save it when drops</string>
     <string name="dvr_record_osd">HDZero: Record OSD</string>
     <string name="dvr_record_osd_detail">MSP overlay in the clips. Off: on screen only</string>
+    <string name="dvr_audio_source">Audio recording</string>
+    <string name="dvr_audio_source_detail">Choose the audio captured into each DVR clip. Both is mixed into one AAC track.</string>
+    <string name="dvr_audio_off">Off</string>
+    <string name="dvr_audio_device">Device</string>
+    <string name="dvr_audio_vtx">VTX</string>
+    <string name="dvr_audio_both">Both</string>
+    <string name="dvr_audio_device_gain">Device volume</string>
+    <string name="dvr_audio_vtx_gain">VTX volume</string>
+    <string name="dvr_audio_gain_value">%1$d%%</string>
+    <string name="dvr_audio_permission">Microphone permission is needed for Device audio recording.</string>
     <string name="dvr_quality">Quality</string>
     <string name="dvr_quality_detail">Recording bitrate</string>
     <string name="dvr_quality_low">Low</string>

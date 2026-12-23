@@ -22,6 +22,10 @@ interface Recorder {
      * no clip could be started.
      */
     fun start(std: VideoStd, wide: Boolean, osd: Boolean, bitrate: DvrBitrate, done: (String) -> Unit): Clip
+    /** Optional audio route; legacy test recorders may keep their video-only implementation. */
+    fun start(std: VideoStd, wide: Boolean, osd: Boolean, bitrate: DvrBitrate, audio: DvrAudioSource,
+              deviceGain: Float, vtxGain: Float, done: (String) -> Unit): Clip =
+        start(std, wide, osd, bitrate, done)
 
     companion object {
         @Volatile var standIn: Recorder? = null
@@ -43,5 +47,9 @@ private class PhoneRecorder(private val context: Context) : Recorder {
     override fun delete(clip: SavedClip) = DvrFolder.delete(context, clip)
     override fun free() = DvrFolder.free(context)
     override fun start(std: VideoStd, wide: Boolean, osd: Boolean, bitrate: DvrBitrate, done: (String) -> Unit): Clip =
-        DvrClip(context, std, wide, osd, bitrate).also { it.start(done) }
+        start(std, wide, osd, bitrate, DvrAudioSource.OFF, 1f, 1f, done)
+
+    override fun start(std: VideoStd, wide: Boolean, osd: Boolean, bitrate: DvrBitrate, audio: DvrAudioSource,
+                       deviceGain: Float, vtxGain: Float, done: (String) -> Unit): Clip =
+        DvrClip(context, std, wide, osd, bitrate, audio, deviceGain, vtxGain).also { it.start(done) }
 }
