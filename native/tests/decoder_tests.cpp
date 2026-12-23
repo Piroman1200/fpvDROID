@@ -103,6 +103,7 @@ static void sparkle_repair_works_with_comb_and_strips() {
   const bool changed = without.pics.size() == with.pics.size() && !without.pics.empty() &&
                        !same_pictures(without.pics, with.pics);
   CHECK(injected >= 300);
+  CHECK(without.widest > 0);  // the channel filter, and therefore the carrier-follow path, was active
   CHECK(changed);
   if (shown(changed))
     std::fprintf(stderr, "  %d synthetic FM clicks, comb on, strips on, carrier follower on: %s\n", injected,

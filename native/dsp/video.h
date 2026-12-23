@@ -295,7 +295,7 @@ private:
   std::vector<float> _yr, _yi;
   std::vector<float> _env;  // carrier power for sparkle-click detection; allocated only while the setting is on
   std::vector<float> _slip; // plain-discriminator output for click detection before carrier-follow correction
-  std::vector<cf> _float_iq; // half-float input widened only while sparkle repair is enabled
+  std::vector<cf> _float_iq; // fallback for half-float input when no native half-demod path is available
   float _env_ref = 0;
   bool _repair = false;
   int _phase = 0;                  // start of the next halfband window in the next chunk (0 or 1)
