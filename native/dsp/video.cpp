@@ -158,6 +158,10 @@ public:
   void lost(uint64_t cnt) override {
     if (cnt == 0) return;
     stream_epoch++;  // (no line is combed with one on the other side of the hole)
+    // A missing row breaks the adjacency required by Sparkle row mending.
+    bad_from = -1;
+    bad_run_too_long = false;
+    bad_rows.fill(0);
     if (acquiring) return;
     const uint64_t end = n + cnt;
     const double settle = kSettleUs * 1e-6 * fs;
@@ -645,7 +649,9 @@ private:
     if (picture && locked && !own && !hold.holding()) levels.measure(R, ls);
     l.levels = own.value_or(LevelPair{levels.tip, levels.blank});
     if (picture) measure_line(l, locked);
-    const bool hit = picture && pic.sparkle_repair && patch_line(ls);
+    // In comb mode R.luma is still composite video. Interpolating it would erase subcarrier cycles;
+    // use the same damage test for row-level recovery, but leave the composite samples untouched.
+    const bool hit = picture && pic.sparkle_repair && patch_line(ls, !comb);
     if (comb) comb_line(l, picture, locked, hit);
     else if (picture) notch_line(l, locked, hit);
   }
@@ -670,7 +676,7 @@ private:
     l.colour = colour(filt.burst(R, l.ls), locked);
     const DrawParams p{levels.sign, l.levels.tip, l.levels.blank, filt.cdel()};
     drawer.draw(row_to_draw(l.k, std_ == &kPal && was_lost(1)), R, l, p, pic_levels.drawn());
-    mend_rows(l.k, hit);
+    if (!pic.strips) mend_rows(l.k, hit);  // strips are published before the clean row below is available
     row_drawn(l.k);
   }
 
@@ -687,14 +693,15 @@ private:
     if (!in_picture(above)) return;
     if (was_lost(sep->lag())) sep->lost_row(l.field, above);
     else if (sep->draw(row_to_draw(above), pic_levels.drawn())) {
-      mend_rows(above, above >= 0 && above < static_cast<int64_t>(bad_rows.size()) && bad_rows[static_cast<size_t>(above)]);
+      if (!pic.strips)
+        mend_rows(above, above >= 0 && above < static_cast<int64_t>(bad_rows.size()) && bad_rows[static_cast<size_t>(above)]);
       row_drawn(above);
     }
   }
 
   // Sparkle repair: interpolate each click-marked run in the filtered luma/chroma rings. Sync samples are
   // deliberately untouched, so line and field timing cannot be moved by the repair.
-  bool patch_line(double ls) {
+  bool patch_line(double ls, bool interpolate) {
     const double a0 = std_->window.start_us * 1e-6 * fs;
     const double aw = std_->window.width_us * 1e-6 * fs;
     const int64_t s0 = static_cast<int64_t>(ls + a0) - 4;
@@ -709,7 +716,7 @@ private:
       while (j < s1 + kFwd && R.bad[static_cast<size_t>(j) & SampleRings::mask]) ++j;
       lost += j - i;
       const int64_t a = i - kBack, b = j + kFwd;
-      if (b - a <= kMaxRun && R.has(a - 1, b + 1)) {
+      if (interpolate && b - a <= kMaxRun && R.has(a - 1, b + 1)) {
         const size_t ia = static_cast<size_t>(a - 1) & SampleRings::mask;
         const size_t ib = static_cast<size_t>(b) & SampleRings::mask;
         const float la = R.luma[ia], lb = R.luma[ib];
