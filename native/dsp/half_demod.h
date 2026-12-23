@@ -34,10 +34,11 @@ public:
   // One chunk of m samples (m <= kTab), less dc and turned by rot step^i, from `phase` (FrontEnd::_phase, moved on
   // for the next chunk), into out: rad a sample times k, and centre. tr, ti: the 32-bit table, for the samples the
   // vectors leave over. follow: the line period by which the carrier is to be followed (0: it is not). Returns how
-  // many outputs. In: FloatSamples or HalfSamples.
+  // many outputs. In: FloatSamples or HalfSamples. Optional envelope and phase outputs retain the uncorrected
+  // discriminator evidence for Sparkle repair; null pointers leave the normal fast path unchanged.
   template <class In>
   int run(In in, int m, int &phase, cf dc, cf rot, const float *tr, const float *ti, float k, float centre,
-          float follow, float *out);
+          float follow, float *out, float *envelope = nullptr, float *slip = nullptr);
   // The mean of a chunk of m samples.
   static cf mean(HalfSamples in, int m);
 

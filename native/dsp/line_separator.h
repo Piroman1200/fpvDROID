@@ -73,8 +73,9 @@ public:
 
   // A line has ended, every one in its turn. One of the picture's: the line that starts at ls, off the ring of the
   // discriminator's output (SampleRings::put_raw) onto the pixel grid, against these levels (sign: the polarity).
-  // Its burst comes back; nothing when the line is not in the ring.
-  virtual std::optional<Burst> take(const SampleRings &R, double ls, Place at, float sign, LevelPair lv) = 0;
+  // When repair is enabled, marked samples are mapped through the resampler to a pixel mask. The mask is applied
+  // to the final RGB row after combing and colour/noise processing, before that row is published.
+  virtual std::optional<Burst> take(const SampleRings &R, double ls, Place at, float sign, LevelPair lv, bool repair) = 0;
   // ... what the burst lock made of that burst: whether the line is in colour, and the reference its colour is
   // drawn against.
   virtual void refer(const LineColour &c) = 0;
@@ -84,7 +85,7 @@ public:
   // that far before it and with the one that ended last, each if it is in colour as that line is and that many rows
   // from it (Place). False, and nothing drawn: it is not lag() rows above the one that ended last. The brightness
   // between the picture's black and white points bw (picture_levels.h); the colour as it is.
-  virtual bool draw(uint32_t *row, BlackWhite bw) = 0;
+  virtual bool draw(uint32_t *row, BlackWhite bw, bool repair) = 0;
   // Row k of the field is not drawn: its line was lost on the way (Decoder::lost). A calm colour runs on over it from
   // the row above, as LineDrawer::lost_row says, and so does the noise filter. Not in PAL, whose mean wants the line
   // right above: there the noise filter starts over (and the colour is never drawn calm).

@@ -60,6 +60,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private lateinit var video: SurfaceView
     private lateinit var menu: MenuView
     private lateinit var hint: PictureButton
+    private lateinit var iqCapture: PictureButton
     /**
      * The menu opened itself, because there was no picture to show and a reason to give (the adapter gone, a
      * radio being started again): it closes itself when the picture is back, unless it has been touched since.
@@ -142,6 +143,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         engine.init(logFile.absolutePath)
         engine.log("start, fpvDROID ${BuildConfig.VERSION_NAME} ${BuildConfig.GIT_COMMIT}, ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE}")
         dev = DevTools(this, engine, settings, ui, logFile)
+        lastOverlayCapture = dev.state.capture
         phone = PhoneState(this, engine::log)
         phone.say(android.os.SystemClock.elapsedRealtime())
         applyPicture()
@@ -624,9 +626,43 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         dvr.update(base.videoStd, watchingOnScreen())
         dev.poll()   // whatever the adapter is doing: a capture is cut short by its closing
         val st = base.copy(record = dvr.state, dev = dev.state)
+        syncIqCapture(st)
         applyView()   // the picture's shape, as the status just said it, on the system picked
         // closed, the menu still shows its status line over the picture
         menu.render(if (running && menu.showsSpectrum) st.copy(spectrum = spectrum()) else st)
+    }
+
+    /** Show IQ capture only in the live FPV view, while Developer options are expanded; never in DVR. */
+    private var lastOverlayCapture: CaptureState = CaptureState.Idle
+    private var overlayCaptureActive = false
+
+    private fun syncIqCapture(st: MenuState) {
+        if (!::iqCapture.isInitialized || !::menu.isInitialized) return
+        val capture = st.dev.capture
+        val available = !menu.isOpen && menu.developerOptionsEnabled && mode == Mode.WATCH && !settings.goggles
+        iqCapture.visibility = if (available) View.VISIBLE else View.GONE
+        val action = menu.captureAction(st.dev)
+        iqCapture.isEnabled = action.enabled
+        iqCapture.text = getString(if (action.label == R.string.dev_capture_button) R.string.iq_capture_button else action.label)
+
+        if (capture != lastOverlayCapture) {
+            if (overlayCaptureActive) when (capture) {
+                is CaptureState.Saved -> {
+                    val message = getString(
+                        if (capture.whole) R.string.dev_capture_saved else R.string.dev_capture_saved_cut,
+                        capture.name, sizeWords(resources, capture.bytes))
+                    val withLoss = if (capture.leftOutPercent > 0)
+                        "$message. ${getString(R.string.dev_capture_left_out, capture.leftOutPercent)}" else message
+                    toast(withLoss)
+                }
+                is CaptureState.Failed -> toast(capture.why)
+                else -> Unit
+            }
+            lastOverlayCapture = capture
+        }
+        // Also observe series state: stopping during the pause after Saved does not change capture itself.
+        val finished = capture is CaptureState.Idle || capture is CaptureState.Saved
+        if (capture is CaptureState.Failed || finished && !st.dev.more) overlayCaptureActive = false
     }
 
     /** What the radio has seen of the span the Spectrum tab shows. */
@@ -894,6 +930,35 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         // (above the menu's info section, where that is a line along the foot of the screen)
         root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt() })
+
+        // Keep the developer-only action above MENU, clear of the figures beside the picture.
+        iqCapture = PictureButton(this, getString(R.string.iq_capture_button)).apply {
+            visibility = View.GONE
+            setOnClickListener {
+                val current = dev.state
+                val action = menu.captureAction(current)
+                if (action.enabled && action.label == R.string.dev_capture_button) {
+                    overlayCaptureActive = true
+                    lastOverlayCapture = CaptureState.Idle
+                }
+                menu.captureFromOverlay(current)
+            }
+        }
+        root.addView(iqCapture, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt() })
+        val placeIqCapture = {
+            // Layout callbacks can run while the view hierarchy is in layout; defer the params mutation.
+            iqCapture.post {
+                val params = iqCapture.layoutParams as FrameLayout.LayoutParams
+                val margin = (dp(InfoLine.ROW_DP + 8f) + hint.height + dp(8f)).roundToInt()
+                if (params.bottomMargin != margin) {
+                    params.bottomMargin = margin
+                    iqCapture.layoutParams = params
+                }
+            }
+        }
+        hint.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeIqCapture() }
+        iqCapture.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeIqCapture() }
 
         menu = MenuView(this, settings, this)
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))

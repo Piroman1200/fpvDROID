@@ -416,6 +416,49 @@ static void samples_in_16_bit_floats() {
     }
 }
 
+// Sparkle detection on IqBlock must stay in the native half-float path and still find envelope/phase clicks.
+static void sparkle_marks_survive_half_demod() {
+  constexpr double fs = 40e6;
+  auto x = carrier(fs, 65536, 7.0, [](size_t) { return 0.3; });
+  int injected = 0;
+  for (size_t at = 2048; at + 48 < x.size(); at += 4096) {
+    for (int j = 0; j < 48; j++) {
+      const double phase = 2 * M_PI * 0.02 * (j + 1);
+      x[at + static_cast<size_t>(j)] *=
+          cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
+    }
+    ++injected;
+  }
+  IqBlock halves;
+  halves.as_halves(x.size());
+  for (size_t i = 0; i < x.size(); i++)
+    halves.r[i] = half::to16(x[i].real()), halves.i[i] = half::to16(x[i].imag());
+
+  DecoderOpts o;
+  o.channel_filter = false;
+  o.half_floats = true;
+  PictureOpts p;
+  p.sparkle_repair = true;
+  FrontEnd floats(fs, 7e6, [](const Frame &) {}, o, p);
+  FrontEnd half(fs, 7e6, [](const Frame &) {}, o, p);
+  CHECK(half.takes_halves());
+  Demodulated a, b;
+  floats.demod(x.data(), x.size(), a);
+  half.demod(halves, b);
+  const size_t float_marks = static_cast<size_t>(std::count(a.bad.begin(), a.bad.end(), uint8_t{1}));
+  const size_t half_marks = static_cast<size_t>(std::count(b.bad.begin(), b.bad.end(), uint8_t{1}));
+  size_t overlap = 0;
+  if (a.bad.size() == b.bad.size())
+    for (size_t i = 0; i < a.bad.size(); ++i) overlap += a.bad[i] && b.bad[i];
+  const bool positions_match = float_marks > 0 && half_marks > 0 &&
+                               overlap * 5 >= float_marks * 4 && overlap * 5 >= half_marks * 4;
+  CHECK(injected >= 14);
+  CHECK(positions_match);
+  if (shown(positions_match))
+    std::printf("Sparkle detector, %d injected clicks: %zu float marks, %zu ARM64 half marks, %zu overlapping\n",
+                injected, float_marks, half_marks, overlap);
+}
+
 // The channel filter's 16-bit run (run16: the halfband's 16-bit samples straight in) gives what its run() in 16-bit
 // gives of the same samples made 32-bit, to the bit, however the stream is cut.
 static void the_channel_filters_16_bit_run() {
@@ -479,6 +522,7 @@ int main() {
     sixteen_bits_read_as_thirty_two();
 #if defined(__aarch64__)
     samples_in_16_bit_floats();
+    sparkle_marks_survive_half_demod();
     the_channel_filters_16_bit_run();
 #endif
   }

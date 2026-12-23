@@ -146,7 +146,7 @@ void FrontEnd::HalfDemod::tune(double hz, double fs_in) {
 
 template <class In>
 int FrontEnd::HalfDemod::run(In in, int m, int &phase, cf dc, cf rot, const float *tr, const float *ti, float k,
-                             float centre, float follow, float *out) {
+                             float centre, float follow, float *out, float *envelope, float *slip) {
   const int ny = halve(in, m, phase, dc, rot * kScale, tr, ti);
   if (ny == 0) return 0;
   ChannelFilter::Stream16 y = {_yr.data() + kRoom, _yi.data() + kRoom};
@@ -156,17 +156,37 @@ int FrontEnd::HalfDemod::run(In in, int m, int &phase, cf dc, cf rot, const floa
     y = {_past_r.take(y.r, ny), _past_q.take(y.q, ny)};
     if (follow > 0) {  // (as FrontEnd::demod in 32-bit floats has it)
       constexpr int kThen = kRoom - ChannelFilter::kHistory / 2;
+      const uint16_t *pr = y.r - CarrierTrack::kDelay, *pq = y.q - CarrierTrack::kDelay;
+      if (envelope)
+        for (int j = 0; j < ny; j++) {
+          const float r = to32(pr[j]), q = to32(pq[j]);
+          envelope[j] = r * r + q * q;
+        }
+      if (slip) discriminate16(pr, pq, ny, slip, k, centre);
       to_floats(y.r - kPast, kPast + ny, _wide[0].data()), to_floats(y.q - kPast, kPast + ny, _wide[1].data());
       to_floats(_yr.data() + kThen, ny, _wide[2].data()), to_floats(_yi.data() + kThen, ny, _wide[3].data());
       _track->demod(_wide[0].data() + kPast, _wide[1].data() + kPast, _wide[2].data(), _wide[3].data(), ny, follow,
                     _chan->taps(), centre, out);
       return ny;
     }
-    discriminate16(y.r - CarrierTrack::kDelay, y.q - CarrierTrack::kDelay, ny, out, k, centre);
+    const uint16_t *dr = y.r - CarrierTrack::kDelay, *dq = y.q - CarrierTrack::kDelay;
+    discriminate16(dr, dq, ny, out, k, centre);
+    if (envelope)
+      for (int j = 0; j < ny; j++) {
+        const float r = to32(dr[j]), q = to32(dq[j]);
+        envelope[j] = r * r + q * q;
+      }
+    if (slip) std::memcpy(slip, out, static_cast<size_t>(ny) * sizeof(float));
     return ny;
   }
   y.r[-1] = _prev_r, y.q[-1] = _prev_i;
   discriminate16(y.r, y.q, ny, out, k, centre);
+  if (envelope)
+    for (int j = 0; j < ny; j++) {
+      const float r = to32(y.r[j]), q = to32(y.q[j]);
+      envelope[j] = r * r + q * q;
+    }
+  if (slip) std::memcpy(slip, out, static_cast<size_t>(ny) * sizeof(float));
   _prev_r = y.r[ny - 1], _prev_i = y.q[ny - 1];
   return ny;
 }
@@ -225,9 +245,9 @@ int FrontEnd::HalfDemod::halve(In in, int m, int &phase, cf dc, cf rot, const fl
 }
 
 template int FrontEnd::HalfDemod::run(FloatSamples, int, int &, cf, cf, const float *, const float *, float, float,
-                                      float, float *);
+                                      float, float *, float *, float *);
 template int FrontEnd::HalfDemod::run(HalfSamples, int, int &, cf, cf, const float *, const float *, float, float,
-                                      float, float *);
+                                      float, float *, float *, float *);
 
 }  // namespace kp
 #endif
