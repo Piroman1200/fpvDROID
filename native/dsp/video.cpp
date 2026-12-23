@@ -783,17 +783,18 @@ private:
   }
 
   void mend_rows(int64_t k, bool hit) {
+    constexpr int64_t kMaxBadRows = 3;
     reset_mend_field();
     if (hit) {
       if (bad_run_too_long) return;
       if (bad_from < 0) bad_from = k;
-      else if (k - bad_from >= 3) {
+      else if (k - bad_from >= kMaxBadRows) {
         bad_from = -1;
         bad_run_too_long = true;
       }
       return;
     }
-    if (!bad_run_too_long && bad_from >= 1 && k - bad_from <= 3) {
+    if (!bad_run_too_long && bad_from >= 1 && k - bad_from <= kMaxBadRows) {
       const uint8_t *top = reinterpret_cast<const uint8_t *>(out.row(bad_from - 1, false));
       const uint8_t *bottom = reinterpret_cast<const uint8_t *>(out.row(k, false));
       const size_t row_bytes = static_cast<size_t>(o.width) * 4;
