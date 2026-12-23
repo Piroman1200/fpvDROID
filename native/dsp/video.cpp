@@ -643,7 +643,7 @@ private:
   // through the whole-line separator.
   void render_line(double ls, bool locked, const std::optional<LevelPair> &own) {
     if (cur_field < 0) return;
-    if (pic.sparkle_repair) reset_mend_field();
+    if (pic.sparkle_repair) reset_mend_field();  // the disabled path keeps the original decoder state untouched
     LineInfo l;
     l.ls = ls;
     l.k = line_idx - field_line0 - std_->window.first_line;
