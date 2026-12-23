@@ -716,19 +716,21 @@ private:
       while (j < s1 + kFwd && R.bad[static_cast<size_t>(j) & SampleRings::mask]) ++j;
       lost += j - i;
       const int64_t a = i - kBack, b = j + kFwd;
-      if (interpolate && b - a <= kMaxRun && R.has(a - 1, b + 1)) {
-        const size_t ia = static_cast<size_t>(a - 1) & SampleRings::mask;
-        const size_t ib = static_cast<size_t>(b) & SampleRings::mask;
-        const float la = R.luma[ia], lb = R.luma[ib];
-        const auto ca = R.chroma[ia], cb = R.chroma[ib];
-        const float inv = 1.f / static_cast<float>(b - a + 1);
-        for (int64_t q = a; q < b; ++q) {
-          const float t = static_cast<float>(q - a + 1) * inv;
-          const size_t iq = static_cast<size_t>(q) & SampleRings::mask;
-          R.luma[iq] = la + (lb - la) * t;
-          if (!comb) R.chroma[iq] = ca + (cb - ca) * t;
+      if (b - a <= kMaxRun && R.has(a - 1, b + 1)) {
+        if (interpolate) {
+          const size_t ia = static_cast<size_t>(a - 1) & SampleRings::mask;
+          const size_t ib = static_cast<size_t>(b) & SampleRings::mask;
+          const float la = R.luma[ia], lb = R.luma[ib];
+          const auto ca = R.chroma[ia], cb = R.chroma[ib];
+          const float inv = 1.f / static_cast<float>(b - a + 1);
+          for (int64_t q = a; q < b; ++q) {
+            const float t = static_cast<float>(q - a + 1) * inv;
+            const size_t iq = static_cast<size_t>(q) & SampleRings::mask;
+            R.luma[iq] = la + (lb - la) * t;
+            if (!comb) R.chroma[iq] = ca + (cb - ca) * t;
+          }
+          ++clicks_repaired;
         }
-        ++clicks_repaired;
       } else {
         too_long = true;
       }
