@@ -146,7 +146,7 @@ void FrontEnd::HalfDemod::tune(double hz, double fs_in) {
 
 template <class In>
 int FrontEnd::HalfDemod::run(In in, int m, int &phase, cf dc, cf rot, const float *tr, const float *ti, float k,
-                             float centre, float follow, float *out, float *envelope, float *phase) {
+                             float centre, float follow, float *out, float *envelope, float *slip) {
   const int ny = halve(in, m, phase, dc, rot * kScale, tr, ti);
   if (ny == 0) return 0;
   ChannelFilter::Stream16 y = {_yr.data() + kRoom, _yi.data() + kRoom};
@@ -162,7 +162,7 @@ int FrontEnd::HalfDemod::run(In in, int m, int &phase, cf dc, cf rot, const floa
           const float r = to32(pr[j]), q = to32(pq[j]);
           envelope[j] = r * r + q * q;
         }
-      if (phase) discriminate16(pr, pq, ny, phase, k, centre);
+      if (slip) discriminate16(pr, pq, ny, slip, k, centre);
       to_floats(y.r - kPast, kPast + ny, _wide[0].data()), to_floats(y.q - kPast, kPast + ny, _wide[1].data());
       to_floats(_yr.data() + kThen, ny, _wide[2].data()), to_floats(_yi.data() + kThen, ny, _wide[3].data());
       _track->demod(_wide[0].data() + kPast, _wide[1].data() + kPast, _wide[2].data(), _wide[3].data(), ny, follow,
@@ -176,7 +176,7 @@ int FrontEnd::HalfDemod::run(In in, int m, int &phase, cf dc, cf rot, const floa
         const float r = to32(dr[j]), q = to32(dq[j]);
         envelope[j] = r * r + q * q;
       }
-    if (phase) std::memcpy(phase, out, static_cast<size_t>(ny) * sizeof(float));
+    if (slip) std::memcpy(slip, out, static_cast<size_t>(ny) * sizeof(float));
     return ny;
   }
   y.r[-1] = _prev_r, y.q[-1] = _prev_i;
@@ -186,7 +186,7 @@ int FrontEnd::HalfDemod::run(In in, int m, int &phase, cf dc, cf rot, const floa
       const float r = to32(y.r[j]), q = to32(y.q[j]);
       envelope[j] = r * r + q * q;
     }
-  if (phase) std::memcpy(phase, out, static_cast<size_t>(ny) * sizeof(float));
+  if (slip) std::memcpy(slip, out, static_cast<size_t>(ny) * sizeof(float));
   _prev_r = y.r[ny - 1], _prev_i = y.q[ny - 1];
   return ny;
 }

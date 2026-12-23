@@ -38,7 +38,7 @@ public:
   // discriminator evidence for Sparkle repair; null pointers leave the normal fast path unchanged.
   template <class In>
   int run(In in, int m, int &phase, cf dc, cf rot, const float *tr, const float *ti, float k, float centre,
-          float follow, float *out, float *envelope = nullptr, float *phase = nullptr);
+          float follow, float *out, float *envelope = nullptr, float *slip = nullptr);
   // The mean of a chunk of m samples.
   static cf mean(HalfSamples in, int m);
 
