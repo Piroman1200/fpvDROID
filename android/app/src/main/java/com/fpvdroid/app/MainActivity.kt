@@ -633,6 +633,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     /** Show IQ capture only in the live FPV view, while Developer options are expanded; never in DVR. */
     private var lastOverlayCapture: CaptureState = CaptureState.Idle
+    private var overlayCaptureActive = false
 
     private fun syncIqCapture(st: MenuState) {
         if (!::iqCapture.isInitialized || !::menu.isInitialized) return
@@ -644,7 +645,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         iqCapture.text = getString(action.label)
 
         if (capture != lastOverlayCapture) {
-            when (capture) {
+            if (overlayCaptureActive) when (capture) {
                 is CaptureState.Saved -> {
                     val message = getString(
                         if (capture.whole) R.string.dev_capture_saved else R.string.dev_capture_saved_cut,
@@ -655,6 +656,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 }
                 is CaptureState.Failed -> toast(capture.why)
                 else -> Unit
+            }
+            if (capture is CaptureState.Failed || capture is CaptureState.Saved && !st.dev.more) {
+                overlayCaptureActive = false
             }
             lastOverlayCapture = capture
         }
@@ -929,10 +933,26 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         // Keep the developer-only action above MENU, clear of the figures beside the picture.
         iqCapture = PictureButton(this, getString(R.string.dev_capture_button)).apply {
             visibility = View.GONE
-            setOnClickListener { menu.captureFromOverlay(dev.state) }
+            setOnClickListener {
+                val current = dev.state
+                val action = menu.captureAction(current)
+                if (action.enabled && action.label == R.string.dev_capture_button) {
+                    overlayCaptureActive = true
+                    lastOverlayCapture = CaptureState.Idle
+                }
+                menu.captureFromOverlay(current)
+            }
         }
         root.addView(iqCapture, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = dp(InfoLine.ROW_DP + 64f).roundToInt() })
+        hint.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val params = iqCapture.layoutParams as FrameLayout.LayoutParams
+            val margin = dp(InfoLine.ROW_DP + 8f) + hint.height + dp(8f)
+            if (params.bottomMargin != margin) {
+                params.bottomMargin = margin
+                iqCapture.layoutParams = params
+            }
+        }
 
         menu = MenuView(this, settings, this)
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
