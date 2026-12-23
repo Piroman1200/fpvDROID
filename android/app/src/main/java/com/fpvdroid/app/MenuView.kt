@@ -153,8 +153,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     /** Developer options are enabled while their Signal-tab section is expanded. */
     val developerOptionsEnabled get() = devOptions.isOpen
     /** The FPV overlay shares the Signal tab's label, enabled state and capture action. */
-    fun captureAction(st: DevState) = devOptions.captureAction(st)
-    fun captureFromOverlay(st: DevState) = devOptions.captureFromOverlay(st)
+    internal fun captureAction(st: DevState) = devOptions.captureAction(st)
+    internal fun captureFromOverlay(st: DevState) = devOptions.captureFromOverlay(st)
     private val group = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }   // status line, rail + card
     internal val body = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }   // the rail and the card
     private lateinit var rail: View
