@@ -679,7 +679,7 @@ private:
     l.colour = colour(filt.burst(R, l.ls), locked);
     const DrawParams p{levels.sign, l.levels.tip, l.levels.blank, filt.cdel()};
     drawer.draw(row_to_draw(l.k, std_ == &kPal && was_lost(1)), R, l, p, pic_levels.drawn());
-    if (!pic.strips) mend_rows(l.k, hit);  // strips are published before the clean row below is available
+    if (pic.sparkle_repair && !pic.strips) mend_rows(l.k, hit);  // strips are published before the clean row below is available
     row_drawn(l.k);
   }
 
@@ -696,7 +696,7 @@ private:
     if (!in_picture(above)) return;
     if (was_lost(sep->lag())) sep->lost_row(l.field, above);
     else if (sep->draw(row_to_draw(above), pic_levels.drawn(), pic.sparkle_repair)) {
-      if (!pic.strips)
+      if (pic.sparkle_repair && !pic.strips)
         mend_rows(above, above >= 0 && above < static_cast<int64_t>(bad_rows.size()) && bad_rows[static_cast<size_t>(above)]);
       row_drawn(above);
     }
