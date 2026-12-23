@@ -15,7 +15,7 @@ jobs:
       - name: Check out source and submodules
         uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
 
       - name: Configure native build
         run: cmake -S native -B build -DFPVDROID_RADIO=OFF -DCMAKE_BUILD_TYPE=Release
