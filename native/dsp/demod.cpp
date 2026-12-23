@@ -37,7 +37,8 @@ void FrontEnd::tune(double hz) {
   const double a = -2 * M_PI * hz / _fs_in * kTab;
   _stepN = cf(static_cast<float>(std::cos(a)), static_cast<float>(std::sin(a)));
   _rot = cf(1, 0);
-  if (_audio) _audio->reset();
+  // tune() also runs on adaptive ChannelFilter retunes; preserve audio PLL/filter state across those adjustments.
+  // True stream gaps/losses reset the audio demodulator at the demod() entry points below.
 #if defined(__aarch64__)
   if (_half_demod) _half_demod->tune(hz, _fs_in);
 #endif
