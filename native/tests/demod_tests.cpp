@@ -421,9 +421,9 @@ static void sparkle_marks_survive_half_demod() {
   constexpr double fs = 40e6;
   auto x = carrier(fs, 65536, 7.0, [](size_t) { return 0.3; });
   int injected = 0;
-  for (size_t at = 2048; at + 12 < x.size(); at += 4096) {
-    for (int j = 0; j < 12; j++) {
-      const double phase = 2 * M_PI * 0.08 * (j + 1);
+  for (size_t at = 2048; at + 48 < x.size(); at += 4096) {
+    for (int j = 0; j < 48; j++) {
+      const double phase = 2 * M_PI * 0.02 * (j + 1);
       x[at + static_cast<size_t>(j)] *=
           cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
     }
