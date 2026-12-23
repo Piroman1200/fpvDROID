@@ -36,6 +36,7 @@ void FrontEnd::tune(double hz) {
   const double a = -2 * M_PI * hz / _fs_in * kTab;
   _stepN = cf(static_cast<float>(std::cos(a)), static_cast<float>(std::sin(a)));
   _rot = cf(1, 0);
+  if (_audio) _audio->reset();  // A front-end retune invalidates the audio discriminator's carrier phase.
 #if defined(__aarch64__)
   if (_half_demod) _half_demod->tune(hz, _fs_in);
 #endif
