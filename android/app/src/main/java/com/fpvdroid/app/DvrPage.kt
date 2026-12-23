@@ -68,9 +68,6 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
         page.addView(folderRow)
     }
 
-    private lateinit var deviceGainRow: SettingRow
-    private lateinit var vtxGainRow: SettingRow
-
     private fun audioGainWords(value: Float) = ctx.getString(R.string.dvr_audio_gain_value, (value * 100).roundToInt())
 
     private fun syncAudioRows() {

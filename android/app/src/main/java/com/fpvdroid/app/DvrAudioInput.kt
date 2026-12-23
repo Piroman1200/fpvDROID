@@ -63,7 +63,8 @@ internal class DvrAudioInput(
             val device = ShortArray(480)
             val vtx = FloatArray(480)
             val mixed = ShortArray(480)
-            var lastVtxPcmAt = SystemClock.elapsedRealtime()
+            // VTX-only recording needs a valid AAC track even if the carrier is absent (e.g. HDZero).
+            var lastVtxPcmAt = SystemClock.elapsedRealtime() - 100
             try {
                 while (running) {
                     val nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
@@ -71,8 +72,7 @@ internal class DvrAudioInput(
                     if (nv > 0) lastVtxPcmAt = SystemClock.elapsedRealtime()
                     var count = maxOf(nd, nv)
                     if (count <= 0) {
-                        // HDZero has no analogue VTX-audio stream. Start a silent AAC track after a short
-                        // acquisition grace period so selecting VTX never stalls MP4 muxer startup.
+                        // No analogue VTX-audio stream (e.g. HDZero): keep the AAC track alive with silence.
                         if (source.usesVtx && !source.usesDevice &&
                             SystemClock.elapsedRealtime() - lastVtxPcmAt >= 100) {
                             mixed.fill(0)
