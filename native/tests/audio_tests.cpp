@@ -31,7 +31,7 @@ static std::vector<cf> make(const Signal &s) {
   double ph = 0, sub = 0;
   uint64_t seed = 12345;
   const auto uniform = [&seed] {
-    seed ^= seed << 13, seed ^= seed >> 7, seed ^= seed << 8;
+    seed ^= seed << 13, seed ^= seed >> 7, seed ^= seed << 17;
     return static_cast<double>(seed >> 11) * (1.0 / 9007199254740992.0);
   };
   for (size_t i = 0; i < x.size(); i++) {
