@@ -278,6 +278,7 @@ template <typename N> void Separator<N>::forget() {
   for (Line &l : _line) {
     l.at = Place{};
     l.have = l.col = false;
+  std::fill(l.bad.begin(), l.bad.end(), 0);
   }
   _frame_comb.forget();
   _drawn = {};
@@ -400,8 +401,7 @@ void Separator<N>::mark_bad(Line &l, const SampleRings &R, double base, int64_t 
   }
 }
 
-// Repair the resampled composite before colour separation. Interpolation endpoints are an integer number of
-// subcarrier cycles away, so the colour waveform has the same phase on both sides of each repaired run.
+// Repair the rendered RGB row only after the comb and colour processing are complete.
 template <typename N> void Separator<N>::repair_row(uint32_t *row, const std::vector<uint8_t> &bad) {
   constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
   int i = 0;
