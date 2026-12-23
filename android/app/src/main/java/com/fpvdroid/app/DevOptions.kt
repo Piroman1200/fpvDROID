@@ -71,20 +71,20 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
         if (lengthRow.detailView.text.toString() != words) lengthRow.detailView.text = words
     }
 
-    /** What the capture button says, and what a [press] of it does (null: nothing, it is greyed). */
-    private class Action(val label: Int, val press: (() -> Unit)?)
+    /** One capture action shared by the Signal tab and the live FPV overlay. */
+    internal data class Action(val label: Int, val enabled: Boolean, val press: (() -> Unit)?)
 
     /** The FPV overlay invokes the exact same action as the Signal-tab Capture button. */
     fun captureFromOverlay(st: DevState) { captureAction(st).press?.invoke() }
 
-    private fun captureAction(st: DevState): Action {
+    fun captureAction(st: DevState): Action {
         val c = st.capture
         return when {
-            c is CaptureState.Waiting -> Action(R.string.cancel, on::onStopCapture)
-            st.more -> Action(R.string.dev_capture_stop, on::onStopCapture)
-            c is CaptureState.Capturing || c is CaptureState.WritingOut -> Action(R.string.dev_capture_running, null)
-            c is CaptureState.Saving -> Action(R.string.dev_saving, null)
-            else -> Action(R.string.dev_capture_button) { on.onCapture(seconds, again) }
+            c is CaptureState.Waiting -> Action(R.string.cancel, true, on::onStopCapture)
+            st.more -> Action(R.string.dev_capture_stop, true, on::onStopCapture)
+            c is CaptureState.Capturing || c is CaptureState.WritingOut -> Action(R.string.dev_capture_running, false, null)
+            c is CaptureState.Saving -> Action(R.string.dev_saving, false, null)
+            else -> Action(R.string.dev_capture_button, true) { on.onCapture(seconds, again) }
         }
     }
 
@@ -116,7 +116,7 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
         captureRow.detailView.text = captureWords(st)
         val action = captureAction(st)
         captureButton.text = res.getString(action.label)
-        captureButton.isEnabled = action.press != null
+        captureButton.isEnabled = action.enabled
         val l = st.logs
         logsRow.detailView.text = when (l) {
             LogsState.Idle -> res.getString(R.string.dev_logs_detail)
