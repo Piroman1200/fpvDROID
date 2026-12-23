@@ -649,8 +649,8 @@ private:
     if (picture && locked && !own && !hold.holding()) levels.measure(R, ls);
     l.levels = own.value_or(LevelPair{levels.tip, levels.blank});
     if (picture) measure_line(l, locked);
-    // In comb mode R.luma is still composite video. Interpolating it would erase subcarrier cycles;
-    // use the same damage test for row-level recovery, but leave the composite samples untouched.
+    // In comb mode R.luma is still composite video. Do not interpolate it here: the separator repairs the
+    // resampled composite at matching subcarrier phase, before it separates luma and chroma.
     const bool hit = picture && pic.sparkle_repair && patch_line(ls, !comb);
     if (comb) comb_line(l, picture, locked, hit);
     else if (picture) notch_line(l, locked, hit);
@@ -699,8 +699,8 @@ private:
     }
   }
 
-  // Sparkle repair: interpolate each click-marked run in the filtered luma/chroma rings. Sync samples are
-  // deliberately untouched, so line and field timing cannot be moved by the repair.
+  // Sparkle repair for the notch path: interpolate click-marked runs in the filtered luma/chroma rings.
+  // Sync samples are deliberately untouched, so line and field timing cannot be moved by the repair.
   bool patch_line(double ls, bool interpolate) {
     const double a0 = std_->window.start_us * 1e-6 * fs;
     const double aw = std_->window.width_us * 1e-6 * fs;

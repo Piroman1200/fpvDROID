@@ -86,7 +86,7 @@ static void sparkle_repair_works_with_comb_and_strips() {
     const size_t at = static_cast<size_t>(std::llround(line * kT + 30 * kUs));
     if (at + 3 >= iq.size()) continue;
     for (int j = 0; j < 3; j++) {
-      const double phase = 2 * M_PI * 0.4 * (j + 1);
+      const double phase = 2 * M_PI * 0.32 * (j + 1);
       iq[at + static_cast<size_t>(j)] *=
           cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
     }
