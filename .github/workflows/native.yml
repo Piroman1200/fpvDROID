@@ -1,0 +1,27 @@
+name: Native DSP tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure native build
+        run: cmake -S native -B build -DFPVDROID_RADIO=OFF -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build native targets
+        run: cmake --build build --parallel 2
+
+      - name: Run native tests
+        run: ctest --test-dir build --output-on-failure --parallel 2
