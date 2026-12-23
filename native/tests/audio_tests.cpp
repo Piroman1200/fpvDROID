@@ -25,10 +25,12 @@ struct Signal {
   double sub_hz = 6.5e6;
   double noise = 0;
   double seconds = 0.6;
+  double fs = kFs;
 };
 
 static std::vector<cf> make(const Signal &s) {
-  std::vector<cf> x(static_cast<size_t>(s.seconds * kFs));
+  const double fs = s.fs;
+  std::vector<cf> x(static_cast<size_t>(s.seconds * fs));
   double ph = 0, sub = 0;
   uint64_t seed = 12345;
   const auto uniform = [&seed] {
@@ -36,14 +38,14 @@ static std::vector<cf> make(const Signal &s) {
     return static_cast<double>(seed >> 11) * (1.0 / 9007199254740992.0);
   };
   for (size_t i = 0; i < x.size(); i++) {
-    const double t = i / kFs;
+    const double t = i / fs;
     double mhz = 1.0 + 2 * std::sin(2 * M_PI * 15625 * t) + 0.8 * std::sin(2 * M_PI * 1.3e6 * t) +
                  0.3 * std::sin(2 * M_PI * 4.43e6 * t);
     if (s.sub_hz > 0) {
-      sub = std::remainder(sub + 2 * M_PI * (s.sub_hz + 25e3 * std::sin(2 * M_PI * kTone * t)) / kFs, 2 * M_PI);
+      sub = std::remainder(sub + 2 * M_PI * (s.sub_hz + 25e3 * std::sin(2 * M_PI * kTone * t)) / fs, 2 * M_PI);
       mhz += 0.4 * std::cos(sub);
     }
-    ph = std::remainder(ph + 2 * M_PI * mhz * 1e6 / kFs, 2 * M_PI);
+    ph = std::remainder(ph + 2 * M_PI * mhz * 1e6 / fs, 2 * M_PI);
     x[i] = cf(static_cast<float>(1000 * std::cos(ph)), static_cast<float>(1000 * std::sin(ph)));
     if (s.noise > 0) {
       const double r = 1000 * s.noise * std::sqrt(-2 * std::log(uniform() + 1e-12)), a = 2 * M_PI * uniform();
@@ -141,19 +143,24 @@ static void any_block_length() {
 }
 
 static void front_end_delivers_pcm_from_the_unfiltered_composite() {
-  const auto x = make({.seconds = 0.1});
-  FrontEnd fe(kFs, 0, [](const Frame &) {});
-  size_t samples = 0;
-  double energy = 0;
-  fe.set_audio_sink([&](const float *pcm, size_t n) {
-    samples += n;
-    for (size_t i = 0; i < n; i++) energy += static_cast<double>(pcm[i]) * pcm[i];
-  });
-  Demodulated block;
-  fe.demod(x.data(), x.size(), block);
-  CHECK(samples > 4500);
-  CHECK(samples <= 4800);
-  CHECK(energy > 0.01);
+  for (double fs : {20e6, 40e6}) {
+    Signal signal;
+    signal.seconds = 0.1;
+    signal.fs = fs;
+    const auto x = make(signal);
+    FrontEnd fe(fs, 0, [](const Frame &) {});
+    size_t samples = 0;
+    double energy = 0;
+    fe.set_audio_sink([&](const float *pcm, size_t n) {
+      samples += n;
+      for (size_t i = 0; i < n; i++) energy += static_cast<double>(pcm[i]) * pcm[i];
+    });
+    Demodulated block;
+    fe.demod(x.data(), x.size(), block);
+    CHECK(samples > 4500);
+    CHECK(samples <= 4800);
+    CHECK(energy > 0.01);
+  }
 }
 
 static void rate_is_trimmed() {
