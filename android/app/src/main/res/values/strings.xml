@@ -153,7 +153,7 @@
     <string name="weak_signal">Weak signal recovery</string>
     <string name="weak_signal_detail">Brings shapes back out of the static when the signal is weak, a little softer. Off saves processing</string>
     <string name="sparkle_repair">Sparkle repair</string>
-    <string name="sparkle_repair_detail">Detects brief FM clicks and interpolates over white and black speckles. Can soften lines with severe interference; Off saves processing</string>
+    <string name="sparkle_repair_detail">Repairs brief FM clicks in the picture, including with Comb filter on and Vsync off. Off saves processing</string>
     <!-- under the heading HDZero (system_hdzero) -->
     <string name="hdzero_osd">Show OSD</string>
     <string name="hdzero_osd_detail">MSP overlay</string>
