@@ -67,8 +67,7 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
         sizeWords(res, DevTools.captureBytes(seconds, s)), DevTools.captureMsps(s))
 
     private fun showLength() {
-        val words = lengthWords()
-        if (lengthRow.detailView.text.toString() != words) lengthRow.detailView.text = words
+        lengthRow.detailView.say(lengthWords())
     }
 
     /** One capture action shared by the Signal tab and the live FPV overlay. */
