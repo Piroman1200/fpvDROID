@@ -757,10 +757,12 @@ static void a_third_of_the_burst_keeps_the_colour() {
 // they are what a decoder makes that had the switch that way all along. (Switched on, from the second after the frame
 // that the comb over frames looks back on: frame_comb.h.)
 static void the_comb_comes_and_goes_while_decoding() {
-  constexpr double kOn = 0.14, kOff = 0.31;
+  constexpr double kOn = 0.14;
   for (const Tv *tv : kBothTv) {
     const double kField = 1.0 / tv->std.field_hz();
-    const double kSettled = 2 * kField, kLooksBack = 2 * kField;
+    const double kOff = tv->std.field_hz() < 55 ? 0.28 : 0.31;
+    const double settle_fields = tv->std.field_hz() < 55 ? 1.0 : 2.0;
+    const double kSettled = settle_fields * kField, kLooksBack = settle_fields * kField;
     const Signal &s = bars(*tv).s;
     std::vector<Picture> got;
     FrontEnd fe(kFs, 0, [&](const Frame &f) {
