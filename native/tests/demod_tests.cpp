@@ -122,7 +122,7 @@ static void sparkle_clicks_cross_demod_blocks() {
       }
       FrontEnd fe(fs, 7e6, [](const Frame &) {}, o, p);
       Demodulated d;
-      std::array<size_t, 4> marks{};
+      size_t marks[4]{};
       for (size_t at = 0; at < x.size(); at += block) {
         fe.demod(x.data() + at, block, d);
         marks[at / block] = static_cast<size_t>(std::count(d.bad.begin(), d.bad.end(), uint8_t{1}));
