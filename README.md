@@ -33,16 +33,12 @@ can be upgraded fairly easily.
 
 ## Install
 
-Download [`fpvdroid.apk`](https://github.com/Auburn/fpvDROID/releases/latest/download/fpvdroid.apk) from the
-[latest release](https://github.com/Auburn/fpvDROID/releases/latest) and open it on the phone. Newer releases
-install over it and keep your settings.
+To get the latest test APK, open the repository's [Actions](https://github.com/Piroman1200/fpvDROID/actions)
+tab, select the latest successful **android** run, and download its `fpvdroid-<commit>` artifact. Extract
+`app-release.apk` and open it on the phone.
 
-If Android refuses to install it, the phone probably has a version from before 0.1.0, or one you built yourself.
-Uninstall that first (its settings go with it).
-
-To try changes before they are released, get `fpvdroid-main.apk` from the
-[main pre-release](https://github.com/Auburn/fpvDROID/releases/tag/main-latest). You can swap between it and the
-releases without losing your settings.
+CI signs test APKs with a temporary key, so Android requires you to uninstall the previous build before installing
+an APK from another run. Uninstalling also removes the app's settings.
 
 ## Watching
 
