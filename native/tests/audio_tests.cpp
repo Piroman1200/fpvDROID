@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "audio.h"
+#include "video.h"
 #include "cases.h"
 
 using namespace kp;
@@ -139,6 +140,22 @@ static void any_block_length() {
   CHECK(apart < 1e-3f);
 }
 
+static void front_end_delivers_pcm_from_the_unfiltered_composite() {
+  const auto x = make({.seconds = 0.1});
+  FrontEnd fe(kFs, 0, [](const Frame &) {});
+  size_t samples = 0;
+  double energy = 0;
+  fe.set_audio_sink([&](const float *pcm, size_t n) {
+    samples += n;
+    for (size_t i = 0; i < n; i++) energy += static_cast<double>(pcm[i]) * pcm[i];
+  });
+  Demodulated block;
+  fe.demod(x.data(), x.size(), block);
+  CHECK(samples > 4500);
+  CHECK(samples <= 4800);
+  CHECK(energy > 0.01);
+}
+
 static void rate_is_trimmed() {
   const auto x = make({});
   AudioDemod a(kFs), b(kFs);
@@ -150,7 +167,8 @@ static void rate_is_trimmed() {
 int main(int argc, char **argv) {
   const TestCase cases[] = {KP_CASE(tone_comes_back), KP_CASE(scan_finds_the_other), KP_CASE(no_subcarrier_is_silence),
                             KP_CASE(noise_alone_is_silence), KP_CASE(rf_lost_is_muted_without_a_bang),
-                            KP_CASE(any_block_length), KP_CASE(rate_is_trimmed)};
+                            KP_CASE(any_block_length), KP_CASE(rate_is_trimmed),
+                            KP_CASE(front_end_delivers_pcm_from_the_unfiltered_composite)};
   run_cases(cases, argc, argv);
   return g_failed ? 1 : 0;
 }
