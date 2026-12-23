@@ -106,7 +106,23 @@ void FrontEnd::mark(size_t at, int ny, Demodulated &out) const {
 void FrontEnd::demod(const IqBlock &x, Demodulated &out, const StreamCut &cut) {
   if (!x.half) return demod(x.iq.data(), x.iq.size(), out, cut);
 #if defined(__aarch64__)
-  if (_picture.load(std::memory_order_relaxed).sparkle_repair) {
+  if (_half_demod) {
+    const float centre = begin(x.size(), out, cut), k = to_mhz();
+    size_t done = 0;
+    for (size_t at = 0, n = x.size(); at < n; at += kTab) {
+      const int m = static_cast<int>(std::min<size_t>(n - at, kTab));
+      const HalfSamples in = {x.r.data() + at, x.i.data() + at};
+      const cf rot = next_chunk(m, HalfDemod::mean(in, m));
+      const int ny = _half_demod->run(in, m, _phase, _dc, rot, _tr.data(), _ti.data(), k, centre, _follow,
+                                      out.d.data() + done, _repair ? _env.data() + done : nullptr,
+                                      _repair ? _slip.data() + done : nullptr);
+      mark(done, ny, out);
+      done += static_cast<size_t>(ny);
+    }
+    if (_repair) mark_sparkles(out);
+    return;
+  }
+  if (x.half) {
     _float_iq.resize(x.size());
     for (size_t i = 0; i < x.size(); i++) _float_iq[i] = cf(half::to32(x.r[i]), half::to32(x.i[i]));
     return demod(_float_iq.data(), _float_iq.size(), out, cut);

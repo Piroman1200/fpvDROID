@@ -37,7 +37,7 @@ public:
   // many outputs. In: FloatSamples or HalfSamples.
   template <class In>
   int run(In in, int m, int &phase, cf dc, cf rot, const float *tr, const float *ti, float k, float centre,
-          float follow, float *out);
+          float follow, float *out, float *envelope = nullptr, float *phase = nullptr);
   // The mean of a chunk of m samples.
   static cf mean(HalfSamples in, int m);
 
