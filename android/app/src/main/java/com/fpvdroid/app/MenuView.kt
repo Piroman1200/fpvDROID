@@ -152,7 +152,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     val pictureFull get() = !isOpen || peeking != null
     /** Developer options are enabled while their Signal-tab section is expanded. */
     val developerOptionsEnabled get() = devOptions.isOpen
-    /** The FPV overlay uses the same capture action and selected duration as the Signal tab. */
+    /** The FPV overlay shares the Signal tab's label, enabled state and capture action. */
+    fun captureAction(st: DevState) = devOptions.captureAction(st)
     fun captureFromOverlay(st: DevState) = devOptions.captureFromOverlay(st)
     private val group = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }   // status line, rail + card
     internal val body = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }   // the rail and the card
