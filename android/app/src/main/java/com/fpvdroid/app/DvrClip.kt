@@ -170,33 +170,34 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
 
     private fun encode(fd: FileDescriptor) {
         val (codec, surface, output, input) = startEncoder()
-        val audioCodec = if (audioSource == DvrAudioSource.OFF) null else makeAudioCodec()
-        val audioInput = try {
-            audioCodec?.let { codec ->
-                DvrAudioInput(context, Engine.get(), audioSource, deviceGain, vtxGain).also { capture -> capture.start(codec) }
-            }
-        } catch (e: Exception) {
-            try { audioCodec?.stop() } catch (_: Exception) {}
-            audioCodec?.release()
-            throw e
-        }
+        var audioCodec: MediaCodec? = null
+        var audioInput: DvrAudioInput? = null
         try {
-            try {
-                val mux = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                try { drain(codec, audioCodec, audioInput, mux) } finally { mux.release() }
-            } finally {
-                // Stop both producers before releasing either codec. The audio track gets EOS after video ends.
-                abandoned = true
-                stop()
-                if (audioCodec != null && audioInput != null) {
-                    try { audioInput.stop(audioCodec, signalEos = false) } catch (_: Exception) {}
-                }
-                try { codec.stop() } finally { input.join() }
-                try { audioCodec?.stop() } catch (_: Exception) {}
+            if (audioSource != DvrAudioSource.OFF) {
+                val audio = makeAudioCodec()
+                audioCodec = audio
+                val capture = DvrAudioInput(context, Engine.get(), audioSource, deviceGain, vtxGain)
+                audioInput = capture
+                capture.start(audio)
             }
+            val mux = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            try { drain(codec, audioCodec, audioInput, mux) } finally { mux.release() }
         } finally {
-            try { audioCodec?.release() } finally {
-                try { surface.release() } finally { codec.release() }
+            // Always stop/join the video producer, even if audio initialization or muxer creation fails.
+            abandoned = true
+            stop()
+            val a = audioCodec
+            val source = audioInput
+            if (a != null && source != null) {
+                try { source.stop(a, signalEos = false) } catch (_: Exception) {}
+            }
+            try {
+                try { codec.stop() } finally { input.join() }
+            } finally {
+                try { a?.stop() } catch (_: Exception) {}
+                try { a?.release() } finally {
+                    try { surface.release() } finally { codec.release() }
+                }
             }
         }
     }

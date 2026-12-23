@@ -17,11 +17,13 @@ internal class VtxAudioPlayer(private val engine: Engine) {
         if (on && worker?.isAlive == true) return
         if (!on && worker == null && track == null) {
             engine.setAudioEnabled(false)
+            engine.setAudioRatePpm(0f)
             return
         }
         if (!on) {
             running = false
             engine.setAudioEnabled(false)
+            engine.setAudioRatePpm(0f)
             worker?.interrupt()
             worker?.join(1000)
             worker = null
@@ -61,7 +63,10 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                         var at = 0
                         while (at < count && running && generation == myGeneration) {
                             val n = output.write(shorts, at, count - at, AudioTrack.WRITE_BLOCKING)
-                            if (n <= 0) break
+                            if (n <= 0) {
+                                if (n < 0 && generation == myGeneration) running = false
+                                break
+                            }
                             at += n
                         }
                     } else Thread.sleep(3)
@@ -76,7 +81,10 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             } catch (_: Exception) {
                 if (generation == myGeneration) running = false
             } finally {
-                if (generation == myGeneration) engine.setAudioEnabled(false)
+                if (generation == myGeneration) {
+                    engine.setAudioEnabled(false)
+                    engine.setAudioRatePpm(0f)
+                }
             }
         }
     }

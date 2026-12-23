@@ -1,7 +1,9 @@
 package com.fpvdroid.app
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaRecorder
@@ -37,7 +39,18 @@ internal class DvrAudioInput(
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 3, 8192))
             check(mic.state == AudioRecord.STATE_INITIALIZED) { mic.release(); "Cannot initialize Device audio capture" }
             recorder = mic
-            try { mic.startRecording() } catch (e: Exception) {
+            val builtInMic = context.getSystemService(AudioManager::class.java)
+                .getDevices(AudioManager.GET_DEVICES_INPUTS)
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+            if (builtInMic == null) {
+                recorder = null
+                mic.release()
+                throw IllegalStateException("The built-in Device microphone is unavailable")
+            }
+            try {
+                mic.setPreferredDevice(builtInMic)
+                mic.startRecording()
+            } catch (e: Exception) {
                 recorder = null
                 mic.release()
                 throw e
@@ -98,7 +111,7 @@ internal class DvrAudioInput(
     fun stop(codec: MediaCodec, signalEos: Boolean = true) {
         if (!running && eosSent) return
         running = false
-        try { recorder?.stop() } catch (_: IllegalStateException) {}
+        try { recorder?.stop() } catch (_: Exception) {}
         worker?.interrupt()
         worker?.join(1000)
         worker = null

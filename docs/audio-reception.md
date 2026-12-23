@@ -1,6 +1,6 @@
 # Analog audio reception pipeline
 
-**Status: native DSP, bounded JNI transport, foreground AudioTrack playback and DVR audio capture are implemented.** Signal → Audio controls live playback independently of DVR routing. DVR Device/VTX/Both sources are recorded to one AAC mono track; Both is mixed using separate source gains. Real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. JNI, Android playback, DVR routing and real VTX validation remain outstanding.
+**Status: native DSP, bounded JNI transport, foreground AudioTrack playback and DVR audio capture are implemented.** Signal → Audio controls live playback independently of DVR routing. DVR Device/VTX/Both sources are recorded to one AAC mono track; Both is mixed using separate source gains. Real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. Real-VTX validation, detailed queue/carrier diagnostics and on-device profiling remain outstanding.
 
 ## Goals
 
@@ -33,7 +33,7 @@ flowchart TD
   J --> K[Carrier / deviation / transient qualification]
   K --> L[De-emphasis and audio LPF]
   L --> M[Adaptive-rate resampler to 48 kHz PCM]
-  M --> N[Bounded native PCM SPSC ring]
+  M --> N[Bounded native PCM bounded PCM queue]
   N --> O[Batched JNI PCM handoff]
   O --> P[Android AudioTrack]
 ~~~
@@ -121,7 +121,7 @@ Start with the currently selected source (A or B).
 
 ## Implementation sequence
 
-1. **Front-end signal tap (implemented):** branch after RF mixing and optional halfband decimation, before the adaptive video channel filter, for both 32-bit and ARM64 16-bit paths. The optional `FrontEnd::set_audio_sink()` callback is the native PCM handoff; application playback is still separate.
+1. **Front-end signal tap (implemented):** branch after RF mixing and optional halfband decimation, before the adaptive video channel filter, for both 32-bit and ARM64 16-bit paths. The optional `FrontEnd::set_audio_sink()` callback feeds a bounded native PCM queue, then JNI and the Android AudioTrack worker. DVR uses a separate PCM queue and AAC input path.
 2. **Characterize supported VTX audio:** capture real IQ for target transmitters; measure 6.0/6.5 MHz carrier presence, modulation, deviation, bandwidth and weak-signal behavior. Confirm whether other profiles are needed.
 3. **Build standalone native DSP (first version implemented):** composite discriminator, NCO/mixer, fixed wide channel filter, anti-alias filtering/decimation, subcarrier discriminator, carrier qualification, profile-dependent de-emphasis and audio low-pass. Synthetic tests cover both candidate subcarriers, absent/noisy carrier muting, RF loss, arbitrary input block lengths and output-rate trim.
 4. **Implement clock-safe PCM transport (first version implemented):** bounded one-second native PCM queue, batched JNI transfer and queue-occupancy resampling correction (±500 ppm). The queue drops oldest samples on overflow; underrun waits briefly for the next batch. Detailed counters and playback timestamp feedback remain to be added.
