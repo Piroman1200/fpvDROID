@@ -643,7 +643,7 @@ private:
   // through the whole-line separator.
   void render_line(double ls, bool locked, const std::optional<LevelPair> &own) {
     if (cur_field < 0) return;
-    reset_mend_field();
+    if (pic.sparkle_repair) reset_mend_field();
     LineInfo l;
     l.ls = ls;
     l.k = line_idx - field_line0 - std_->window.first_line;
@@ -688,7 +688,8 @@ private:
   // that this one is in. (picture: the line is one of the picture's. The separator is told of the others too: the
   // lines after the picture's last bring its last rows.)
   void comb_line(const LineInfo &l, bool picture, bool locked, bool hit = false) {
-    if (picture && l.k >= 0 && l.k < static_cast<int64_t>(bad_rows.size())) bad_rows[static_cast<size_t>(l.k)] = hit;
+    if (pic.sparkle_repair && picture && l.k >= 0 && l.k < static_cast<int64_t>(bad_rows.size()))
+      bad_rows[static_cast<size_t>(l.k)] = hit;
     const LineSeparator::Place at{l.field, l.k, stream_epoch, fields_seen};
     if (picture) sep->refer(colour(sep->take(R, l.ls, at, levels.sign, l.levels, pic.sparkle_repair), locked));
     else sep->pass(at);
