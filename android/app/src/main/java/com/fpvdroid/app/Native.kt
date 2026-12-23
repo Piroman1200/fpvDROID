@@ -124,6 +124,7 @@ interface Engine {
     fun setAudioRatePpm(ppm: Float) {}
     fun setDvrAudioEnabled(enabled: Boolean) {}
     fun readDvrAudio(samples: FloatArray): Int = 0
+    fun readDvrAudioDropped(): Long = 0L
     fun log(msg: String)
 
     companion object {
@@ -223,5 +224,6 @@ object Native : Engine {
     external override fun setAudioRatePpm(ppm: Float)
     external override fun setDvrAudioEnabled(enabled: Boolean)
     external override fun readDvrAudio(samples: FloatArray): Int
+    external override fun readDvrAudioDropped(): Long
     external override fun log(msg: String)
 }

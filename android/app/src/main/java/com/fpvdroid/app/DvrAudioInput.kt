@@ -86,6 +86,20 @@ internal class DvrAudioInput(
                 System.arraycopy(samples, skipInput, vtxBuffer, vtxCount, take)
                 vtxCount += take
             }
+            val vtxSilence = FloatArray(480)
+            fun appendVtxSilence(samples: Long) {
+                if (samples <= 0L) return
+                if (samples > vtxBuffer.size) {
+                    vtxCount = 0
+                    vtxPhase = 0.0
+                }
+                var left = minOf(samples, vtxBuffer.size.toLong()).toInt()
+                while (left > 0) {
+                    val n = minOf(left, vtxSilence.size)
+                    appendVtx(vtxSilence, n)
+                    left -= n
+                }
+            }
             // VTX-only recording needs a valid AAC track even if the carrier is absent (e.g. HDZero).
             var lastVtxPcmAt = SystemClock.elapsedRealtime() - 10
             var lastDevicePcmAt = System.nanoTime()
@@ -104,6 +118,11 @@ internal class DvrAudioInput(
                             Thread.sleep(2)
                             continue
                         }
+                    }
+                    val droppedVtx = if (source.usesVtx) engine.readDvrAudioDropped() else 0L
+                    if (droppedVtx > 0L) {
+                        if (source == DvrAudioSource.BOTH) appendVtxSilence(droppedVtx)
+                        else samplesSent += droppedVtx
                     }
                     var nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
                     if (nv > 0) lastVtxPcmAt = SystemClock.elapsedRealtime()

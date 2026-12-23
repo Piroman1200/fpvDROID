@@ -62,20 +62,18 @@ public:
   }
   int read(float *out, size_t n) {
     std::lock_guard<std::mutex> lock(m);
-    // If the bounded FIFO overflowed, preserve elapsed audio time by emitting silence for the
-    // discarded samples before returning the newer PCM. This keeps DVR timestamps continuous.
-    const size_t silence = static_cast<size_t>(std::min<uint64_t>(n, dropped));
-    std::fill_n(out, silence, 0.f);
-    dropped -= silence;
-    const size_t take = std::min(n - silence, size);
-    for (size_t i = 0; i < take; ++i) out[silence + i] = data[(head + i) % kCapacity];
+    const size_t take = std::min(n, size);
+    for (size_t i = 0; i < take; ++i) out[i] = data[(head + i) % kCapacity];
     head = (head + take) % kCapacity;
     size -= take;
-    return static_cast<int>(silence + take);
+    return static_cast<int>(take);
   }
-  int queued() {
+  int queued() { std::lock_guard<std::mutex> lock(m); return static_cast<int>(size); }
+  uint64_t takeDropped() {
     std::lock_guard<std::mutex> lock(m);
-    return static_cast<int>(std::min<uint64_t>(size + dropped, static_cast<uint64_t>(INT32_MAX)));
+    const uint64_t n = dropped;
+    dropped = 0;
+    return n;
   }
   void clear() { std::lock_guard<std::mutex> lock(m); head = size = dropped = 0; }
 private:
@@ -422,6 +420,9 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setDvrAudioEnabled(JNIEnv *,
   g_dvr_audio_pcm.clear();
   g_dvr_audio_enabled.store(on, std::memory_order_relaxed);
   if (g_radio) g_radio->set_audio_enabled(on || g_live_audio_enabled.load(std::memory_order_relaxed));
+}
+JNIEXPORT jlong JNICALL Java_com_fpvdroid_app_Native_readDvrAudioDropped(JNIEnv *, jclass) {
+  return static_cast<jlong>(g_dvr_audio_pcm.takeDropped());
 }
 JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readDvrAudio(JNIEnv *env, jclass, jfloatArray out) {
   if (!out) return 0;
