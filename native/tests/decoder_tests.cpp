@@ -815,7 +815,19 @@ static void the_pieces_do_not_show_in_the_picture() {
       FrontEnd fe(kFs, 0, [&](const Frame &f) {
         if (f.finished()) got[k].emplace_back(f.data, f.data + static_cast<size_t>(f.width) * f.height * 4);
       }, o, PictureOpts{});
-      feed(fe, s, [&](size_t at) { fe.set_picture(at / kSwitch % 2 ? kComb : PictureOpts{}); }, k ? 300 : 4096);
+      // Start both schedules 640 samples into the signal. Switches then land at the same sample in
+      // both blockings, but halfway between PAL line boundaries rather than exactly on one.
+      const size_t block_size = k ? 300 : 4096;
+      Demodulated block;
+      for (size_t at = 0; at < s.d.size();) {
+        fe.set_picture(at / kSwitch % 2 ? kComb : PictureOpts{});
+        const size_t count = at == 0 ? 640 : block_size;
+        const size_t end = std::min(s.d.size(), at + count);
+        block.d.assign(s.d.begin() + at, s.d.begin() + end);
+        block.t_end = kT0 + static_cast<double>(end - 1) / kFs;
+        fe.decode(block);
+        at = end;
+      }
       st[k] = fe.stats();
     }
     CHECK(std::string_view(st[1].std_name) == tv->std.name && st[1].acquisitions == 1 && st[1].losses == 0);
