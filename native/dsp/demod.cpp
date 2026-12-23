@@ -306,6 +306,8 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
 void FrontEnd::mark_sparkles(Demodulated &out) {
   constexpr float kDip = 0.12f;
   constexpr size_t kWiden = 2;
+  constexpr size_t kEnvelopeContext = 8;
+  constexpr size_t kMaxDip = 8;
   constexpr double kSlip = 0.7;
   double mean = 0;
   for (float e : _env) mean += e;
@@ -324,16 +326,25 @@ void FrontEnd::mark_sparkles(Demodulated &out) {
     while (j < count && _env[j] < threshold) ++j;
     const size_t a = i >= kWiden ? i - kWiden : 0;
     const size_t b = std::min(count, j + kWiden);
-    // A run touching a block edge has no complete phase context. Do not classify it as a click:
-    // the previous implementation treated every such dip as one, causing false repairs on block boundaries.
+    // Only short, isolated collapses are candidates. A block-wide envelope mean is useful for finding candidates,
+    // but picture-level and carrier-follow changes make it a poor reference for deciding whether a local collapse
+    // is real. Compare the dip with the carrier immediately on both sides instead.
     bool click = false;
-    if (a >= 3 && b + 3 <= count) {
+    if (j - i <= kMaxDip && i >= kEnvelopeContext && j + kEnvelopeContext <= count &&
+        a >= 3 && b + 3 <= count) {
+      double local = 0;
+      for (size_t q = i - kEnvelopeContext; q < i; ++q) local += _env[q];
+      for (size_t q = j; q < j + kEnvelopeContext; ++q) local += _env[q];
+      local /= static_cast<double>(2 * kEnvelopeContext);
+      float minimum = _env[i];
+      for (size_t q = i + 1; q < j; ++q) minimum = std::min(minimum, _env[q]);
       const float *phase = _slip.empty() ? out.d.data() : _slip.data();
       const float baseline = (phase[a - 1] + phase[a - 2] + phase[a - 3] +
                               phase[b] + phase[b + 1] + phase[b + 2]) / 6.f;
       double area = 0;
       for (size_t q = a; q < b; ++q) area += phase[q] - baseline;
-      click = std::fabs(area * turns_per_sample) > kSlip;
+      click = local > 0 && minimum < kDip * static_cast<float>(local) &&
+              std::fabs(area * turns_per_sample) > kSlip;
     }
     if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
     i = j;
