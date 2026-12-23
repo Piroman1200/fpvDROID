@@ -3,7 +3,7 @@
 // filter does) -> the subcarrier mixed to 0, filtered and decimated to 250 kS/s -> a second discriminator -> 15 kHz
 // low-pass, de-emphasis -> 48 kHz mono. (Mixing the RF IQ itself down by 6.5 MHz does not work: the sidebands there
 // move with the video's own FM. docs/audio-reception.md.)
-// Not yet wired to the front end or the app.
+// FrontEnd can feed this from the post-halfband, pre-video-filter IQ tap; the app has not installed a PCM sink yet.
 #pragma once
 
 #include <complex>
