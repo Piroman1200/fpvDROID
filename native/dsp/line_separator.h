@@ -85,7 +85,7 @@ public:
   // that far before it and with the one that ended last, each if it is in colour as that line is and that many rows
   // from it (Place). False, and nothing drawn: it is not lag() rows above the one that ended last. The brightness
   // between the picture's black and white points bw (picture_levels.h); the colour as it is.
-  virtual bool draw(uint32_t *row, BlackWhite bw) = 0;
+  virtual bool draw(uint32_t *row, BlackWhite bw, bool repair) = 0;
   // Row k of the field is not drawn: its line was lost on the way (Decoder::lost). A calm colour runs on over it from
   // the row above, as LineDrawer::lost_row says, and so does the noise filter. Not in PAL, whose mean wants the line
   // right above: there the noise filter starts over (and the colour is never drawn calm).

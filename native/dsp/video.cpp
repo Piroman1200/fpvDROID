@@ -695,7 +695,7 @@ private:
     const int64_t above = l.k - sep->lag();
     if (!in_picture(above)) return;
     if (was_lost(sep->lag())) sep->lost_row(l.field, above);
-    else if (sep->draw(row_to_draw(above), pic_levels.drawn())) {
+    else if (sep->draw(row_to_draw(above), pic_levels.drawn(), pic.sparkle_repair)) {
       if (!pic.strips)
         mend_rows(above, above >= 0 && above < static_cast<int64_t>(bad_rows.size()) && bad_rows[static_cast<size_t>(above)]);
       row_drawn(above);

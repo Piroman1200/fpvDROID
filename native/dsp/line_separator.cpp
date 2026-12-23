@@ -557,7 +557,7 @@ template <typename N> void Separator<N>::refer(const LineColour &c) {
   if (!_pal) _frame_comb.line(l.at.field, static_cast<int>(l.at.k), qr + kPre, qi + kPre, l.noise.power);
 }
 
-template <typename N> bool Separator<N>::draw(uint32_t *row, BlackWhite bw) {
+template <typename N> bool Separator<N>::draw(uint32_t *row, BlackWhite bw, bool repair) {
   const Line &cur = back(0), &mid = back(_lag), &up = back(2 * _lag);
   if (mid.at.field != cur.at.field || mid.at.k != cur.at.k - _lag) return false;
   // (what runs on from the row above, if that is the row drawn last: PAL's mean if it was in colour too, calm
@@ -594,7 +594,7 @@ template <typename N> bool Separator<N>::draw(uint32_t *row, BlackWhite bw) {
   }
   // Repair only after the comb, PAL averaging, and colour/noise filters have produced the output row.
   // This is still before the caller publishes the row to the frame/Vsync path.
-  if (mid.have) repair_row(row, mid.bad);
+  if (repair && mid.have) repair_row(row, mid.bad);
   return true;
 }
 
