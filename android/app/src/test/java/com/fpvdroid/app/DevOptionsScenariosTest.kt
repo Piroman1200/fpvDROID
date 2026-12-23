@@ -498,4 +498,33 @@ class DevOptionsScenariosTest : MenuScenarioSteps() {
         assertEquals("content://com.android.externalstorage.documents/document/primary%3ADownload%2FfpvDROID",
             opened.data.toString())
     }
+
+    @Test
+    fun cancellingAnOverlayCaptureDoesNotMarkTheNextSignalTabCaptureAsAnOverlayCapture() {
+        running()
+        openDevOptions()
+        click(preview())   // live picture, with Developer options still expanded
+
+        val overlay = views().filterIsInstance<PictureButton>().single { it.text == str(R.string.iq_capture_button) }
+        assertTrue(overlay.isShown)
+        click(overlay)
+        advance(300)
+        assertEquals(str(R.string.cancel), overlay.text.toString())
+        click(overlay)     // cancel while waiting for the next watched samples
+        advance(300)
+        assertEquals(str(R.string.iq_capture_button), overlay.text.toString())
+        val active = MainActivity::class.java.getDeclaredField("overlayCaptureActive").apply { isAccessible = true }
+        assertFalse("a cancelled overlay capture must release its toast ownership", active.getBoolean(activity))
+
+        // Reopen the menu and start the next capture from the Signal tab.
+        tap(root, 300f, 300f)
+        click(hint)
+        click(pill(R.string.dev_capture_button))
+        advance(300)
+        assertFalse("a Signal-tab capture must not inherit overlay toast ownership", active.getBoolean(activity))
+        fake.recordingRuns(doneS = 5.0)
+        fake.recordingEnds()
+        waitForWords(R.string.dev_capture, "the Signal-tab capture saved") { it.startsWith("Saved") }
+        assertFalse("Signal-tab completion must not reactivate the overlay toast", active.getBoolean(activity))
+    }
 }
