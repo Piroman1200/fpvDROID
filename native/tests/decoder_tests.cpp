@@ -812,7 +812,7 @@ static void pal_delay_recovers_after_a_missing_row() {
   const Tv &tv = kPalTv;
   Signal s = bars(tv).s;
   const size_t line_samples = static_cast<size_t>(std::llround(tv.line_us * kUs));
-  constexpr size_t missing_line = 150;
+  constexpr size_t missing_line = 2000;  // after the decoder has acquired PAL
   const size_t from = missing_line * line_samples;
   CHECK(from + line_samples <= s.d.size());
   if (from + line_samples > s.d.size()) return;
