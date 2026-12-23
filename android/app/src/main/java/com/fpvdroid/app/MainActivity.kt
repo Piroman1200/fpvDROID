@@ -143,6 +143,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         engine.init(logFile.absolutePath)
         engine.log("start, fpvDROID ${BuildConfig.VERSION_NAME} ${BuildConfig.GIT_COMMIT}, ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE}")
         dev = DevTools(this, engine, settings, ui, logFile)
+        lastOverlayCapture = dev.state.capture
         phone = PhoneState(this, engine::log)
         phone.say(android.os.SystemClock.elapsedRealtime())
         applyPicture()
@@ -944,8 +945,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             }
         }
         root.addView(iqCapture, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            .apply { bottomMargin = dp(InfoLine.ROW_DP + 64f).roundToInt() })
-        hint.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f) })
+        val placeIqCapture = {
             val params = iqCapture.layoutParams as FrameLayout.LayoutParams
             val margin = dp(InfoLine.ROW_DP + 8f) + hint.height + dp(8f)
             if (params.bottomMargin != margin) {
@@ -953,6 +954,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 iqCapture.layoutParams = params
             }
         }
+        hint.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeIqCapture() }
+        iqCapture.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeIqCapture() }
 
         menu = MenuView(this, settings, this)
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
