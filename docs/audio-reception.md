@@ -1,6 +1,6 @@
 # Analog audio reception pipeline
 
-**Status: design / implementation plan.** This PR documents the architecture and acceptance criteria only. It does not claim that audio is already decoded or audible. Keep this PR in Draft / Not ready for review; native DSP, JNI playback and real-RF validation remain implementation work.
+**Status: standalone native DSP implemented; not yet integrated or audible in the app.** `native/dsp/audio.h` and `audio.cpp` implement a synthetic-tested composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. The decoder is not yet connected to the front end, JNI, Android playback or DVR. No real VTX has been measured.
 
 ## Goals
 
@@ -10,11 +10,11 @@
 - Start from one selected RF source; add diversity behavior only after the single-source path is proven.
 - Keep VTX audio and Android-device recording sources distinct in the DVR layer.
 
-## Corrected signal-path architecture
+## Signal path
 
 The audio branch must **not** be taken from the composite FM-discriminator output downstream of the adaptive channel filter. That filter is video-oriented, dynamically changes bandwidth with reception/sync quality, and can severely attenuate the audio intercarrier when it narrows. A downstream tap would make audio level and intelligibility depend on video filter state.
 
-Instead, branch from the receiver IQ/sample stream **after the halfband stage and before the adaptive video channel filter**. Keep the existing video path unchanged. The audio branch owns its frequency translation, channel filtering and demodulation; it must not inherit the adaptive video filter's narrowing behavior.
+The VTX sound is an FM subcarrier inside the composite signal, which in turn frequency-modulates the RF carrier. Mixing the raw RF IQ down by 6.0/6.5 MHz does not isolate it: video FM moves those sidebands too. The standalone decoder therefore takes IQ after the halfband and before the adaptive video channel filter, performs its own full-bandwidth composite discriminator, then mixes the recovered composite down to the selected audio subcarrier. The video path remains unchanged.
 
 ~~~mermaid
 flowchart TD
@@ -38,7 +38,7 @@ flowchart TD
   O --> P[Android AudioTrack]
 ~~~
 
-The exact location and sample format of the halfband output must be confirmed against both supported native input paths (8-bit and 16-bit, including half_demod.cpp). The branch point is an architectural requirement; implementation must verify the actual signal representation and sample rate there before choosing coefficients or claiming that a particular subcarrier is present.
+The front-end tap is not implemented yet. In `demod.cpp` it is the halfband output before `_chan->run`; in `half_demod.cpp` that output uses 16-bit floats scaled by 1/32 and needs conversion. Verify both input paths before integrating the decoder.
 
 ## Pipeline stages
 
@@ -123,7 +123,7 @@ Start with the currently selected source (A or B).
 
 1. **Verify the signal tap:** inspect the actual halfband output in both 8-bit and 16-bit paths, including half_demod.cpp; establish sample format/rate and prove the branch is before the adaptive video channel filter.
 2. **Characterize supported VTX audio:** capture real IQ for target transmitters; measure 6.0/6.5 MHz carrier presence, modulation, deviation, bandwidth and weak-signal behavior. Confirm whether other profiles are needed.
-3. **Build standalone native DSP:** NCO/mixer, fixed wide channel filter, anti-alias filtering/decimation, subcarrier discriminator, carrier qualification, transient suppression, profile-dependent de-emphasis and audio low-pass. Test synthetic vectors before app integration.
+3. **Build standalone native DSP (first version implemented):** composite discriminator, NCO/mixer, fixed wide channel filter, anti-alias filtering/decimation, subcarrier discriminator, carrier qualification, profile-dependent de-emphasis and audio low-pass. Synthetic tests cover both candidate subcarriers, absent/noisy carrier muting, RF loss, arbitrary input block lengths and output-rate trim.
 4. **Implement clock-safe PCM transport:** bounded native SPSC ring, adaptive resampling to 48 kHz, batched JNI transfer and explicit underrun/overrun/retune handling.
 5. **Integrate Android playback:** AudioTrack lifecycle, mute, gain, device route, audio enable gating and clean shutdown.
 6. **Add DVR routing/settings:** Device/VTX/Both selection and independent Device/VTX recording gains, keeping capture paths distinct.
