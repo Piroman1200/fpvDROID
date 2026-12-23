@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.Layout
 import android.text.SpannableString
@@ -56,7 +57,7 @@ import kotlin.math.roundToInt
  * clip is then started and saved by Auto-record, or before the goggles are put on.)
  */
 @SuppressLint("ViewConstructor")
-internal class InfoLine(ctx: Context, onRecord: () -> Unit) : ViewGroup(ctx) {
+internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> Unit, onStopIqCapture: () -> Unit) : ViewGroup(ctx) {
     /**
      * A figure's words: its [number] as the app writes it (or a name: the channel's, the format), placed in [format] (a
      * string with one %1$s) where it has one. The words before the number are its name ("Lock", "USB"), those after it
@@ -205,6 +206,19 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit) : ViewGroup(ctx) {
         setOnClickListener { onRecord() }
         addView(this)
     }
+    /** A separate IQ sample capture, directly below the circular DVR Record control. */
+    private val iqCapture = label(ctx, "IQ\nCap.", 10.5f, Skin.TEXT, medium = true).overPicture().apply {
+        gravity = Gravity.CENTER
+        maxLines = 2
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpi(19f).toFloat()
+            setColor(Skin.PANEL)
+            setStroke(dpi(1f), Skin.TEXT_3)
+        }
+        setOnClickListener { onIqCapture() }
+        addView(this)
+    }
     private val glyph = BatteryGlyph().also {
         it.setBounds(0, 0, dpi(17f), dpi(8.5f))
         battery.setCompoundDrawablesRelative(it, null, null, null)
@@ -261,6 +275,30 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit) : ViewGroup(ctx) {
         // (also while it is away: the button is right the moment the section comes)
         record.state = st.record
         record.visibility = if (st.record == RecordState.Off) GONE else VISIBLE
+        val capture = st.dev.capture
+        val captureActive = capture is CaptureState.Waiting || capture is CaptureState.Capturing ||
+            capture is CaptureState.WritingOut || capture is CaptureState.Saving
+        iqCapture.visibility = if (st.record == RecordState.Off && !captureActive) GONE else VISIBLE
+        when (capture) {
+            is CaptureState.Waiting -> {
+                iqCapture.text = "IQ\nCancel"
+                iqCapture.isEnabled = true
+                iqCapture.setOnClickListener { onStopIqCapture() }
+            }
+            is CaptureState.Capturing, is CaptureState.WritingOut -> {
+                iqCapture.text = "IQ\nBusy"
+                iqCapture.isEnabled = false
+            }
+            is CaptureState.Saving -> {
+                iqCapture.text = "IQ\nSave"
+                iqCapture.isEnabled = false
+            }
+            else -> {
+                iqCapture.text = "IQ\nCap."
+                iqCapture.isEnabled = true
+                iqCapture.setOnClickListener { onIqCapture() }
+            }
+        }
         if (want) {
             showFigures(st.info)
             val since = (st.record as? RecordState.Recording)?.since
@@ -346,6 +384,8 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit) : ViewGroup(ctx) {
         timeH = maxOf(timeH, if (time.visibility != GONE) time.measuredHeight else 0, time.textLine())
         val touch = MeasureSpec.makeMeasureSpec(dpi(RecordButton.SIZE_DP), MeasureSpec.EXACTLY)
         record.measure(touch, touch)
+        iqCapture.measure(MeasureSpec.makeMeasureSpec(dpi(IQ_WIDTH_DP), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(dpi(IQ_HEIGHT_DP), MeasureSpec.EXACTLY))
         // the figures that have no room give way, highest rank first
         for (f in all) f.dropped = false
         if (place is InfoPlace.Foot) while (lineWidth() > w) giveWay(all) ?: break
@@ -363,8 +403,11 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit) : ViewGroup(ctx) {
         return laid.sumOf { it.placeH } + (laid.size - 1).coerceAtLeast(0) * stack
     }
 
-    /** Where the Record button's place at the top of its bar ends: its disc, its time under it, the gap after. */
-    private fun recordBottom() = frame.statusTop + disc + dpi(TIME_GAP_DP) + timeH + dpi(RECORD_GAP_DP)
+    /** Where the Record button's time ends, before the IQ capture control below it. */
+    private fun recordTimeBottom() = frame.statusTop + disc + dpi(TIME_GAP_DP) + timeH + dpi(RECORD_GAP_DP)
+
+    /** The bottom of the stacked Record and IQ controls, which the figures below them must clear. */
+    private fun recordBottom() = recordTimeBottom() + dpi(IQ_GAP_DP + IQ_HEIGHT_DP)
 
     /** The Record button heads a column at the screen's left; else it is at the right. */
     private val recordLeft get() = columns.any { it.record && !it.end }
@@ -419,6 +462,11 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit) : ViewGroup(ctx) {
             val ty = y + disc + dpi(TIME_GAP_DP)
             time.layout(tx, ty, tx + time.measuredWidth, ty + time.measuredHeight)
         }
+        val iqW = dpi(IQ_WIDTH_DP)
+        val iqH = dpi(IQ_HEIGHT_DP)
+        val iqX = x + (disc - iqW) / 2
+        val iqY = recordTimeBottom() + dpi(IQ_GAP_DP)
+        iqCapture.layout(iqX, iqY, iqX + iqW, iqY + iqH)
     }
 
     /**
@@ -481,6 +529,10 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit) : ViewGroup(ctx) {
         const val STACK_GAP_DP = 5f
         const val TIME_GAP_DP = 10f
         const val RECORD_GAP_DP = 12f
+        /** The vertical IQ capture pill below the circular DVR button (dp). */
+        const val IQ_WIDTH_DP = 38f
+        const val IQ_HEIGHT_DP = 60f
+        const val IQ_GAP_DP = 4f
 
         /** How much smaller a figure's name and unit are than its number, and how much dimmer its unit. */
         const val NAME_SIZE = 0.78f
