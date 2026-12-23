@@ -24,11 +24,11 @@ own, is wifi-sdr's alias table (`kUsbAliases`, through [the patch](../patches/RE
 adapter as "not the requested adapter". ctest `adapter_ids` checks that the two agree. The web version lists the IDs
 itself: `ADAPTERS` in `web/site/app.js`, and the Zadig and udev steps in `web/site/index.html`.
 
-CI (`.github/workflows/android.yml`) puts two kinds of APK on the releases page, both release builds signed with
-the project's key ([Releases](#releases)): a release for each version, and the rolling **main** pre-release (tag
-`main-latest`), rebuilt on every push to `main`. A locally built fpvDROID is signed with your own debug key: to
-put one of those over it, or it over one of those, uninstall first (`adb uninstall com.fpvdroid.app`). Builds
-from before the rename are `com.kepyur.app`, a separate app that stays installed beside it until uninstalled.
+CI (`.github/workflows/android.yml`) builds an APK on every push to `main` and uploads it as a GitHub Actions
+artifact (kept for 30 days). It needs no repository secrets. The runner signs it with a temporary debug key; to
+install an artifact from a different run over it, uninstall first (`adb uninstall com.fpvdroid.app`), which also
+removes the app's settings. Builds from before the rename are `com.kepyur.app`, a separate app that stays installed
+beside it until uninstalled.
 
 ## The app
 
@@ -1764,35 +1764,14 @@ cd android && gradle testDebugUnitTest --tests com.fpvdroid.app.MenuScreenshotTe
 
 ## Releases
 
-The version is `versionName` in `android/app/build.gradle.kts` (`versionCode` follows from it: 1.2.3 is 10203).
-To release, raise it, say from 0.1.0 to 0.2.0, and merge that into `main`. CI then opens a draft release, `v0.2.0` at
-that commit, with `fpvdroid.apk` and the commits since the last version tag as its notes. Edit the notes and
-publish it: GitHub makes the tag then, and the readme's download link (`releases/latest/download/fpvdroid.apk`)
-gives the new APK.
+CI does not publish releases. Each push to `main` builds an APK and uploads it to that workflow run as an artifact.
+To get it, open the repository's **Actions** tab, choose the latest **android** run, and download the
+`fpvdroid-<commit>` artifact. Extract `app-release.apk` and open it on the phone.
 
-Every APK CI publishes, the releases and the main pre-release, is signed with the one release key, so each
-installs over the one before and the app keeps its settings. The key lives in two repository secrets,
-`FPVDROID_KEYSTORE` (the PKCS12 keystore in base64) and `FPVDROID_KEYSTORE_PASSWORD`; the build fails without
-them. Keep a copy of the keystore and its password somewhere safe (a password manager): with a new key, every
-phone has to uninstall the app, and lose its settings, before the next APK installs. Its certificate (`CN=fpvDROID`)
-has the SHA-256 `0a10cad4783778bbb6e56f4b90f468e5b5185e8032d6a8f11251208969146827`, and CI publishes no APK
-signed with any other (`RELEASE_CERT_SHA256` in the workflow). The key was made once, outside the checkout:
-
-```sh
-keytool -genkeypair -keystore fpvdroid-release.p12 -storetype PKCS12 -alias fpvdroid \
-  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=fpvDROID"     # asks for the password
-base64 -w0 fpvdroid-release.p12 | gh secret set FPVDROID_KEYSTORE -R Auburn/fpvDROID
-gh secret set FPVDROID_KEYSTORE_PASSWORD -R Auburn/fpvDROID          # asks for it
-```
-
-A release build signed with it on your own machine:
-
-```sh
-FPVDROID_KEYSTORE=/path/to/fpvdroid-release.p12 FPVDROID_KEYSTORE_PASSWORD=... scripts/build-android.sh release
-```
-
-Without `FPVDROID_KEYSTORE`, `scripts/build-android.sh release` signs with the local debug key.
-`$ANDROID_HOME/build-tools/35.0.1/apksigner verify --print-certs APK` shows which key signed an APK.
+The APK is signed with GitHub's runner-generated debug key. That key is temporary and changes between runs, so
+Android will not install a later run over an earlier one; uninstall the old app first (its settings are lost).
+A permanent release-signing key would allow seamless updates, but requires securely managed signing credentials.
+This project deliberately does not require those credentials for CI.
 
 ## On the phone
 
