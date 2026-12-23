@@ -60,7 +60,7 @@ void FrontEnd::set_audio_sink(std::function<void(const float *, size_t)> sink, c
   _audio_pcm.clear();
   if (_audio_sink) {
     _audio = std::make_unique<AudioDemod>(_fs_out, opts);
-    _audio_iq.reserve(kTab / 2 + 32);
+    _audio_iq.reserve(kTab + 32);
     _audio_pcm.reserve(1024);
   }
 }
