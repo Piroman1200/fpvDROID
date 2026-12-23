@@ -164,7 +164,6 @@ internal class DvrAudioInput(
                                 vtxCount -= consumed
                                 vtxPhase -= consumed
                             }
-                            if (vtxCount == 0) vtxPhase = 0.0
                         }
                         nv = device.size
                         count = device.size
