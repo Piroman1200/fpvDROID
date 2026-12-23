@@ -48,6 +48,35 @@ void file_sink(LogLevel l, const char *line) {
 
 std::unique_ptr<Screen> g_screen;
 std::unique_ptr<Radio> g_radio;
+
+class PcmQueue {
+public:
+  static constexpr size_t kCapacity = 48000;  // one second, bounded
+  void push(const float *samples, size_t n) {
+    std::lock_guard<std::mutex> lock(m);
+    for (size_t i = 0; i < n; ++i) {
+      if (size == kCapacity) { head = (head + 1) % kCapacity; --size; ++dropped; }
+      data[(head + size) % kCapacity] = std::clamp(samples[i], -1.f, 1.f);
+      ++size;
+    }
+  }
+  int read(float *out, size_t n) {
+    std::lock_guard<std::mutex> lock(m);
+    const size_t take = std::min(n, size);
+    for (size_t i = 0; i < take; ++i) out[i] = data[(head + i) % kCapacity];
+    head = (head + take) % kCapacity;
+    size -= take;
+    return static_cast<int>(take);
+  }
+  int queued() { std::lock_guard<std::mutex> lock(m); return static_cast<int>(size); }
+  void clear() { std::lock_guard<std::mutex> lock(m); head = size = 0; }
+private:
+  std::mutex m;
+  std::vector<float> data = std::vector<float>(kCapacity, 0.f);
+  size_t head = 0, size = 0;
+  uint64_t dropped = 0;
+};
+PcmQueue g_audio_pcm;
 // Keeps an open and a close from overlapping. Only the worker that opens and closes takes it: the mode calls (scan,
 // watch, idle, streamTest) come from the main thread, which must never wait out a radio bring-up, and they need
 // no more than the radio's own lock (each only sets the mode, the radio ignores them while it is not open, and
@@ -155,7 +184,8 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_init(JNIEnv *env, jclass, js
     // the screen's number for the picture it was last given, for the DVR, which is offered it next on the same thread
     static std::atomic<uint64_t> posted{0};
     g_radio = std::make_unique<Radio>([](const Frame &f) { posted = g_screen->post(f); },
-                                      [](const Frame &f, PictureBuffer &p) { keep_dvr_picture(f, p, posted); });
+                                      [](const Frame &f, PictureBuffer &p) { keep_dvr_picture(f, p, posted); },
+                                      [](const float *pcm, size_t n) { g_audio_pcm.push(pcm, n); });
   });
   KP_LOGI("fpvDROID native ready");
 }
@@ -370,6 +400,24 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_testCard(JNIEnv *, jclass, j
   }
 }
 
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setAudioEnabled(JNIEnv *, jclass, jboolean on) {
+  g_audio_pcm.clear();
+  if (g_radio) g_radio->set_audio_enabled(on);
+}
+JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readAudio(JNIEnv *env, jclass, jfloatArray out) {
+  if (!out) return 0;
+  jfloat *p = env->GetFloatArrayElements(out, nullptr);
+  if (!p) return 0;
+  const int got = g_audio_pcm.read(p, static_cast<size_t>(env->GetArrayLength(out)));
+  env->ReleaseFloatArrayElements(out, p, 0);
+  return got;
+}
+JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_audioQueued(JNIEnv *, jclass) {
+  return g_audio_pcm.queued();
+}
+JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setAudioRatePpm(JNIEnv *, jclass, jfloat ppm) {
+  if (g_radio) g_radio->set_audio_rate_ppm(ppm);
+}
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_log(JNIEnv *env, jclass, jstring msg) {
   KP_LOGI("app: %s", jstring_of(env, msg).c_str());
 }

@@ -760,6 +760,9 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // ------------------------------------------------------------------------------------------ signal
     private fun buildSignalPage(): View {
         val p = page()
+        p.addView(SettingRow(context, str(R.string.audio_enabled), str(R.string.audio_enabled_detail),
+            Toggle(context, s.audioEnabled) { v -> s.audioEnabled = v; on.onSignal() }))
+        p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]

@@ -52,9 +52,12 @@ FrontEnd::FrontEnd(double fs_in, double shift_hz, FrameSink sink, const DecoderO
 
 FrontEnd::~FrontEnd() = default;
 
-void FrontEnd::set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts) {
+void FrontEnd::set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts,
+                              const std::atomic<bool> *enabled, const std::atomic<double> *rate_ppm) {
   // Call before streaming: the callback executes synchronously on the demodulation thread and must not block.
   _audio_sink = std::move(sink);
+  _audio_enabled = enabled;
+  _audio_rate_ppm = rate_ppm;
   _audio.reset();
   _audio_iq.clear();
   _audio_pcm.clear();

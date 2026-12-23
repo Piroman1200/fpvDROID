@@ -53,6 +53,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private lateinit var settings: Settings
     private val words = StatusWords(this)
     private lateinit var dvr: DvrControl
+    private lateinit var audioPlayer: VtxAudioPlayer
     private lateinit var dev: DevTools
     private lateinit var link: UsbLink
 
@@ -141,6 +142,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             })
         val logFile = File(dataDir(), "fpvdroid.log")
         engine.init(logFile.absolutePath)
+        audioPlayer = VtxAudioPlayer(engine)
         engine.log("start, fpvDROID ${BuildConfig.VERSION_NAME} ${BuildConfig.GIT_COMMIT}, ${Build.MANUFACTURER} ${Build.MODEL} Android ${Build.VERSION.RELEASE}")
         dev = DevTools(this, engine, settings, ui, logFile)
         lastOverlayCapture = dev.state.capture
@@ -231,6 +233,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onStart() {
         super.onStart()
         foreground = true
+        syncAudioPlayback()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)   // cleared in onStop: why there
         ui.removeCallbacks(closeInBackground)
         ui.removeCallbacks(poll)
@@ -264,6 +267,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun onStop() {
         foreground = false
+        syncAudioPlayback()
         // the screen is held on only while the app is on it: on a phone with no lock screen the window counts as
         // shown while the display sleeps, and the window manager kept its wake lock in the app's name all that time
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -295,6 +299,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     override fun onDestroy() {
+        if (::audioPlayer.isInitialized) audioPlayer.close()
         dvr.close()
         dev.close()
         ui.removeCallbacksAndMessages(null)
@@ -323,7 +328,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * True when something changed that a watch only takes when it starts: the native side knows which of its
      * settings those are, and whether this is a change (Engine).
      */
+    private fun syncAudioPlayback() {
+        if (::audioPlayer.isInitialized) audioPlayer.setEnabled(foreground && settings.audioEnabled)
+    }
+
     private fun applySignal(): Boolean {
+        syncAudioPlayback()
         val rate = settings.sampleRate.let { engine.setWatchRate(it.rateSel, it.fallsBack) }
         val gain = engine.setGain(if (settings.gainAuto) -1.0 else settings.gainDb.toDouble())
         engine.setDiversity(settings.diversity.code)

@@ -118,6 +118,10 @@ interface Engine {
     fun setDebugEnv(key: String, value: String) {}
     /** Keep the picture on screen, dimmed once stale, for up to [ms] (through a close and reopen); the next frame ends it. */
     fun holdPicture(ms: Int) {}
+    fun setAudioEnabled(enabled: Boolean) {}
+    fun readAudio(samples: FloatArray): Int = 0
+    fun audioQueued(): Int = 0
+    fun setAudioRatePpm(ppm: Float) {}
     fun log(msg: String)
 
     companion object {
@@ -211,5 +215,9 @@ object Native : Engine {
     external override fun testCard(on: Boolean)
     external override fun setDebugEnv(key: String, value: String)
     external override fun holdPicture(ms: Int)
+    external override fun setAudioEnabled(enabled: Boolean)
+    external override fun readAudio(samples: FloatArray): Int
+    external override fun audioQueued(): Int
+    external override fun setAudioRatePpm(ppm: Float)
     external override fun log(msg: String)
 }

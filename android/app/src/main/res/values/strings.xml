@@ -161,6 +161,8 @@
     <string name="hdzero_hide_detail">Corrupted video blocks show the block from the previous frame. Off saves processing</string>
 
     <!-- ======================================================================== Signal tab -->
+    <string name="audio_enabled">Audio</string>
+    <string name="audio_enabled_detail">Play analogue VTX audio recovered from the received video signal. Uses the 6.0/6.5 MHz subcarrier detector.</string>
     <string name="sample_rate">SDR sample rate MS/s</string>
     <string name="sample_rate_detail">40 captures more data and can improve signal slightly. 20 is easier on the USB link. Auto runs at 40 and falls back to 20 if 40 keeps dropping out</string>
     <string name="sample_rate_40" translatable="false">40</string>

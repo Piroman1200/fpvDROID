@@ -109,7 +109,11 @@ void FrontEnd::demod(const IqBlock &x, Demodulated &out, const StreamCut &cut) {
   if (!x.half) return demod(x.iq.data(), x.iq.size(), out, cut);
 #if defined(__aarch64__)
   if (_half_demod) {
-    if (_audio && (cut.gap || cut.lost)) _audio->reset();
+    const bool audio_on = _audio && (!_audio_enabled || _audio_enabled->load(std::memory_order_relaxed));
+    if (_audio && audio_on != _audio_was_enabled) _audio->reset();
+    _audio_was_enabled = audio_on;
+    if (audio_on && (cut.gap || cut.lost)) _audio->reset();
+    if (audio_on && _audio_rate_ppm) _audio->set_rate_ppm(_audio_rate_ppm->load(std::memory_order_relaxed));
     const float centre = begin(x.size(), out, cut), k = to_mhz();
     size_t done = 0;
     for (size_t at = 0, n = x.size(); at < n; at += kTab) {
@@ -118,7 +122,7 @@ void FrontEnd::demod(const IqBlock &x, Demodulated &out, const StreamCut &cut) {
       const cf rot = next_chunk(m, HalfDemod::mean(in, m));
       const int ny = _half_demod->run(in, m, _phase, _dc, rot, _tr.data(), _ti.data(), k, centre, _follow,
                                       out.d.data() + done, _repair ? _env.data() + done : nullptr,
-                                      _repair ? _slip.data() + done : nullptr, _audio.get(), &_audio_sink,
+                                      _repair ? _slip.data() + done : nullptr, audio_on ? _audio.get() : nullptr, &_audio_sink,
                                       &_audio_iq, &_audio_pcm);
       mark(done, ny, out);
       done += static_cast<size_t>(ny);
@@ -146,7 +150,11 @@ void FrontEnd::demod(const IqBlock &x, Demodulated &out, const StreamCut &cut) {
 }
 
 void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &cut) {
-  if (_audio && (cut.gap || cut.lost)) _audio->reset();
+  const bool audio_on = _audio && (!_audio_enabled || _audio_enabled->load(std::memory_order_relaxed));
+  if (_audio && audio_on != _audio_was_enabled) _audio->reset();
+  _audio_was_enabled = audio_on;
+  if (audio_on && (cut.gap || cut.lost)) _audio->reset();
+  if (audio_on && _audio_rate_ppm) _audio->set_rate_ppm(_audio_rate_ppm->load(std::memory_order_relaxed));
   const float centre = begin(n, out, cut), k = to_mhz();
   size_t done = 0;  // outputs so far
   // The channel filter wants room for its history in front of each chunk it is given: in front of the mixed samples,
@@ -172,7 +180,7 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
 #if defined(__aarch64__)
     if (_half_demod && !_repair) {  // (at 40 MS/s in 16-bit floats, from here to the output)
       ny = _half_demod->run(FloatSamples{xs}, m, _phase, _dc, rot, tr, ti, k, centre, _follow, d, nullptr, nullptr,
-                            _audio.get(), &_audio_sink, &_audio_iq, &_audio_pcm);
+                            audio_on ? _audio.get() : nullptr, &_audio_sink, &_audio_iq, &_audio_pcm);
       continue;
     }
 #endif
@@ -270,7 +278,7 @@ void FrontEnd::demod(const cf *xs, size_t n, Demodulated &out, const StreamCut &
       for (float *v : {er, ei, cr, ci}) std::memmove(v, v + ny, E * sizeof(float));
     }
     if (ny == 0) continue;
-    if (_audio) {
+    if (audio_on) {
       _audio_iq.resize(static_cast<size_t>(ny));
       for (int j = 0; j < ny; j++) _audio_iq[static_cast<size_t>(j)] = cf(yr[j], yi[j]);
       _audio_pcm.clear();
