@@ -5,6 +5,7 @@ import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import kotlin.math.roundToInt
 
 /**
  * The menu's DVR tab, on [page]: Auto-record, HDZero's OSD in the clips, the bitrate, the space kept for the clips and

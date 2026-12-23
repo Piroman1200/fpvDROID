@@ -1,6 +1,6 @@
 # Analog audio reception pipeline
 
-**Status: native DSP, bounded JNI PCM transport and foreground Android AudioTrack playback are implemented.** Signal → Audio controls the live branch; the DSP is bypassed while off. DVR Device/VTX/Both recording, real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. JNI, Android playback, DVR routing and real VTX validation remain outstanding.
+**Status: native DSP, bounded JNI transport, foreground AudioTrack playback and DVR audio capture are implemented.** Signal → Audio controls live playback independently of DVR routing. DVR Device/VTX/Both sources are recorded to one AAC mono track; Both is mixed using separate source gains. Real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. JNI, Android playback, DVR routing and real VTX validation remain outstanding.
 
 ## Goals
 
@@ -114,8 +114,8 @@ Start with the currently selected source (A or B).
 - **DVR → Audio recording:** Off / Device / VTX / Both.
   - **Device** means audio captured by the Android device's built-in microphone.
   - **VTX** means audio recovered from the video transmitter.
-  - **Both** records both sources as distinct tracks/streams where the recording format permits; otherwise document the mixing policy.
-- **DVR → Device volume** and **DVR → VTX volume:** independent gain controls for their respective recording sources.
+  - **Both** mixes the two capture paths into one AAC mono track, with independent Device and VTX gains. This keeps the MP4 broadly compatible; the original sources are not preserved as separate tracks.
+- **DVR → Device volume** and **DVR → VTX volume:** independent gain controls applied before the mono mix.
 - Keep the label **Device**, not **Microphone**, in UI and documentation. The VTX feed may itself originate from an aircraft microphone, so the labels identify the capture path rather than the physical transducer.
 - Keep live playback and DVR source selection independent: disabling live VTX audio must not silently change which DVR sources are recorded.
 
@@ -126,7 +126,7 @@ Start with the currently selected source (A or B).
 3. **Build standalone native DSP (first version implemented):** composite discriminator, NCO/mixer, fixed wide channel filter, anti-alias filtering/decimation, subcarrier discriminator, carrier qualification, profile-dependent de-emphasis and audio low-pass. Synthetic tests cover both candidate subcarriers, absent/noisy carrier muting, RF loss, arbitrary input block lengths and output-rate trim.
 4. **Implement clock-safe PCM transport (first version implemented):** bounded one-second native PCM queue, batched JNI transfer and queue-occupancy resampling correction (±500 ppm). The queue drops oldest samples on overflow; underrun waits briefly for the next batch. Detailed counters and playback timestamp feedback remain to be added.
 5. **Integrate Android playback (first version implemented):** Signal → Audio toggle, foreground-only AudioTrack lifecycle, 48 kHz mono output, queue flush on disable/retune and bounded clock correction. User gain/focus routing and detailed underrun/overrun diagnostics remain.
-6. **Add DVR routing/settings:** Device/VTX/Both selection and independent Device/VTX recording gains, keeping capture paths distinct.
+6. **Add DVR routing/settings (implemented):** Off/Device/VTX/Both selection, runtime microphone permission, independent source gains and AAC recording. Both is mixed into one mono track; live playback remains independent.
 7. **Profile on-device:** compare audio Off/On while video is active on a mid-range Android device; measure CPU, memory, thermal behavior, latency and underruns. Optimize only from measured bottlenecks.
 8. **Add diagnostics and validate:** carrier lock/quality, selected profile, audio level, queue occupancy, resampler correction, underruns/overruns, DSP timing and measured latency.
 
