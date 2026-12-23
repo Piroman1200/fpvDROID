@@ -93,7 +93,12 @@ internal class DvrAudioInput(
                     val nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
                     var nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
                     if (nv > 0) lastVtxPcmAt = SystemClock.elapsedRealtime()
-                    var count = maxOf(nd, nv)
+                    if (source.usesDevice && nd == 0) {
+                        Thread.sleep(2)
+                        continue
+                    }
+                    if (source.usesDevice && nd < device.size) device.fill(0, nd, device.size)
+                    var count = if (source.usesDevice) device.size else maxOf(nd, nv)
                     if (source == DvrAudioSource.BOTH && nd > 0) {
                         appendVtx(vtx, nv)
                         while (true) {
@@ -106,7 +111,7 @@ internal class DvrAudioInput(
                             vtxIntegral = (vtxIntegral + error * 0.000002).coerceIn(-250.0, 250.0)
                             val ppm = (error * 0.035 + vtxIntegral).coerceIn(-500.0, 500.0)
                             val step = 1.0 + ppm * 1e-6
-                            for (i in 0 until nd) {
+                            for (i in 0 until device.size) {
                                 val at = vtxPhase
                                 val index = at.toInt()
                                 val fraction = (at - index).toFloat()
@@ -121,12 +126,12 @@ internal class DvrAudioInput(
                             }
                         } else {
                             // On underflow, discard late samples rather than playing them against a later mic block.
-                            for (i in 0 until nd) vtx[i] = if (i < vtxCount) vtxBuffer[i] else 0f
+                            for (i in 0 until device.size) vtx[i] = if (i < vtxCount) vtxBuffer[i] else 0f
                             vtxCount = 0
                             vtxPhase = 0.0
                         }
-                        nv = nd
-                        count = nd
+                        nv = device.size
+                        count = device.size
                     }
                     if (count <= 0) {
                         // No analogue VTX-audio stream (e.g. HDZero): keep the AAC track alive with silence.
