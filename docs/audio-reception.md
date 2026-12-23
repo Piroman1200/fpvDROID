@@ -1,6 +1,6 @@
 # Analog audio reception pipeline
 
-**Status: standalone native DSP implemented; not yet integrated or audible in the app.** `native/dsp/audio.h` and `audio.cpp` implement a synthetic-tested composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. The decoder is not yet connected to the front end, JNI, Android playback or DVR. No real VTX has been measured.
+**Status: standalone native DSP implemented and connected to an optional front-end PCM callback; not yet audible in the app.** `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. JNI, Android playback, DVR routing and real VTX validation remain outstanding.
 
 ## Goals
 
@@ -38,7 +38,7 @@ flowchart TD
   O --> P[Android AudioTrack]
 ~~~
 
-The front-end tap is not implemented yet. In `demod.cpp` it is the halfband output before `_chan->run`; in `half_demod.cpp` that output uses 16-bit floats scaled by 1/32 and needs conversion. Verify both input paths before integrating the decoder.
+The tap is implemented in `demod.cpp` before `_chan->run`; in `half_demod.cpp` it reads `_yr/_yi` immediately after `halve()` and before `ChannelFilter::run16`. The 16-bit halfband samples are converted to 32-bit complex samples for the shared decoder. `set_audio_sink()` must be called before streaming; an empty callback disables the decoder. The callback runs synchronously on the demodulation thread and therefore must only enqueue/copy the PCM into a bounded non-blocking buffer. The application does not yet install a sink.
 
 ## Pipeline stages
 
@@ -121,7 +121,7 @@ Start with the currently selected source (A or B).
 
 ## Implementation sequence
 
-1. **Verify the signal tap:** inspect the actual halfband output in both 8-bit and 16-bit paths, including half_demod.cpp; establish sample format/rate and prove the branch is before the adaptive video channel filter.
+1. **Front-end signal tap (implemented):** branch after RF mixing and optional halfband decimation, before the adaptive video channel filter, for both 32-bit and ARM64 16-bit paths. The optional `FrontEnd::set_audio_sink()` callback is the native PCM handoff; application playback is still separate.
 2. **Characterize supported VTX audio:** capture real IQ for target transmitters; measure 6.0/6.5 MHz carrier presence, modulation, deviation, bandwidth and weak-signal behavior. Confirm whether other profiles are needed.
 3. **Build standalone native DSP (first version implemented):** composite discriminator, NCO/mixer, fixed wide channel filter, anti-alias filtering/decimation, subcarrier discriminator, carrier qualification, profile-dependent de-emphasis and audio low-pass. Synthetic tests cover both candidate subcarriers, absent/noisy carrier muting, RF loss, arbitrary input block lengths and output-rate trim.
 4. **Implement clock-safe PCM transport:** bounded native SPSC ring, adaptive resampling to 48 kHz, batched JNI transfer and explicit underrun/overrun/retune handling.
