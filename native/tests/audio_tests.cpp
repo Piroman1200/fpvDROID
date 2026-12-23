@@ -188,9 +188,9 @@ static void short_gap_fades_without_losing_carrier_state() {
   const auto before = hear(d, make({.seconds = 0.35}));
   CHECK(d.carrier());
   std::vector<float> fade;
-  d.gap(fade);
+  d.gap(fade, 200000);  // 10 ms missing at 20 MS/s, plus the 2 ms filter re-prime
   CHECK(d.carrier());
-  CHECK(fade.size() == 480);
+  CHECK(fade.size() == 576);
   CHECK(fade.back() == 0.f);
   CHECK(!before.empty());
 }
