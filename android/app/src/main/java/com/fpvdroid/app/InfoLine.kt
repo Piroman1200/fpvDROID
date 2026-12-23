@@ -212,7 +212,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         maxLines = 2
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpi(20f).toFloat()
+            cornerRadius = dpi(19f).toFloat()
             setColor(Skin.PANEL)
             setStroke(dpi(1f), Skin.TEXT_3)
         }
@@ -528,8 +528,8 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         const val TIME_GAP_DP = 10f
         const val RECORD_GAP_DP = 12f
         /** The vertical IQ capture pill below the circular DVR button (dp). */
-        const val IQ_WIDTH_DP = 42f
-        const val IQ_HEIGHT_DP = 54f
+        const val IQ_WIDTH_DP = 38f
+        const val IQ_HEIGHT_DP = 60f
         const val IQ_GAP_DP = 4f
 
         /** How much smaller a figure's name and unit are than its number, and how much dimmer its unit. */
