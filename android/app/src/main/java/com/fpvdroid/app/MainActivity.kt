@@ -60,6 +60,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private lateinit var video: SurfaceView
     private lateinit var menu: MenuView
     private lateinit var hint: PictureButton
+    private lateinit var iqCapture: PictureButton
     /**
      * The menu opened itself, because there was no picture to show and a reason to give (the adapter gone, a
      * radio being started again): it closes itself when the picture is back, unless it has been touched since.
@@ -624,9 +625,30 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         dvr.update(base.videoStd, watchingOnScreen())
         dev.poll()   // whatever the adapter is doing: a capture is cut short by its closing
         val st = base.copy(record = dvr.state, dev = dev.state)
+        syncIqCapture(st)
         applyView()   // the picture's shape, as the status just said it, on the system picked
         // closed, the menu still shows its status line over the picture
         menu.render(if (running && menu.showsSpectrum) st.copy(spectrum = spectrum()) else st)
+    }
+
+    /** Show IQ capture only in the live FPV view, while Developer options are expanded; never in DVR. */
+    private fun syncIqCapture(st: MenuState) {
+        if (!::iqCapture.isInitialized || !::menu.isInitialized) return
+        val capture = st.dev.capture
+        val available = !menu.isOpen && menu.developerOptionsEnabled && mode == Mode.WATCH
+        iqCapture.visibility = if (available) View.VISIBLE else View.GONE
+        iqCapture.isEnabled = when {
+            capture is CaptureState.Waiting || st.dev.more -> true
+            capture is CaptureState.Capturing || capture is CaptureState.WritingOut || capture is CaptureState.Saving -> false
+            else -> true
+        }
+        iqCapture.text = when {
+            capture is CaptureState.Waiting -> getString(R.string.cancel)
+            st.dev.more -> getString(R.string.dev_capture_stop)
+            capture is CaptureState.Capturing || capture is CaptureState.WritingOut -> getString(R.string.dev_capture_running)
+            capture is CaptureState.Saving -> getString(R.string.dev_saving)
+            else -> getString(R.string.dev_capture_button)
+        }
     }
 
     /** What the radio has seen of the span the Spectrum tab shows. */
@@ -894,6 +916,14 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         // (above the menu's info section, where that is a line along the foot of the screen)
         root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt() })
+
+        // The developer-only IQ action shares the MENU button's baseline and surface, on the right.
+        iqCapture = PictureButton(this, getString(R.string.dev_capture_button)).apply {
+            visibility = View.GONE
+            setOnClickListener { menu.captureFromOverlay(dev.state) }
+        }
+        root.addView(iqCapture, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END)
+            .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt(); marginEnd = dp(16f).roundToInt() })
 
         menu = MenuView(this, settings, this)
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
