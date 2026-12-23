@@ -816,14 +816,36 @@ static void pal_delay_recovers_after_a_missing_row() {
   const size_t from = missing_line * line_samples;
   CHECK(from + line_samples <= s.d.size());
   if (from + line_samples > s.d.size()) return;
-  std::fill(s.d.begin() + static_cast<std::ptrdiff_t>(from),
-            s.d.begin() + static_cast<std::ptrdiff_t>(from + line_samples), kBlank);
-  const Watched w = watched(s, PictureOpts{});
-  CHECK(w.st.acquisitions == 1 && w.st.losses == 0 && w.st.colour);
-  CHECK(w.st.lines_lost > 0);
-  CHECK(!w.pics.empty());
-  if (!w.pics.empty()) {
-    const double off = bars_off(w.pics.back(), tv);
+
+  // Remove one complete line from the stream and report its duration as a cut on the next block.
+  // This exercises lost_line(), rather than merely replacing the line's picture with blank video.
+  s.d.erase(s.d.begin() + static_cast<std::ptrdiff_t>(from),
+            s.d.begin() + static_cast<std::ptrdiff_t>(from + line_samples));
+  std::vector<Picture> pictures;
+  FrontEnd fe(kFs, 0, [&](const Frame &f) {
+    if (!f.finished()) return;
+    const size_t bytes = static_cast<size_t>(f.width) * f.height * 4;
+    pictures.push_back(Picture{std::vector<uint8_t>(f.data, f.data + bytes), f.times});
+  });
+  Demodulated block;
+  for (size_t at = 0; at < s.d.size();) {
+    size_t end = std::min(s.d.size(), at + 4096);
+    if (at < from && end > from) end = from;  // end the block exactly where the hole begins
+    block.d.assign(s.d.begin() + static_cast<std::ptrdiff_t>(at),
+                   s.d.begin() + static_cast<std::ptrdiff_t>(end));
+    block.cut = {};
+    if (at == from) block.cut.lost = line_samples;
+    const size_t original_end = end - 1 + (at >= from ? line_samples : 0);
+    block.t_end = kT0 + static_cast<double>(original_end) / kFs;
+    fe.decode(block);
+    at = end;
+  }
+  const DecoderStats st = fe.stats();
+  CHECK(st.acquisitions == 1 && st.losses == 0 && st.colour);
+  CHECK(st.lines_lost > 0);
+  CHECK(!pictures.empty());
+  if (!pictures.empty()) {
+    const double off = bars_off(pictures.back(), tv);
     CHECK(off < 3);
     if (shown(off < 3))
       std::fprintf(stderr, "  PAL after a missing row: colour remains within %.1f levels of the bars\n", off);
