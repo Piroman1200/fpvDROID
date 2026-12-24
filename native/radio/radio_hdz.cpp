@@ -1,6 +1,6 @@
 // fpvDROID radio: the Radio's HDZero half, on the DSP thread: an HDZero watch's start, its banks to its decoder
-// (hdz_watch.h) and its gain (gain_control.h, hdz_gain.h); and the scan's last part, a step on each of HDZero's
-// channels worth a try (hdz_scan.h). What the two systems' watches share (the bank's test, a restarted stream, the
+// (hdz_watch.h) and its gain (gain_control.h, hdz_gain.h); and what the scan's last part tries for it, HDZero's
+// channels worth one (hdz_scan.h). What the two systems' watches share (the bank's test, a restarted stream, the
 // gain's write, the debug recording, the lost blocks) is radio.cpp's.
 #include <cmath>
 #include <cstdlib>
@@ -45,15 +45,10 @@ void Radio::begin_watch_hdz(double hz) {
 // One bank of an HDZero watch, to its decoder (hdz_watch.h): made here for the watch's first bank, and again when
 // the antennas asked for change (another front end: it locks within a frame or two).
 void Radio::handle_watch_hdz(Bank &b) {
-  double req;
-  {
-    std::lock_guard<std::mutex> l(_m);
-    req = _req_hz;
-  }
-  if (!b.tuned_to(req, kFs)) return;
+  if (!b.tuned_to(_req_hz, kFs)) return;
   const Diversity asked = _diversity.load(), div = _paths >= 2 ? asked : Diversity::Off;
   // what this bank is to the watch's last: banks lost between the two are stood in for (HdzWatch::bank)
-  const BankOrder::Step step = _watch_order.next(b.seq, b.gen);
+  const BankOrder::Step step = watch_step(b);
   uint64_t missing = step.missing;
   if (!_hdz || _hdz->setup().shift_hz != b.shift_hz || _hdz->setup().antennas != div || _hdz->setup().band != _hdz_band) {
     end_watch();
@@ -67,11 +62,11 @@ void Radio::handle_watch_hdz(Bank &b) {
         HdzWatch::Setup{b.shift_hz, div, _fast_cores.load(), _hdz_band, fill_lost_banks()}, _hdz_settings, _gate.sink(),
         _gate.keeper());
     missing = 0;  // (a new decoder: this bank follows on from nothing of its own)
-    KP_LOGI("radio: HDZero's resampler in %s floats", made->half_floats() ? "16-bit" : "32-bit");
+    KP_LOGI("radio: HDZero's samples in %s floats", made->half_floats() ? "16-bit" : "32-bit");
     std::lock_guard<std::mutex> l(_m);
     _hdz = std::move(made);
   } else if (step.restarted) {
-    stream_restarted(b, now_ms());
+    stream_restarted(step, b.fs, now_ms());
   }
   record_bank(b);
   hdz_gain(b, _hdz->bank(b.data, b.t_sampled, missing, b.holes));
@@ -91,43 +86,18 @@ void Radio::hdz_gain(const Bank &b, const HdzLevel::Looked &l) {
   KP_LOGI("radio: HDZero gain %.0f -> %.0f dB (level %.0f)", before, db, _gain.hdz_read());
 }
 
-// The scan's last part: a step on each HDZero channel the analog plan saw something wide on (hdz_scan.h).
-// False: none.
-bool Radio::start_hdz_steps() {
+// The scan's last part: each HDZero channel the plan saw something wide on, or did not see (hdz_scan.h).
+std::vector<Radio::ScanTry> Radio::hdz_scan_tries() {
+  std::vector<HdzTry> tries;
   {
     std::lock_guard<std::mutex> l(_m);
-    _hdz_try = hdz_tries(_band.band());
-    _scan_analog_n = _steps.size();
-    if (_mode_epoch == _epoch_seen) {
-      _step = _scan_analog_n;
-      _plan_n = _scan_analog_n + _hdz_try.size();
-    }
+    tries = hdz_tries(_band.band());
   }
-  KP_LOGI("scan: HDZero, %zu of %zu channels to try", _hdz_try.size(), kHdzChannels.size());
-  if (_hdz_try.empty()) return false;
-  std::vector<double> plan;
-  for (const HdzTry &t : _hdz_try) plan.push_back(t.ch.hz);
-  _steps.start(std::move(plan), static_cast<size_t>(kHdzCapture * kFs));
-  tune(_steps.hz(), 1);
-  return true;
-}
-
-// A bank for the HDZero channel under way: once its capture is whole, the next channel's retune, and this one's try.
-void Radio::handle_scan_hdz(Bank &b) {
-  if (_steps.done() || !capture_step(b)) return;
-  const HdzTry tried = _hdz_try[_steps.at()];
-  const double centre = _steps.centre_hz();
-  const std::vector<cf> x = _steps.iq();
-  next_step();  // the chip settles on the next channel while this one is tried
-  const std::optional<Pilot> found = try_hdz(tried, x, centre, now_ms());
-  bool current;
-  {
-    std::lock_guard<std::mutex> l(_m);
-    current = _mode_epoch == _epoch_seen;  // (as in scan_step_done)
-    if (current) _step = _scan_analog_n + _steps.at();
-    if (found) _pilots.add({*found}, _resume_hz / 1e6);
-  }
-  if (_steps.done() && current) finish_scan();
+  KP_LOGI("scan: HDZero, %zu of %zu channels to try", tries.size(), kHdzChannels.size());
+  std::vector<ScanTry> out;
+  for (const HdzTry &t : tries)
+    out.push_back({t.ch.hz, [t](const std::vector<cf> &x, double centre_hz) { return try_hdz(t, x, centre_hz, now_ms()); }});
+  return out;
 }
 
 }  // namespace kp

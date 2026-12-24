@@ -396,8 +396,31 @@ How late banks came against the adapter's own sample clock (a test-only log line
 In normal running the queue is near empty and adds nothing. The app's picture-delay readout cannot see this
 wait: it takes a bank's arrival less the chip's shipping time.
 
-Not measured: an analog watch at 40 MS/s, the picture with a transmitter on, and the stream test, which keeps
-the 256.
+Not measured: an analog watch at 40 MS/s, the picture with a transmitter on, and the stream test, which kept
+the 256 until the USB check (at 40 MS/s it posts 768 since, so its figures from before and after do not compare).
+
+## A phone with nothing else to do wedges more
+
+LG G7+, 2026-12-23, 20 MS/s, the phone at 22 to 27 C. The app's stream test only counted the banks until then, and at
+20 MS/s it came out far worse than a watch on the same phone and adapter within the hour. A minute each:
+
+| At 20 MS/s | The stream thread's core | RX DMA pulses | Banks lost |
+|---|---|---|---|
+| Stream test that only counts, four runs | 1.2 to 2.1 GHz | 95,514 to 126,342 | 17, 23, 33 and 34 % |
+| The same, the pulse after 250 us instead of 100 | 0.7 to 1.7 GHz | 94,882 | 42 % |
+| The same, no pulse (`WSDR_WEDGE_US=0`) | | | 99 %, 16 opens |
+| A watch, no transmitter on | 2.2 to 2.6 GHz | 0 | 0 |
+| Stream test that decodes as a watch does, two runs, no transmitter on | 2.4 to 2.8 GHz | 0 | 0 |
+| The same with a picture | 2.7 to 2.8 GHz | 0 | 0.08 %, in two pauses of the phone |
+
+- **It is the work, whatever it is.** In a fifth run of the test that only counts, three cores were left alone for 10 s
+  and kept busy from outside for 10 s (loops in an `adb shell`), by turns, three times: 6,000, 4,400 and 9,800 pulses in
+  the three spells alone, and none in the log while the loops ran.
+- **40 MS/s is not touched:** the same test lost one bank in seven minutes there. So it takes the idle gap that 20 MS/s
+  leaves between the banks, too. How cores that Android has clocked down lead to the wedge is not known.
+- **A longer wait before the pulse is no help,** nor is none.
+
+So the stream test decodes now: what it says is to be true of a watch.
 
 ## The stream thread on a Pixel 8 Pro
 
@@ -654,10 +677,10 @@ would be news, since nothing on record comes near nine in ten.
 
 ## One spell, or loss kept up: what the lost-blocks fallback goes by
 
-2026-12-10, from the logs of the evening before. The app still falls back as it did; the rule below is fed the
-same polls and is only heard in the log (`LostBlocksRule` in `native/radio/fallback_policy.h`).
+2026-12-10, from the logs of the evening before; the app goes by it since 2026-12-23 (`LostBlocksRule` in
+`native/radio/fallback_policy.h`), after two weeks of only saying in the log what it would have done.
 
-The rule in use: 10 blocks lost within 5 s, past the first 10 s of a watch, however they came. What it fell back
+The rule before: 10 blocks lost within 5 s, past the first 10 s of a watch, however they came. What it fell back
 on in the analog watches at 40 MS/s of 2026-12-09 (768 transfers posted), each go of lost blocks timed by the
 stream's lines and the decoder's re-phases, and sized by the stream's counts, the re-phase itself (a hole of N
 banks moves the line grid by N x 204.8 us) and the status line's totals:
@@ -693,31 +716,28 @@ watch": 1 to 9 blocks in each). What does tell them apart in these logs is wheth
 **The rule:** a spell is 10 blocks within 5 s, as before. One spell is let pass; a second within 40 s of the one
 before falls back. What is lost within a second of a spell's being noted is that spell. 100 blocks within 5 s
 fall back at once. Spells are noted from the watch's first block, the grace included, but a spell only falls
-back on blocks lost past the grace, so it falls back only at a moment where the rule in use would have: it can
+back on blocks lost past the grace, so it falls back only at a moment where the rule before would have: it can
 leave a fallback out or make it later, never make one.
 
-| Watch | The rule in use (replayed) | `LostBlocksRule` |
+| Watch | The rule before (replayed) | `LostBlocksRule` |
 |---|---|---|
 | LG G7, all five | 11.4, 14.4, 37.4, 18.8, 30.8 s | the same moment in each: a spell in the grace came before it |
 | Pixel 8 Pro `c40n1`, `t40-1`, `pt1`, `rf40`, and `div-6` | 64.0, 64.2, 21.0, 36.6, 14.8 s | lets each pass, as far as its log goes |
 | Pixel 8 Pro `k40f2`, second open (137 at one go) | 21.8 s | 21.8 s (more than 100) |
 | Pixel 8 Pro `k40f2`, third open (18,879 blocks in 10 s from 7.5 s in; could not fall back) | 10.2 s | 10.2 s |
 
-That table is `kp_fallback_tests` (ctest "fallback", `native/tests/fallback_tests.cpp`), which also runs the
-rule case by case and 3000 watches of random losses (it never falls back where the rule in use would not, nor
-sooner; of the 2344 that one falls back in, it falls back in 2086). Every one of those watches is also given
-to `FallbackPolicy` itself, poll by poll: it falls back where the rule in use does, and the ending of its log
-line is `LostBlocksRule`'s word at that poll ("kept up" for the G7's five and the Pixel's two heavy ones, "one
-spell" for the Pixel's other five).
+The watches of that table are in `kp_fallback_tests` (ctest "fallback", `native/tests/fallback_tests.cpp`), with the
+rule case by case.
 
-**What the logs cannot say.** Each of these logs ends at 40 MS/s where the rule in use fell back, a poll after
-the tenth block: how long a Pixel's spell goes on, and whether another follows within 40 s, is not in them. The
-40 s is where seven spells in a five-minute flight would cost the picture what one fallback does, and it is
-above the G7's longest gap (28 s); the 100 is between the Pixel's single spells (13 to 29) and its stream
-falling apart. Both want watches with the two rules side by side, which is what the app's fallback line now
-gives: it ends "(one spell, which LostBlocksRule would let pass)" or "(kept up: a spell after another, or a
-heavy one)". If the Pixel's passes are mostly followed by a second spell within the minute, the rule gains it
-nothing and should not go in.
+**In the field** (LG G7, two sessions, 2026-12-20 and 22): the watches at 40 MS/s fell back seven times by the rule
+before, 12 to 213 s in, each on one pause of the USB host and 14 to 61 blocks. The first had not lost a block in three
+and a half minutes, and went to 20 MS/s for a pause of 12 ms. `LostBlocksRule` lets all seven pass.
+
+**What the logs cannot say.** Each of these logs ends at 40 MS/s where the rule before fell back, a poll after the tenth
+block: how long a spell goes on, and whether another follows within 40 s, is not in them. The 40 s is above the G7's
+longest gap at the desk (28 s); the 100 is between the single spells (13 to 61) and a stream falling apart. The app's log
+now has a line for each spell past the first 10 s that it lets pass ("one spell, let pass"): should most of them be followed
+by a fallback within the minute, the rule gains nothing there. (A spell within the first 10 s says so instead.)
 
 ## A wedge the pulse does not bring back: the interface selected again
 

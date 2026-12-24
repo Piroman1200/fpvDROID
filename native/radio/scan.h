@@ -9,22 +9,22 @@
 namespace kp {
 
 // The scan's retunes, kStep apart: the common analog bands first (A, B, E, F, R: 5645..5945 MHz), then the low band
-// (L: 5362..5621). The chip puts each hardware centre on its kGrid (5652 -> 5650), and a step sees +-kEdge of it.
+// (L: 5362..5621), every channel within kStep / 2 of a step. The chip puts each hardware centre on its kGrid (5652 ->
+// 5650), and a step sees +-kEdge of it.
 //
 // A step takes the humps it sees whole (find_step_signals), so a signal is sure to be whole in one only up to
-// 2 kEdge - kStep = 13 MHz wide. A VTX close by is 15-20 MHz wide: one halfway between two steps (F2 at 5760 MHz,
-// between the 5750 and 5770 steps) is cut by an edge of both and the scan never lists it, and nor does it list E8
-// (5945), cut by the top edge of the highest step. Such a signal gets a step of its own. The idea, a step centred on a
-// signal that a step's edge cuts, at most 8 a scan and none for one seen whole, is FPVDesktopWiFiReceiver's
-// (github.com/Pwn3dP4nd4/fpvdesktopwifireceiver, GPL-2.0: Radio::add_cut_steps).
+// 2 kEdge - kStep = 13 MHz wide, as a weak VTX is. One close by is 15-20 MHz wide: halfway between two steps (F2 at
+// 5760 MHz, between the 5750 and 5770 steps) it is cut by an edge of both and the scan never lists it. Such a signal
+// gets a step of its own. The idea, a step centred on a signal that a step's edge cuts, at most 8 a scan and none for
+// one seen whole, is FPVDesktopWiFiReceiver's (github.com/Pwn3dP4nd4/fpvdesktopwifireceiver, GPL-2.0:
+// Radio::add_cut_steps).
 //
-// Unlike there, what a step sees cut first waits for the next step of the plan, when that one is kStep higher. It may
-// see the signal whole after all (no extra step), or its other end, cut by its other edge (then both ends are known,
-// and the extra step is centred between them; a signal wider than kHumpMaxHz gets none, as no step would take it
-// whole). One cut at the last step of a band (the plan goes on in another, or ends) gets its step at once, from the one
-// end seen; one that the next step does not see at all gets it then. A signal seen whole in any step, or inside an
-// extra step already given, gets none; at most kMax a scan, so that a band full of Wi-Fi does not make a scan much
-// longer. The extra steps are taken right after the step that gave them, and what they see cut asks for nothing more.
+// Unlike there, what a step sees cut first waits for the next step of the plan. It may see the signal whole after all
+// (no extra step), or its other end, cut by its other edge (then both ends are known, and the extra step is centred
+// between them; a signal wider than kHumpMaxHz gets none, as no step would take it whole). One that the next step does
+// not see at all gets its step then, from the one end seen. A signal seen whole in any step, or inside an extra step
+// already given, gets none; at most kMax a scan, so that a band full of Wi-Fi does not make a scan much longer. The
+// extra steps are taken right after the step that gave them, and what they see cut asks for nothing more.
 //
 // The DSP thread's alone; plain values in and out, so that it is tested without an adapter.
 class ScanPlan {
@@ -69,12 +69,31 @@ private:
   static Extra one_end(const Part &p);
   void give(const Extra &e, std::vector<Extra> &out);
 
-  std::vector<double> _plan;
-  size_t _at = 0;    // the plan's step that step() is called for next, once the extra steps owed are taken
   size_t _owed = 0;  // extra steps given and not yet taken: the next _owed calls of step() are those steps
   std::vector<std::pair<double, double>> _whole;  // Hz: signals seen whole in this scan
   std::vector<double> _given;                     // the extra steps asked for in this scan
   std::vector<Part> _pending;                     // cut in the plan's step before, waiting for its next
+};
+
+// A scan on a USB 2 link. Its steps are seen in bursts (12 % of the time), which make a spectrum but no video to
+// check. So what they see whole is only noted here, and once the plan is done each is tuned to by itself, at 5 MS/s
+// folded (dsp/unfold.h), which comes in a row. The DSP thread's alone.
+class ScanCandidates {
+public:
+  static constexpr double kSameHz = 4e6;  // two sightings this close are one signal, the stronger one's (Pilots::kSameMhz)
+  static constexpr size_t kMost = 12;     // tuned to at most: a sixth of a second each, and a band full of Wi-Fi has many
+  struct Candidate {
+    double hz;
+    Hump hump;  // as the step saw it
+  };
+  void clear() { _all.clear(); }
+  // What a step on centre_hz saw whole.
+  void add(double centre_hz, const std::vector<Hump> &whole);
+  // Those to tune to, strongest first.
+  std::vector<Candidate> pick() const;
+
+private:
+  std::vector<Candidate> _all;
 };
 
 }  // namespace kp

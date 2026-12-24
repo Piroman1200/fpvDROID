@@ -2,6 +2,8 @@
 // what it costs (ctest: "placement"). Plain checks, as in radio_tests.cpp. A thread kept on its cores is tested
 // twice: its rule against a phone made of masks, and the keeper itself on a thread of the machine the test runs on.
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <iterator>
@@ -10,12 +12,14 @@
 #include <vector>
 
 #if defined(__linux__)
+#include <pthread.h>
 #include <sched.h>
 #include <sys/resource.h>
 #include <unistd.h>
 #endif
 
 #include "thread_placement.h"
+#include "usb_core.h"
 
 using namespace kp;
 
@@ -362,16 +366,31 @@ static void the_stream_threads_account() {
         ", usb thread 95% (kernel 70%) on cpu8 at 2.91 GHz, per block 0.64 sleeps 2.40 polls, taken off 20/s");
 }
 
+// The core that serves the USB's interrupts, by what looks at each core found (usb_core.h). MEASURED on an LG G7, whose
+// kernel counted them on core 1: at 40 and at 20 MS/s, and with no stream. A core the app may not run on is not looked at.
+static void the_usbs_core_by_what_it_loses() {
+  CHECK(most_interrupted({0.0009f, 0.646f, 0.001f, 0.0712f, -1, 0.006f, 0.0101f, 0.0198f}) == 1);
+  CHECK(most_interrupted({0.0503f, 0.6352f, 0.0011f, 0.0657f, 0.0059f, 0.0052f, 0.0141f, 0.0032f}) == 1);
+  CHECK(most_interrupted({0.007f, 0.2911f, 0.0057f, 0.0844f, 0.0073f, 0.0111f, 0.007f, 0.0649f}) == 1);  // 20 MS/s
+  CHECK(most_interrupted({0.0031f, 0.3975f, 0.0029f, 0.1995f, 0.0008f, 0.0037f, 0.0029f, 0.029f}) == 1);
+  CHECK(most_interrupted({0.0018f, 0.0015f, 0.0639f, 0.0009f, -1, -1, 0.001f, 0.0256f}) == -1);  // no stream
+  CHECK(most_interrupted({0.9f, 0.01f, 0.02f, 0.f}) == 0);
+  CHECK(most_interrupted({0.3f, 0.29f, 0.01f}) == -1);  // two as busy: neither
+  CHECK(most_interrupted({-1, -1, 0.5f, -1}) == 2);
+  CHECK(most_interrupted({-1, -1}) == -1 && most_interrupted({}) == -1);
+}
+
 #if defined(__linux__)
-static Cores mask_now() {
+static Cores mask_of(int tid) {
   cpu_set_t set;
   CPU_ZERO(&set);
   Cores out;
-  if (sched_getaffinity(0, sizeof set, &set) != 0) return out;
+  if (sched_getaffinity(tid, sizeof set, &set) != 0) return out;
   for (int c = 0; c < CPU_SETSIZE; c++)
     if (CPU_ISSET(c, &set)) out.push_back(c);
   return out;
 }
+static Cores mask_now() { return mask_of(0); }
 static bool set_mask(int tid, const Cores &cores) {
   cpu_set_t set;
   CPU_ZERO(&set);
@@ -402,6 +421,13 @@ static void on_a_real_thread() {
       CHECK(mask_now() == two);
       CHECK(!keeper.look());
     }
+    // between two looks that are due it looks when it falls behind, once
+    android();
+    CHECK(!keeper.look(false, false) && mask_now() == all);
+    CHECK(keeper.look(false, true) && mask_now() == two);
+    android();
+    CHECK(!keeper.look(false, true) && mask_now() == all);  // (behind still)
+    CHECK(!keeper.look(false, false) && keeper.look(false, true) && mask_now() == two);
     // pinned by its owner to one of its cores: left there
     CHECK(set_mask(0, one));
     CHECK(!keeper.look());
@@ -442,6 +468,78 @@ static void a_calm_thread() {
     CHECK(mask_now() == after);
   }).join();
 }
+
+// The screen's thread and its GPU driver's, by their names, off the USB's core and on every other one; another thread is
+// left alone. Again after Android has given all of them every core back, and a driver's thread made later once told of it;
+// off the new one when that core changes; and nothing asked while it is not known.
+static void the_threads_that_draw_keep_off_the_usbs_core() {
+  std::thread([] {
+    const Cores all = mask_now();
+    if (all.size() < 3) {
+      std::printf("the_threads_that_draw_keep_off_the_usbs_core: skipped, too few cores to run on\n");
+      return;
+    }
+    const int core = all[0];
+    const Cores rest(all.begin() + 1, all.end());
+    // a thread of that name, asleep until the end
+    struct Sleeper {
+      explicit Sleeper(const char *name) : thread([this, name] {
+        pthread_setname_np(pthread_self(), name);
+        tid = static_cast<int>(gettid());
+        tid.notify_one();
+        end.wait(false);
+      }) { tid.wait(0); }
+      ~Sleeper() {
+        end = true;
+        end.notify_one();
+        thread.join();
+      }
+      Cores mask() const { return mask_of(tid); }
+      std::atomic<int> tid{0};
+      std::atomic<bool> end{false};
+      std::thread thread;
+    };
+    Sleeper driver("mali-event-hand"), other("RenderThread");
+    DrawingThreads threads;
+    threads.look(-1);
+    CHECK(mask_now() == all && driver.mask() == all);
+    threads.look(core);
+    CHECK(mask_now() == rest && driver.mask() == rest && other.mask() == all);
+    CHECK(set_mask(0, all) && set_mask(driver.tid, all));  // the app moved to another group of cores
+    threads.look(core);
+    CHECK(mask_now() == rest && driver.mask() == rest);
+    CHECK(set_mask(0, {rest[0]}));  // on some core already: left there
+    threads.look(core);
+    CHECK(mask_now() == Cores({rest[0]}));
+    CHECK(set_mask(0, all));
+    Sleeper later("mali-cpu-comman");
+    threads.look(core);
+    CHECK(later.mask() == all);
+    threads.driver_changed();
+    threads.look(core);
+    CHECK(later.mask() == rest && driver.mask() == rest && other.mask() == all);
+    Cores without = all;  // the phone serves them on another core now
+    without.erase(without.begin() + 1);
+    threads.look(all[1]);
+    CHECK(mask_now() == without && driver.mask() == without && other.mask() == all);
+  }).join();
+}
+
+// Looked for, started and stopped at any moment: in the wait, in a look, twice over. (What it finds on this machine is this
+// machine's.)
+static void the_look_for_the_usbs_core_stops_at_once() {
+  for (const int ms : {0, 1, 305, 320, 520}) {
+    UsbCore usb;
+    CHECK(usb.core() == -1);
+    usb.start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    if (ms == 1) usb.start();
+    const auto t0 = std::chrono::steady_clock::now();
+    usb.stop();
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(1));
+    CHECK(usb.core() >= -1 && usb.core() < static_cast<int>(sysconf(_SC_NPROCESSORS_CONF)));
+  }
+}
 #endif
 
 int main() {
@@ -455,9 +553,12 @@ int main() {
   left_to_the_os();
   the_stream_thread_beside();
   the_stream_threads_account();
+  the_usbs_core_by_what_it_loses();
 #if defined(__linux__)
   on_a_real_thread();
   a_calm_thread();
+  the_threads_that_draw_keep_off_the_usbs_core();
+  the_look_for_the_usbs_core_stops_at_once();
 #endif
   std::printf("%d checks, %d failed\n", g_checks, g_failed);
   return g_failed ? 1 : 0;

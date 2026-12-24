@@ -10,13 +10,14 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore.MediaColumns
+import java.io.File
 
 /**
  * A folder of the app's on the phone's shared storage ([path]: "Movies/fpvDROID"), through MediaStore's [collection]:
- * the phone's file app shows it, and what is saved there can be shared or copied off. The app asks for no permission,
- * so it sees only the files this install put there. MediaStore makes the folder with its first file; until then
- * [open] shows [parent]. [cannotCreate] and [cannotPublish]: what a failed [put] says. [put] and [query] may be slow
- * (a file may be gigabytes): not on the UI thread.
+ * the phone's file app shows it, and what is saved there can be shared or copied off. The app asks for no storage
+ * permission, so it sees only the files this install put there. MediaStore makes the folder with its first file; until
+ * then [open] shows [parent]. [cannotCreate] and [cannotPublish]: what a failed [put] says. [put] and [query] may be
+ * slow (a file may be gigabytes): not on the UI thread.
  */
 internal class SharedFolder(
     val path: String,
@@ -85,6 +86,13 @@ internal class SharedFolder(
         return false
     }
 }
+
+/**
+ * Where the log and the recordings go: the app's folder on shared storage (Android/data/com.fpvdroid.app/files,
+ * readable over USB without root), or its private folder when shared storage is not there. Android answers null
+ * then, which happens: for the first seconds after a boot, and whenever the volume is not mounted.
+ */
+internal fun Context.dataDir(): File = getExternalFilesDir(null) ?: filesDir
 
 /** The size of what is saved, in the language of [res]: "412 MB", "1.4 GB", "800 kB". */
 fun sizeWords(res: Resources, bytes: Long): String = when {

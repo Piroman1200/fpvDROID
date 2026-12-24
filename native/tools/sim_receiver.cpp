@@ -15,7 +15,12 @@
 // stream does (wifi-sdr BankMeta::holes; counted in RxStatus::holed), the patterns of one and two holes in turn.
 // KP_SIM_RESTART_EVERY_MS=N ends each run of the stream after N ms the way a fault does: counted in
 // RxStatus::restarts, and the next run starts with a new BankMeta::gen and seq 0. With KP_SIM_PORT_RESETS set, each is
-// one for a reset of the adapter's USB port (RxStatus::port_resets).
+// one for a reset of the adapter's USB port (RxStatus::port_resets). With KP_SIM_SILENT_40 set no bank ever comes at
+// 40 MS/s, as on a phone whose USB does not carry it.
+// As with the adapter, a new gain alone takes effect while the stream runs, each bank stamped with it, and a setting that
+// changes nothing does nothing. The recording is played at its own level whatever the gain; with KP_SIM_GAIN_DB=G it was
+// taken at G dB, and its samples follow the gain from there, up to the 12 bits' ends: for the app's own gain
+// (gain_control.h) to be seen at work.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -26,6 +31,7 @@
 #include <random>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include "bank_holes.h"
@@ -69,7 +75,9 @@ struct Sim {
   unsigned holes_every = 0;       // KP_SIM_HOLES_EVERY
   unsigned restart_every_ms = 0;  // KP_SIM_RESTART_EVERY_MS
   bool port_resets = false;       // KP_SIM_PORT_RESETS
+  bool silent_40 = false;         // KP_SIM_SILENT_40
   double lead_b = 0;              // KP_SIM_LEAD_NS: path B ahead of path A, seconds
+  double taken_db = -1;           // KP_SIM_GAIN_DB: the gain the recording was taken at (< 0: played as it is)
 };
 Sim *g_sim = nullptr;
 }  // namespace
@@ -100,7 +108,9 @@ void Receiver::open(uint16_t pid, const RxSettings &initial, int, const std::str
   if (const char *d = std::getenv("KP_SIM_RESTART_EVERY_MS"))
     g_sim->restart_every_ms = static_cast<unsigned>(std::atoi(d));
   g_sim->port_resets = std::getenv("KP_SIM_PORT_RESETS") != nullptr;
+  g_sim->silent_40 = std::getenv("KP_SIM_SILENT_40") != nullptr;
   if (const char *d = std::getenv("KP_SIM_LEAD_NS")) g_sim->lead_b = std::max(0.0, std::atof(d)) * 1e-9;
+  if (const char *d = std::getenv("KP_SIM_GAIN_DB")) g_sim->taken_db = std::atof(d);
   _set = initial;
   _caps = {};
   _caps.pid = pid;
@@ -133,8 +143,9 @@ void Receiver::stop() {
 
 void Receiver::set(const RxSettings &s) {
   std::lock_guard<std::mutex> l(_m);
+  const auto stream = [](const RxSettings &x) { return std::tuple(x.freq, x.centre, x.rate_sel, x.agc, x.depth); };
+  if (stream(s) != stream(_set)) _restart = true;  // (else: at most the gain, which the running stream takes up)
   _set = s;
-  _restart = true;
 }
 
 RxSettings Receiver::settings() const {
@@ -170,6 +181,9 @@ void Receiver::worker() {
   RxSettings s;
   BankMeta m;
   bool first = true;
+  // (KP_SIM_USB2) a USB 2 link: faster than 5 MS/s it comes in bursts, a bank and then what shipping it takes, where those
+  // are asked for, and is not to be had where they are not
+  double burst_us = 0;  // from one to the next (wifi-sdr's 579 a second at 40 MS/s, 516 at 20); 0: in a row
   while (_active) {
     bool restart;
     {
@@ -188,15 +202,15 @@ void Receiver::worker() {
     if (restart) {
       if (!first) std::this_thread::sleep_for(std::chrono::milliseconds(150));  // retune + stream restart
       first = false;
+      if (!_caps.superspeed && !s.allow_gapped) s.rate_sel = std::max(s.rate_sel, _caps.min_rate_sel);
+      burst_us = _caps.superspeed || s.rate_sel >= _caps.min_rate_sel ? 0 : s.rate_sel == 1 ? 1727 : 1938;
       m = {};
+      m.gapped = burst_us > 0;
       m.gen = ++_gen;
       m.fs = rate_of(s.rate_sel);
       // the chip's 40 MHz channels put the centre on the 5 MHz grid, nearest RxSettings::centre if one is set
       m.centre_hz = std::lround((s.centre > 0 ? s.centre : s.freq) / 5e6) * 5e6;
       m.shift_hz = s.freq - m.centre_hz;
-      // each bank stamped with the gain it was taken at, as wifi-sdr does on its 0.95 dB steps (none with the chip's
-      // own gain control); a change of gain here restarts the stream, so a run has one
-      m.gain_db = s.agc ? -1 : std::lround(s.gain_db / 0.95) * 0.95;
       seq = 0;
       run_banks = 0;
       gap = 0;
@@ -207,6 +221,15 @@ void Receiver::worker() {
       _st.centre_hz = m.centre_hz;
       _st.gen = m.gen;
     }
+    if (g_sim->silent_40 && m.fs == 40e6) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      continue;
+    }
+    // each bank stamped with the gain it was taken at, as wifi-sdr does on its 0.95 dB steps (none with the chip's own
+    // gain control)
+    m.gain_db = s.agc ? -1 : std::lround(s.gain_db / 0.95) * 0.95;
+    const float scale =
+        g_sim->taken_db < 0 || s.agc ? 1.f : static_cast<float>(std::pow(10, (m.gain_db - g_sim->taken_db) / 20));
     // the recording at 40 MS/s, moved by (rec centre - hw centre); decimated naively for lower rates
     const int dec = static_cast<int>(std::lround(40e6 / m.fs));
     const double move = g_sim->rec_centre - m.centre_hz;
@@ -214,13 +237,15 @@ void Receiver::worker() {
     const std::complex<float> rot(static_cast<float>(std::cos(2 * M_PI * move / 40e6)),
                                   static_cast<float>(std::sin(2 * M_PI * move / 40e6)));
     std::complex<float> lo(static_cast<float>(std::cos(ph)), static_cast<float>(std::sin(ph)));
+    // below 20 MS/s without the narrow channel the chip hands on every so many samples of its 20 MHz band: folded
+    const bool fold = !s.narrow && m.fs < 20e6;
     // one output sample, before noise
     const auto next = [&](size_t &pos, std::complex<float> &osc) {
       float re = 0, im = 0;
       for (int k = 0; k < dec; k++) {
         const size_t p = pos;
         pos = (pos + 2) % g_sim->rec.size();
-        if (visible) {
+        if (visible && (!fold || k == 0)) {
           const std::complex<float> x(g_sim->rec[p] / 16.f, g_sim->rec[p + 1] / 16.f);
           const auto y = x * osc;
           re += y.real();
@@ -228,7 +253,9 @@ void Receiver::worker() {
         }
         osc *= rot;
       }
-      return std::complex<float>(re / dec, im / dec);
+      const float n = fold ? 1 : static_cast<float>(dec);
+      const auto bits = [&](float v) { return std::clamp(v / n * scale, -2030.f, 2030.f); };
+      return std::complex<float>(bits(re), bits(im));
     };
     for (size_t i = 0; i < N; i++) clean[i] = next(g_sim->pos, lo);
     ph = std::arg(lo);
@@ -278,7 +305,11 @@ void Receiver::worker() {
       _st.banks++;
       _st.holed += m.holes != 0;
     }
-    t_next += std::chrono::nanoseconds(static_cast<int64_t>(N / m.fs * 1e9));
+    if (burst_us > 0) {  // what goes by between two of them
+      const size_t gone = static_cast<size_t>((burst_us * 1e-6 - N / m.fs) * 40e6);
+      g_sim->pos = (g_sim->pos + 2 * gone) % g_sim->rec.size();
+    }
+    t_next += std::chrono::nanoseconds(static_cast<int64_t>(burst_us > 0 ? burst_us * 1e3 : N / m.fs * 1e9));
     std::this_thread::sleep_until(t_next);
   }
 }

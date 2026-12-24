@@ -4,6 +4,8 @@
 #include <EGL/egl.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -81,6 +83,29 @@ Bytes flipped(const Bytes &p, int w, int h) {
   Bytes f(p.size());
   for (int y = 0; y < h; y++) std::copy_n(&p[size_t(y) * w * 4], size_t(w) * 4, &f[size_t(h - 1 - y) * w * 4]);
   return f;
+}
+// A picture enlarged `zoom` times by the whole of a Catmull-Rom filter, all 16 of its pixels, a framebuffer's way up.
+Bytes catmull_rom(const Bytes &p, int w, int h, int zoom) {
+  const auto weights = [](float f) {
+    return std::array<float, 4>{f * (-0.5f + f * (1 - 0.5f * f)), 1 + f * f * (-2.5f + 1.5f * f),
+                                f * (0.5f + f * (2 - 1.5f * f)), f * f * (-0.5f + 0.5f * f)};
+  };
+  Bytes out(p.size() * zoom * zoom, 255);
+  for (int y = 0; y < h * zoom; y++)
+    for (int x = 0; x < w * zoom; x++) {
+      const float sx = (x + 0.5f) / zoom - 0.5f, sy = (y + 0.5f) / zoom - 0.5f;
+      const int x0 = int(std::floor(sx)), y0 = int(std::floor(sy));
+      const auto wx = weights(sx - x0), wy = weights(sy - y0);
+      for (int c = 0; c < 3; c++) {
+        float v = 0;
+        for (int j = 0; j < 4; j++)
+          for (int i = 0; i < 4; i++)
+            v += wx[i] * wy[j] *
+                 p[(size_t(std::clamp(y0 - 1 + j, 0, h - 1)) * w + std::clamp(x0 - 1 + i, 0, w - 1)) * 4 + c];
+        out[(size_t(h * zoom - 1 - y) * w * zoom + x) * 4 + c] = uint8_t(std::lround(std::clamp(v, 0.f, 255.f)));
+      }
+    }
+  return out;
 }
 int worst(const Bytes &a, const Bytes &b) {
   int d = a.size() == b.size() ? 0 : 999;
@@ -265,6 +290,20 @@ int main(int argc, char **) {
     use(screen);
   }
 
+  // The picture enlarged on the screen is Catmull-Rom's to a few levels, though the shader leaves out its corners: of
+  // noise, the worst there is for that. A plain white one stays white.
+  use(screen);
+  renderer.set_layer(nullptr);
+  for (const bool plain : {false, true}) {
+    const Bytes own = plain ? Bytes(size_t(W) * H * 4, 255) : noise(W, H, 77);
+    Target t(W * 3, H * 3);
+    renderer.upload(own.data(), W, H);
+    renderer.draw(t.fbo, W * 3, H * 3, {}, {});
+    const int off = worst(t.read(), catmull_rom(own, W, H, 3));
+    if (verbose) std::printf("enlarged three times: at most %d levels off\n", off);
+    CHECK(off <= (plain ? 0 : 5));
+  }
+
   // What lies over the picture, laid on by the GPU, against the same characters written into the picture's own pixels,
   // as they change a few lines at a time. On the screen at the picture's own size: the same; enlarged: the same where
   // no character is near. In the clip at the picture's width: the same; resized: the picture's own resize where no
@@ -282,7 +321,7 @@ int main(int argc, char **) {
         Target t(out_w, H);
         kp::DvrResample r;
         CHECK(r.init(W, 0, out_w, H));
-        CHECK(in_clip.bind(layer, kp::DvrResample::kLayerUnit, W, H));
+        CHECK(in_clip.bind(layer, kp::DvrResample::kLayerUnit));
         GLuint tex;
         glGenTextures(1, &tex);
         glBindTexture(GL_TEXTURE_2D, tex);
@@ -315,18 +354,53 @@ int main(int argc, char **) {
       CHECK(worst(got[0], flipped(own, W, H)) > 100 || zoom != 1);
     }
   }
-  // a layer of another size than the picture is not the picture's: left out
-  renderer.upload(noise(W, H / 2, 3).data(), W, H / 2);
+  // A layer of another size than the picture (HDZero's OSD: the goggles' 1280 x 720 screen) lies over all of it: a red
+  // quarter of the layer is that quarter of the picture, on the screen and in a resized clip.
+  const auto large = std::make_shared<kp::PictureLayer>(W * 5 / 3, H * 5 / 4);
+  large->draw(0, large->height / 2, [&](uint8_t *px, int y0, int y1) {
+    for (int y = y0; y < y1; y++)
+      for (int x = 0; x < large->width / 2; x++) {
+        uint8_t *q = px + (size_t(y) * large->width + x) * 4;
+        q[0] = q[3] = 255;
+      }
+  });
+  const Bytes grey(size_t(W) * H * 4, 128);
+  const auto quarter_red = [](const Bytes &b, int w, int h) {  // (as the framebuffer has it: the last line first)
+    for (int y = 0; y < h; y++)
+      for (int x = 0; x < w; x++) {
+        const bool near = std::abs(x - w / 2) < 3 || std::abs(y - h / 2) < 3, red = x < w / 2 && y >= h / 2;
+        const uint8_t *q = &b[(size_t(y) * w + x) * 4];
+        if (!near && (q[0] != (red ? 255 : 128) || q[1] != (red ? 0 : 128))) return false;
+      }
+    return true;
+  };
+  renderer.upload(grey.data(), W, H);
+  renderer.set_layer(large);
   {
-    Target a(W, H / 2), b(W, H / 2);
-    renderer.set_layer(layer);
-    renderer.draw(a.fbo, W, H / 2, {}, {});
-    renderer.set_layer(nullptr);
-    renderer.draw(b.fbo, W, H / 2, {}, {});
-    CHECK(a.read() == b.read());
+    Target t(W, H);
+    renderer.draw(t.fbo, W, H, {}, {});
+    CHECK(quarter_red(t.read(), W, H));
   }
+  renderer.set_layer(nullptr);
   use(encoder);
-  CHECK(!in_clip.bind(layer, kp::DvrResample::kLayerUnit, W, H / 2) && !in_clip.bind(nullptr, 0, W, H));
+  for (const int out_w : {W, W * 4 / 3}) {
+    Target t(out_w, H);
+    kp::DvrResample r;
+    CHECK(r.init(W, 0, out_w, H));
+    CHECK(in_clip.bind(large, kp::DvrResample::kLayerUnit));
+    GLuint tex;
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, W, H);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, grey.data());
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    r.draw(true);
+    CHECK(quarter_red(t.read(), out_w, H));
+    r.destroy();
+    glDeleteTextures(1, &tex);
+  }
+  CHECK(!in_clip.bind(nullptr, 0));
   in_clip.destroy();
   use(screen);
   CHECK(glGetError() == GL_NO_ERROR);
