@@ -454,7 +454,9 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         while (parent != null && parent !is ScrollView) parent = parent.parent
         (parent as? ScrollView)?.scrollTo(0, row.top)
         layOut()
-        val index = DvrAudioSource.entries.indexOfFirst { audioLabel(it) == label }
+        val labels = listOf(R.string.dvr_audio_off, R.string.dvr_audio_device,
+            R.string.dvr_audio_vtx, R.string.dvr_audio_both).map(::str)
+        val index = labels.indexOf(label)
         check(index >= 0) { "Unknown DVR audio option: $label" }
         pick(dvrAudioButton(), index, DvrAudioSource.entries.size)
     }
