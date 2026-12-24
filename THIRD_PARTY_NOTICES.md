@@ -2,10 +2,12 @@
 
 ## Sparkle repair detector
 
-The optional analog FM-click detector is adapted from the Sparkle repair implementation in
-[PlayRX](https://github.com/scerstt/PlayRX), licensed under GPL-2.0. The detector uses a carrier-envelope dip and a
-signed discriminator phase-area test; fpvDROID's sample transport, rendering integration and regression tests are
-adaptations for the current decoder architecture. The repository's GPL-2.0 `LICENSE` applies to this adapted work.
+This reimplementation follows the Sparkle repair algorithm and processing-stage contract from
+[fpvDROID PR #11, merge commit `6c971da63047c50ed4453dcff68fe4f4da2b541b`](https://github.com/Piroman1200/fpvDROID/commit/6c971da63047c50ed4453dcff68fe4f4da2b541b),
+which credits the [PlayRX](https://github.com/scerstt/PlayRX) Sparkle repair implementation under GPL-2.0.
+The detector uses a carrier-envelope dip and signed discriminator phase-area test; the current implementation
+reworks sample alignment, decoder-ring transport, line-separator integration and regression coverage for the
+current fpvDROID architecture. The repository's GPL-2.0 `LICENSE` applies to this adapted work.
 
 fpvDROID is GPL-2.0 (wifi-sdr is GPL-2.0-only). It includes the following files from other projects, under their own
 licenses.

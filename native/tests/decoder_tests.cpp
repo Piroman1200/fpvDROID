@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string_view>
@@ -161,6 +162,72 @@ static void sparkle_repair_reaches_the_final_rgb_row() {
       std::fprintf(stderr, "  sparkle repair comb %d strips %d: RGB error %.3f -> %.3f\n", comb, strips,
                    unrepaired_error, repaired_error);
   }
+  // PAL's comb separator has a two-line lag and averages colour with the preceding row.
+  const Signal pal = moving_stripes(0.25, kPalTv);
+  Signal pal_damaged = pal;
+  std::vector<size_t> pal_events;
+  const double pal_line_samples = kPalTv.std.T_us * kUs;
+  for (int64_t line = 120; line < 3600; line += 14) {
+    const size_t at = static_cast<size_t>(std::llround(line * pal_line_samples + 30 * kUs));
+    if (at + 3 >= pal_damaged.d.size()) continue;
+    for (int j = 0; j < 3; ++j) pal_damaged.d[at + static_cast<size_t>(j)] += 4.f;
+    pal_events.push_back(at);
+  }
+  PictureOpts pal_opts;
+  pal_opts.comb = true;
+  const auto pal_reference = frames_of(pal, pal_opts);
+  const auto pal_without = watched_with_sparkle_marks(pal_damaged, pal_opts, pal_events);
+  pal_opts.sparkle_repair = true;
+  const auto pal_with = watched_with_sparkle_marks(pal_damaged, pal_opts, pal_events);
+  const bool pal_improved = picture_error(pal_with.pics, pal_reference) <
+                            picture_error(pal_without.pics, pal_reference);
+  CHECK(pal_with.pics.size() == pal_reference.size() && pal_without.pics.size() == pal_reference.size());
+  CHECK(pal_improved);
+}
+
+
+// Exercise the real IQ demodulator with the carrier follower active. Compare against the same noisy signal
+// without injected clicks, so only the click repair can reduce the RGB error.
+static void sparkle_repair_works_with_comb_strips_and_carrier_follow() {
+  const Signal signal = coloured(0.34, 0.3);
+  const auto snowy_iq = on_a_carrier(signal, 5.0, 0.0);
+  auto iq = snowy_iq;
+  Noise snow{0x6a09e667f3bcc909ull};
+  for (cf &sample : iq) {
+    const auto [i, q] = snow.normal2(0.012);
+    sample += cf(static_cast<float>(i), static_cast<float>(q));
+  }
+  const auto reference_iq = iq;
+  int injected = 0;
+  for (int64_t line = 120; line < 5200; line += 14) {
+    const size_t at = static_cast<size_t>(std::llround(line * kT + 30 * kUs));
+    if (at + 3 >= iq.size()) continue;
+    for (int j = 0; j < 3; ++j) {
+      const double phase = 2 * M_PI * 0.32 * (j + 1);
+      iq[at + static_cast<size_t>(j)] *=
+          cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
+    }
+    ++injected;
+  }
+  PictureOpts p;
+  p.comb = true;
+  p.strips = true;
+  p.follow_carrier = true;
+  const auto reference = watch(reference_iq, 0.0, DecoderOpts{}, p);
+  p.sparkle_repair = false;
+  const auto without = watch(iq, 0.0, DecoderOpts{}, p);
+  p.sparkle_repair = true;
+  const auto with = watch(iq, 0.0, DecoderOpts{}, p);
+  const double unrepaired_error = picture_error(without.pics, reference.pics);
+  const double repaired_error = picture_error(with.pics, reference.pics);
+  const bool improved = repaired_error < unrepaired_error;
+  CHECK(injected >= 300);
+  CHECK(without.widest > 0);
+  CHECK(without.pics.size() == reference.pics.size() && with.pics.size() == reference.pics.size());
+  CHECK(improved);
+  if (shown(improved))
+    std::fprintf(stderr, "  %d IQ FM clicks, comb/strips/carrier follower on: RGB error %.3f -> %.3f\n",
+                 injected, unrepaired_error, repaired_error);
 }
 
 // ---------------------------------------------------------------------------------------- strips
@@ -846,6 +913,7 @@ int main() {
   a_gap_in_the_hsync();
   a_step_in_the_line_timing();
   sparkle_repair_reaches_the_final_rgb_row();
+  sparkle_repair_works_with_comb_strips_and_carrier_follow();
   strips_add_up_to_the_frames();
   kept_pictures_leave_the_strips_whole();
   frames_say_when_their_lines_were_taken();
