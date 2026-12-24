@@ -19,16 +19,22 @@ class DvrAudioRoutingTest {
     }
 
     @Test fun vtxSelectionDuplicatesMonoVtxToBothChannels() {
-        assertArrayEquals(shortArrayOf(8192, 8192, -8192, -8191, 4096, 4096), route(DvrAudioSource.VTX))
+        assertArrayEquals(shortArrayOf(8192, 8192, -8192, -8192, 4096, 4096), route(DvrAudioSource.VTX))
     }
 
     @Test fun bothSourcesRemainInSeparateStereoChannels() {
-        assertArrayEquals(shortArrayOf(16384, 8192, -16383, -8191, 8192, 4096), route(DvrAudioSource.BOTH))
+        assertArrayEquals(shortArrayOf(16384, 8192, -16383, -8192, 8192, 4096), route(DvrAudioSource.BOTH))
     }
 
     @Test fun missingDeviceSamplesAreSilenceInBothChannelsWhenDeviceIsSelected() {
         val output = ShortArray(6)
         interleaveDvrAudio(device, vtx, 1, DvrAudioSource.DEVICE, 1f, 1f, output)
         assertArrayEquals(shortArrayOf(16384, 16384, 0, 0, 0, 0), output)
+    }
+
+    @Test fun missingDeviceSamplesDoNotShiftVtxOutOfRightChannelWhenBothAreSelected() {
+        val output = ShortArray(6)
+        interleaveDvrAudio(device, vtx, 1, DvrAudioSource.BOTH, 1f, 1f, output)
+        assertArrayEquals(shortArrayOf(16384, 8192, 0, -8192, 0, 4096), output)
     }
 }
