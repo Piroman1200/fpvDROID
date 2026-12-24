@@ -7,10 +7,6 @@ on:
     paths:
       - "native/dsp/**"
       - ".github/workflows/decoders.yml"
-  pull_request:
-    paths:
-      - "native/dsp/**"
-      - ".github/workflows/decoders.yml"
 
 permissions:
   contents: read
