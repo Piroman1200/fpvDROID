@@ -197,7 +197,6 @@ static void sparkle_repair_works_with_comb_strips_and_carrier_follow() {
     const auto [i, q] = snow.normal2(0.012);
     sample += cf(static_cast<float>(i), static_cast<float>(q));
   }
-  const auto reference_iq = iq;
   int injected = 0;
   for (int64_t line = 120; line < 5200; line += 14) {
     const size_t at = static_cast<size_t>(std::llround(line * kT + 30 * kUs));
@@ -213,7 +212,7 @@ static void sparkle_repair_works_with_comb_strips_and_carrier_follow() {
   p.comb = true;
   p.strips = true;
   p.follow_carrier = true;
-  const auto reference = watch(reference_iq, 0.0, DecoderOpts{}, p);
+  const auto reference = watch(snowy_iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = false;
   const auto without = watch(iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = true;
