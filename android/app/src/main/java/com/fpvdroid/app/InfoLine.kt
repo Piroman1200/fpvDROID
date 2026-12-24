@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
  * The View tab's Fullscreen Info ([InfoDetail]) has all the figures, the few that go last (to [MINIMAL_RANK]: the
  * channel, the antennas, the picture's share and the phone's battery), or none: the Record button stays whatever it is.
  *
- * It lies over the whole screen, but only the Record button takes a touch: anywhere else a tap is a tap on the picture.
+ * It lies over the whole screen, but only the Record and IQ capture controls take touches: anywhere else a tap is a tap on the picture.
  * With goggles on there is no section, nor its button: it would lie across the two eyes' pictures, half in each. (A
  * clip is then started and saved by Auto-record, or before the goggles are put on.)
  */
@@ -207,16 +207,21 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         addView(this)
     }
     /** A separate IQ sample capture, below the circular DVR Record control. */
-    private val iqCapture = label(ctx, "IQ\nCap.", 10.5f, Skin.TEXT, medium = true).overPicture().apply {
+    private var iqCanStop = false
+    private var iqLabel = 0
+    private val iqCapture = label(ctx, "", 10.5f, Skin.TEXT, medium = true).overPicture().apply {
         gravity = Gravity.CENTER
         maxLines = 2
+        minWidth = dpi(IQ_WIDTH_DP)
+        minHeight = dpi(IQ_HEIGHT_DP)
+        contentDescription = context.getString(R.string.info_iq_capture)
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpi(19f).toFloat()
             setColor(Skin.PANEL)
             setStroke(dpi(1f), Skin.TEXT_3)
         }
-        setOnClickListener { onIqCapture() }
+        setOnClickListener { if (iqCanStop) onStopIqCapture() else onIqCapture() }
         addView(this)
     }
     private val glyph = BatteryGlyph().also {
@@ -276,29 +281,39 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         record.state = st.record
         record.visibility = if (st.record == RecordState.Off) GONE else VISIBLE
         val capture = st.dev.capture
-        val captureActive = capture is CaptureState.Waiting || capture is CaptureState.Capturing ||
-            capture is CaptureState.WritingOut || capture is CaptureState.Saving
-        iqCapture.visibility = if (st.record == RecordState.Off && !captureActive) GONE else VISIBLE
-        when (capture) {
-            is CaptureState.Waiting -> {
-                iqCapture.text = "IQ\nCancel"
-                iqCapture.isEnabled = true
-                iqCapture.setOnClickListener { onStopIqCapture() }
-            }
-            is CaptureState.Capturing, is CaptureState.WritingOut -> {
-                iqCapture.text = "IQ\nBusy"
-                iqCapture.isEnabled = false
-            }
-            is CaptureState.Saving -> {
-                iqCapture.text = "IQ\nSave"
-                iqCapture.isEnabled = false
-            }
-            else -> {
-                iqCapture.text = "IQ\nCap."
-                iqCapture.isEnabled = true
-                iqCapture.setOnClickListener { onIqCapture() }
-            }
+        val waiting = capture is CaptureState.Waiting
+        val active = st.dev.capturing
+        // The channel may be watched without decoder lock: IQ is useful precisely when no picture is available.
+        iqCapture.visibility = if ((st.radioReady && !st.scanning) || active) VISIBLE else GONE
+        val label = when {
+            waiting -> R.string.info_iq_cancel
+            st.dev.more -> R.string.info_iq_stop
+            capture is CaptureState.Capturing || capture is CaptureState.WritingOut -> R.string.info_iq_busy
+            capture is CaptureState.Saving -> R.string.info_iq_saving
+            capture is CaptureState.Saved -> R.string.info_iq_saved
+            capture is CaptureState.Failed -> R.string.info_iq_failed
+            else -> R.string.info_iq_capture
         }
+        iqCanStop = waiting || st.dev.more
+        val enabled = iqCanStop || !active
+        if (iqLabel != label) {
+            iqLabel = label
+            iqCapture.text = context.getString(label)
+        }
+        if (iqCapture.isEnabled != enabled) iqCapture.isEnabled = enabled
+        val description = when (capture) {
+            is CaptureState.Waiting -> context.getString(R.string.dev_capture_waiting)
+            is CaptureState.Capturing -> context.getString(R.string.dev_capture_progress, capture.doneS, capture.totalS)
+            is CaptureState.WritingOut -> context.getString(R.string.dev_capture_writing, (capture.share * 100).roundToInt())
+            is CaptureState.Saving -> context.getString(R.string.dev_capture_saving, DevFolder.PATH, (capture.share * 100).roundToInt())
+            is CaptureState.Saved -> context.getString(
+                if (capture.whole) R.string.dev_capture_saved else R.string.dev_capture_saved_cut,
+                capture.name, sizeWords(resources, capture.bytes))
+            is CaptureState.Failed -> capture.why
+            CaptureState.Idle -> context.getString(R.string.info_iq_capture)
+        }
+        if (iqCapture.contentDescription != description) iqCapture.contentDescription = description
+        iqCapture.alpha = if (enabled) 1f else 0.55f
         if (want) {
             showFigures(st.info)
             val since = (st.record as? RecordState.Recording)?.since
@@ -409,7 +424,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
     private fun recordTimeBottom() = frame.statusTop + disc + dpi(TIME_GAP_DP) + timeH + dpi(RECORD_GAP_DP)
 
     /** The bottom of the stacked Record and IQ controls, which the figures below them must clear. */
-    private fun recordBottom() = recordTimeBottom() + if (iqCapture.visibility != GONE) dpi(IQ_GAP_DP + IQ_HEIGHT_DP) else 0
+    private fun recordBottom() = recordTimeBottom() + if (iqCapture.visibility != GONE) dpi(IQ_GAP_DP + IQ_HEIGHT_DP + IQ_BOTTOM_GAP_DP) else 0
 
     /** The Record button heads a column at the screen's left; else it is at the right. */
     private val recordLeft get() = columns.any { it.record && !it.end }
@@ -532,9 +547,10 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         const val TIME_GAP_DP = 10f
         const val RECORD_GAP_DP = 12f
         /** The vertical IQ capture pill below the circular DVR button (dp). */
-        const val IQ_WIDTH_DP = 38f
+        const val IQ_WIDTH_DP = 48f
         const val IQ_HEIGHT_DP = 60f
         const val IQ_GAP_DP = 4f
+        const val IQ_BOTTOM_GAP_DP = 8f
 
         /** How much smaller a figure's name and unit are than its number, and how much dimmer its unit. */
         const val NAME_SIZE = 0.78f
