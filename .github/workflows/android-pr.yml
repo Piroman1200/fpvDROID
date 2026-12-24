@@ -38,6 +38,9 @@ jobs:
               - '.github/workflows/android-pr.yml'
             web:
               - 'web/**'
+              - 'native/dsp/**'
+              - 'native/radio/**'
+              - 'native/cmake/**'
               - 'scripts/build-web.sh'
               - 'shell.nix'
               - 'flake.nix'
