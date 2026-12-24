@@ -402,6 +402,63 @@ template <typename N> template <bool LOW> void Separator<N>::bands(Line &l, int 
   });
 }
 
+// Mark pixels whose resampling support includes a damaged discriminator sample.
+template <typename N>
+void Separator<N>::mark_bad(Line &l, const SampleRings &R, double base, int64_t first, int64_t last) {
+  std::fill(l.bad.begin(), l.bad.end(), 0);
+  for (int64_t sample = first; sample <= last; ++sample) {
+    if (!R.bad[static_cast<size_t>(sample) & SampleRings::mask]) continue;
+    const int lo = std::max(0, static_cast<int>(std::ceil((sample - 8.0 - base) / kStep)));
+    const int hi = std::min(2 * kEntries - 1,
+                           static_cast<int>(std::ceil((sample + 8.0 - base) / kStep)) - 1);
+    for (int x = lo; x <= hi; ++x) l.bad[static_cast<size_t>(x)] = 1;
+  }
+}
+
+// Repair after combing and colour/noise processing. The mask includes the separator's kPre/kPost margins.
+template <typename N>
+void Separator<N>::repair_row(uint32_t *row, const std::vector<uint8_t> &bad) {
+  constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
+  const auto damaged = [&](int x) { return bad[static_cast<size_t>(kPre + x)] != 0; };
+  int i = 0;
+  while (i < kPictureWidth) {
+    if (!damaged(i)) { ++i; continue; }
+    int a = i;
+    while (i < kPictureWidth && damaged(i)) ++i;
+    int b = i;
+    a -= kBack;
+    b += kFwd;
+    while (i < kPictureWidth) {
+      int next = i;
+      while (next < kPictureWidth && !damaged(next)) ++next;
+      if (next == kPictureWidth || next - kBack > b) { i = next; break; }
+      int next_end = next;
+      while (next_end < kPictureWidth && damaged(next_end)) ++next_end;
+      b = next_end + kFwd;
+      i = next_end;
+    }
+    a = std::max(a, 1);
+    b = std::min(b, kPictureWidth - 1);
+    while (a > 1 && damaged(a - 1)) --a;
+    while (b < kPictureWidth - 1 && damaged(b)) ++b;
+    if (a <= 1 || b >= kPictureWidth - 1 || b - a > kMaxRun ||
+        damaged(a - 1) || damaged(b)) continue;
+    const uint32_t left = row[a - 1], right = row[b];
+    const int span = b - a + 1;
+    for (int x = a; x < b; ++x) {
+      const int offset = x - a + 1;
+      uint32_t pixel = 0xff000000u;
+      for (int shift : {0, 8, 16}) {
+        const int l = static_cast<int>((left >> shift) & 0xffu);
+        const int r = static_cast<int>((right >> shift) & 0xffu);
+        const int v = (l * (span - offset) + r * offset + span / 2) / span;
+        pixel |= static_cast<uint32_t>(v) << shift;
+      }
+      row[x] = pixel;
+    }
+  }
+}
+
 // The stream's samples at `ring` onto the pixel grid, 0 at blanking and 1 at white: each pixel kTaps of them round it,
 // by the weights for where between two samples it falls. between: how far after a sample, the one that is
 // ring[kTaps / 2 - 1], the line's first pixel is.
