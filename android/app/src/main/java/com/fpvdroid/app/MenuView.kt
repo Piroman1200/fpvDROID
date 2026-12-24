@@ -121,8 +121,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         /** The DVR tab wants the clips kept within the space set for them and counted ([setDvrClips]): it was opened,
          * or that space ([Settings.dvrKeepGb]) was changed. */
         fun onDvrCount() {}
-        /** The DVR tab's Record microphone was turned on: [Settings.dvrMic] is to be set if Android allows it, which may
-         * mean asking the user, and [syncDvr] to show what came of it. */
+        /** The DVR tab requested Device audio: [Settings.dvrMic] is set if Android grants microphone permission, and [syncDvr]
+         * shows the result. */
         fun onDvrMic() {}
         /** Developer options: capture the next [seconds] of the watched channel's IQ, and [again] and again until
          * [onStopCapture] ([DevTools.startCapture]). */
@@ -629,7 +629,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
      * known). */
     fun setDvrClips(clips: DvrClips, free: Long?) = dvrPage.counted(clips, free)
 
-    /** The DVR tab shows [Settings.dvrMic] as it is now. */
+    /** The DVR tab shows the selected audio source and permission state. */
     fun syncDvr() = dvrPage.sync()
 
     /**
