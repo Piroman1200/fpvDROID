@@ -441,65 +441,100 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         fades()
     }
 
+    private fun dvrAudioButton(): PillButton {
+        val row = views(menu).filterIsInstance<SettingRow>().first { row ->
+            row.control is PillButton && views(row).filterIsInstance<TextView>().any { it.text.toString() == str(R.string.dvr_audio) }
+        }
+        return row.control as PillButton
+    }
+
+    private fun chooseDvrAudio(label: String) {
+        val row = views(menu).filterIsInstance<SettingRow>().first { it.control === dvrAudioButton() }
+        var parent = row.parent
+        while (parent != null && parent !is ScrollView) parent = parent.parent
+        (parent as? ScrollView)?.scrollTo(0, row.top)
+        layOut()
+        click(dvrAudioButton())
+        val chooser = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val at = (0 until chooser.listView.count).first { chooser.listView.adapter.getItem(it).toString() == label }
+        chooser.listView.performItemClick(null, at, 0)
+    }
+
     @Test
-    fun theMicrophoneIsOffAndNotAskedForUntilItsSwitchIsTurnedOn() {
+    fun dvrAudioDefaultsOffAndDeviceAsksForPermissionOnlyWhenSelected() {
         running()
         fake.locked = true
-        assertFalse(savedSettings().dvrMic)
+        assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         recordAClip()
-        assertFalse(fake.clipMic)
+        assertEquals(DvrAudioSource.OFF, fake.clipAudio)
         showTab(R.string.tab_dvr)
-        click(control(R.string.dvr_record_osd))   // the tab's other switches ask for nothing either
-        click(control(R.string.dvr_record_osd))
-        assertNull(micRequest())
 
-        click(control(R.string.dvr_mic))
+        chooseDvrAudio("Device")
         assertNotNull(micRequest())
         assertFalse("on before Android allows it", savedSettings().dvrMic)
         answerMic(allowed = true)
         assertTrue(savedSettings().dvrMic)
-        assertTrue((control(R.string.dvr_mic) as Toggle).isOn)
+        assertEquals(DvrAudioSource.DEVICE, savedSettings().dvrAudioSource)
         recordAClip()
-        assertTrue(fake.clipMic)
+        assertEquals(DvrAudioSource.DEVICE, fake.clipAudio)
 
         showTab(R.string.tab_dvr)
-        click(control(R.string.dvr_mic))
-        assertFalse(savedSettings().dvrMic)
+        chooseDvrAudio("Off")
         recordAClip()
-        assertFalse(fake.clipMic)
+        assertEquals(DvrAudioSource.OFF, fake.clipAudio)
     }
 
     @Test
-    fun aMicrophoneRefusedLeavesItsSwitchOff() {
+    fun aDeniedDeviceSelectionFallsBackToOff() {
         running()
         fake.locked = true
         showTab(R.string.tab_dvr)
-        click(control(R.string.dvr_mic))
+        chooseDvrAudio("Device")
         answerMic(allowed = false)
         assertFalse(savedSettings().dvrMic)
-        assertFalse((control(R.string.dvr_mic) as Toggle).isOn)
+        assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         assertEquals(str(R.string.dvr_mic_not_allowed), ShadowToast.getTextOfLatestToast())
         recordAClip()
-        assertFalse(fake.clipMic)
+        assertEquals(DvrAudioSource.OFF, fake.clipAudio)
     }
 
-    /** Allowed "only this time", or taken back in Android's settings: said when the app opens, and not asked for again. */
     @Test
-    fun aMicrophoneTakenBackTurnsItsSwitchOffWhenTheAppOpens() {
+    fun aDeniedDevicePermissionKeepsVtxWhenBothWasSelected() {
+        running()
+        fake.locked = true
+        showTab(R.string.tab_dvr)
+        chooseDvrAudio("Both")
+        answerMic(allowed = false)
+        assertFalse(savedSettings().dvrMic)
+        assertEquals(DvrAudioSource.VTX, savedSettings().dvrAudioSource)
+        recordAClip()
+        assertEquals(DvrAudioSource.VTX, fake.clipAudio)
+    }
+
+    /** Allowed "only this time", or taken back in Android's settings: said when the app opens. */
+    @Test
+    fun aMicrophoneTakenBackTurnsDeviceAudioOffWhenTheAppOpens() {
         savedSettings().dvrMic = true
+        savedSettings().dvrAudioSource = DvrAudioSource.DEVICE
         running()
         assertFalse(savedSettings().dvrMic)
-        assertFalse((control(R.string.dvr_mic) as Toggle).isOn)
+        assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
+        showTab(R.string.tab_dvr)
+        assertEquals("Off", dvrAudioButton().text.toString())
         assertEquals(str(R.string.dvr_mic_not_allowed), ShadowToast.getTextOfLatestToast())
         assertNull(micRequest())
     }
+
 
     @Test
     fun aMicrophoneStillAllowedStaysOnWithoutAsking() {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         savedSettings().dvrMic = true
+        savedSettings().dvrAudioSource = DvrAudioSource.DEVICE
         running()
         assertTrue(savedSettings().dvrMic)
+        showTab(R.string.tab_dvr)
+        assertEquals("Device", (shownRow(R.string.dvr_audio).control as TextView).text.toString())
         assertNull(micRequest())
     }
 
@@ -734,22 +769,22 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
 
         fake.clearCalls()
         var t = SystemClock.uptimeMillis()
-        finger(MotionEvent.ACTION_DOWN, x30, y, t)
-        finger(MotionEvent.ACTION_UP, x30, y, t)
+        touch(g, MotionEvent.ACTION_DOWN, g.xOf(30f), g.height / 2f, t)
+        touch(g, MotionEvent.ACTION_UP, g.xOf(30f), g.height / 2f, t)
         settle()
         assertEquals("a tap on the value it has: no retune", 0, fake.count("watch"))
         assertEquals(0, fake.count("setGain"))
 
-        val x38 = xOf(g, 37.7f)
+        val x38 = g.xOf(37.7f)
         fake.clearCalls()
         t = SystemClock.uptimeMillis()
-        finger(MotionEvent.ACTION_DOWN, x30, y, t)
+        touch(g, MotionEvent.ACTION_DOWN, g.xOf(30f), g.height / 2f, t)
         for (i in 1..10) {
-            finger(MotionEvent.ACTION_MOVE, x30 + (x38 - x30) * i / 10, y, t)
+            touch(g, MotionEvent.ACTION_MOVE, g.xOf(30f) + (x38 - g.xOf(30f)) * i / 10, g.height / 2f, t)
             looper.idle()
         }
         assertEquals("nothing retunes while the finger is down", 0, fake.count("watch"))
-        finger(MotionEvent.ACTION_UP, x38, y, t)
+        touch(g, MotionEvent.ACTION_UP, x38, g.height / 2f, t)
         settle()
         assertEquals("once, on lift", listOf(call("watch", f2, false)), fake.calls("watch"))
         assertEquals(call("setGain", 38.0), fake.last("setGain"))

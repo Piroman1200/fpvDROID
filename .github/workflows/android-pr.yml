@@ -38,6 +38,9 @@ jobs:
               - '.github/workflows/android-pr.yml'
             web:
               - 'web/**'
+              - 'native/dsp/**'
+              - 'native/radio/**'
+              - 'native/cmake/**'
               - 'scripts/build-web.sh'
               - 'shell.nix'
               - 'flake.nix'
@@ -78,6 +81,17 @@ jobs:
 
       - name: Android unit tests and debug APK
         run: nix-shell --run "cd android && gradle --no-daemon -q testDebugUnitTest assembleDebug"
+
+      - name: Upload Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpvdroid-pr-test-reports-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: |
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload unsigned debug APK
         uses: actions/upload-artifact@v4

@@ -150,7 +150,10 @@ internal class DvrControl(
     private fun start(s: VideoStd) {
         recorded = s
         try {
-            making = Making(recorder.start(s, settings.wideFor(s), settings.dvrOsd, settings.dvrMic,
+            val audio = if (s.hdzero && settings.dvrAudioSource.usesVtx) {
+                if (settings.dvrAudioSource.usesDevice) DvrAudioSource.DEVICE else DvrAudioSource.OFF
+            } else settings.dvrAudioSource
+            making = Making(recorder.start(s, settings.wideFor(s), settings.dvrOsd, audio,
                 settings.recordingBitrate) { result ->
                 making = null
                 engine.log(result)

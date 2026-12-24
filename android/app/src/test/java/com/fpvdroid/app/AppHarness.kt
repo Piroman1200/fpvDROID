@@ -326,7 +326,7 @@ abstract class AppHarness {
 
     /** The row titled [title] that is showing: with goggles on, theirs stands in for the screen's Size row. */
     fun shownRow(title: String): SettingRow = views(menu).filterIsInstance<SettingRow>().first { row ->
-        row.visibility == View.VISIBLE && views(row).any { it is TextView && it.text.toString() == title }
+        row.isShown && views(row).any { it is TextView && it.text.toString() == title }
     }
     fun shownRow(title: Int): SettingRow = shownRow(str(title))
 

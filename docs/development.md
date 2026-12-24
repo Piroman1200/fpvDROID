@@ -582,12 +582,12 @@ under way), the sample rate and Diversity during a
 clip left it whole (steps of 33 to 35 ms at the last two); a scan ended it. Not measured: the other modes, a 16:9
 camera, PAL, other phones.
 
-The DVR tab's Record microphone (off by default) gives a clip sound, as it stands when the clip starts: `MicSound`,
-`DvrSound.kt`, mono AAC at 48 kHz and 96 kb/s. Turning the switch on is the only thing that asks for `RECORD_AUDIO`, and
-`Settings.dvrMic` is on only while Android allows it (`MicSwitch.kt`): looked at in `onStart`, as a permission given for
-one time or taken back in Android's settings goes while the app is away. The microphone is open from the clip's start to
-its end. A thread of its own reads it into the encoder, and the output worker, the one thread that writes the file, takes
-the encoded sound between two pictures. Points to keep:
+The DVR tab's Audio source (Off/Device/VTX/Both) gives each clip a stereo AAC track at 48 kHz. Device is the built-in phone
+microphone on the left; mono VTX audio is on the right. Both keeps the channels separate. `DvrAudioInput.kt` owns the
+capture worker and stereo AAC encoder; `DvrSound.kt` supplies the monotonic clock and bounded encoded-frame queue shared
+with the older microphone-only test helper. Selecting Device or Both requests `RECORD_AUDIO`; `Settings.dvrMic` records
+whether Android currently grants it (`MicSwitch.kt`). The output worker drains encoded audio and writes only samples up
+to each captured video picture. Points to keep:
 
 - *One clock.* The pictures go to their encoder with the time they were captured at (`CLOCK_MONOTONIC`), and
   `AudioRecord.getTimestamp` says on the same clock when a sample was heard. Those readings wander, and the microphone's
@@ -595,14 +595,14 @@ the encoded sound between two pictures. Points to keep:
   each, so sound neither clicks nor drifts over a long clip; it jumps only where 40 ms or more were lost. The encoder is
   given the count alone, and the rest is added to what comes out: from Android 11 on, Android's own encoder
   (`C2SoftAacEnc`) does not let a block begin before the last one's end, and would undo every step back.
-- *The sound comes first.* `MediaMuxer` takes no track after its start, and fails a file with an empty one. So the clip
-  waits for the microphone's first encoded frame before it takes pictures (2 s at most, then it goes on without sound),
+- *The sound track comes first.* `MediaMuxer` takes no track after its start, and fails a file with an empty one. So the clip
+  waits for the audio encoder's output format and first encoded frame before it takes pictures (2 s at most, then it goes on without sound),
   and `SoundFrames` always has one to write, however short the clip. Of the sound before the first picture that is the
   last frame, written once a newer one has come: two of them at the clip's start put the sound after them late.
 - *It ends with the last picture.* `MediaMuxer` takes nothing back either, so a frame waits for a picture from after it. A
   clip that ends in a loss ends with its last picture, not with 10 s of sound over it; the sound of a loss that the
   picture comes back from goes in then (the newest 30 s of it).
-- *It never costs the pictures or the file.* A microphone that cannot be opened, or fails part-way, is let go of and leaves
+- *It never costs the pictures or the file.* An audio source that cannot be opened, or fails part-way, is let go of and leaves
   the clip with the sound it had, and the message at its saving says so. One that Android silences (a phone call, its
   microphone switch) is no failure: it gives silence, and its sound again after that.
 
