@@ -505,9 +505,9 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
     fun aMicrophoneStillAllowedStaysOnWithoutAsking() {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         savedSettings().dvrMic = true
+        savedSettings().dvrAudioSource = DvrAudioSource.DEVICE
         running()
         assertTrue(savedSettings().dvrMic)
-        savedSettings().dvrAudioSource = DvrAudioSource.DEVICE
         showTab(R.string.tab_dvr)
         assertEquals("Device", (control(R.string.dvr_audio) as TextView).text.toString())
         assertNull(micRequest())
