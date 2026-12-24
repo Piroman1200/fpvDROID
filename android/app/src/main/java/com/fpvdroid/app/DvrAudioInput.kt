@@ -18,7 +18,7 @@ import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-/** The clip's stereo audio routing: Device is left; mono VTX audio is right. */
+/** The clip's stereo audio selection: a single mono source is centred; Both keeps Device left and VTX right. */
 enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
     OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
 }
@@ -49,7 +49,7 @@ internal fun interleaveDvrAudio(
     }
 }
 
-/** One 48 kHz stereo AAC track. Device is mono on the left; mono VTX audio is on the right. */
+/** One 48 kHz stereo AAC track. A single selected source is duplicated to L/R; Both keeps Device left and VTX right. */
 internal class DvrAudioInput(
     private val context: Context,
     private val engine: Engine,
