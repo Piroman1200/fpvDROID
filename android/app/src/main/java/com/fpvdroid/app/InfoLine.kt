@@ -150,7 +150,6 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
             ceil(Layout.getDesiredWidth(styled(words, currentTextColor), paint)).toInt() + totalPaddingLeft + totalPaddingRight
     }
 
-    private val settings = Settings(ctx)
     private val all = ArrayList<Figure>()
     private var hdzero = false   // the watch's: the signal's figure is HDZero's corrupt blocks, else analog's lock
     /** How much of the section the Fullscreen Info setting asks for ([Figure.wanted]); another lays the places out afresh. */
@@ -275,7 +274,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
      * What [st] has for the section, with the menu closed, as much of it as [detail] asks for; with it open, or with
      * [goggles] on, the section is away.
      */
-    fun render(st: MenuState, menuOpen: Boolean, goggles: Boolean, detail: InfoDetail) {
+    fun render(st: MenuState, menuOpen: Boolean, goggles: Boolean, detail: InfoDetail, developerOptionsVisible: Boolean) {
         this.detail = detail
         val want = !menuOpen && !goggles
         // (also while it is away: the button is right the moment the section comes)
@@ -285,7 +284,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         val waiting = capture is CaptureState.Waiting
         val active = st.dev.capturing
         // The channel may be watched without decoder lock: IQ is useful precisely when no picture is available.
-        val iqVisibility = if ((settings.fullscreenIqCapture && st.info != null) || active) VISIBLE else GONE
+        val iqVisibility = if ((developerOptionsVisible && st.info != null) || active) VISIBLE else GONE
         if (iqCapture.visibility != iqVisibility) iqCapture.visibility = iqVisibility
         val label = when {
             waiting -> R.string.info_iq_cancel
