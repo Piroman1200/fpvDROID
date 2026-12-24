@@ -308,7 +308,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
             is CaptureState.Saving -> context.getString(R.string.dev_capture_saving, DevFolder.PATH, (capture.share * 100).roundToInt())
             is CaptureState.Saved -> context.getString(
                 if (capture.whole) R.string.dev_capture_saved else R.string.dev_capture_saved_cut,
-                capture.name, sizeWords(resources, capture.bytes))
+                capture.name, "${capture.bytes} bytes")
             is CaptureState.Failed -> capture.why
             CaptureState.Idle -> context.getString(R.string.info_iq_capture)
         }
