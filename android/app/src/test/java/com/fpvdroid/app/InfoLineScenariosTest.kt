@@ -400,6 +400,40 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertTrue("a failed capture can be retried", iq.isEnabled)
     }
 
+    /** IQ capture remains available on a watched channel when the decoder has no lock. */
+    @Test
+    fun theFullscreenIqControlRemainsAvailableWithoutDecoderLock() {
+        running()
+        fake.locked = false
+        advance(300)
+        closeTheMenu()
+        advance(300)
+
+        val iq = info.children().filterIsInstance<TextView>().single { it.contentDescription == str(R.string.info_iq_capture) }
+        assertTrue("the watch is active even though the picture is unlocked", iq.isShown)
+    }
+
+    /** A completed IQ capture has a distinct saved state in fullscreen. */
+    @Test
+    fun theFullscreenIqControlShowsSavedConfirmation() {
+        running()
+        showTab(R.string.tab_signal)
+        click(pill(R.string.dev_options))
+        click(pill(R.string.dev_capture_button))
+        fake.recordingRuns(doneS = 5.0)
+        fake.recordingEnds()
+        waitUntil("IQ capture saved") {
+            advance(50)
+            folder.files.keys.any { it.endsWith(".zip") }
+        }
+        closeTheMenu()
+        advance(300)
+
+        val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == str(R.string.info_iq_saved) }
+        assertTrue(iq.isShown)
+        assertTrue(iq.contentDescription.toString().startsWith("Saved "))
+    }
+
     private fun InfoLine.children() = (0 until childCount).map(::getChildAt)
 
     /** A 16:9 picture leaves a phone 91 dp either side: the columns still fit, a figure on two lines where it must. */
