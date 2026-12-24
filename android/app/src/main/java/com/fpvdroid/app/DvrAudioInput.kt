@@ -220,11 +220,12 @@ internal class DvrAudioInput(
         check(formatReady) { "DVR audio encoder did not become ready" }
     } && !failed
 
-    override fun joinTo(mux: MediaMuxer) = safe {
-        if (!formatReady) ready()
-        check(formatReady) { "DVR audio format is unavailable" }
-        track = mux.addTrack(checkNotNull(codec).outputFormat)
-        this.mux = mux
+    override fun joinTo(mux: MediaMuxer) {
+        safe {
+            if (!formatReady) check(ready()) { "DVR audio format is unavailable" }
+            track = mux.addTrack(checkNotNull(codec).outputFormat)
+            this.mux = mux
+        }
     }
 
     /** Drain encoded AAC frames and write only those no later than the last video picture. */
@@ -347,9 +348,12 @@ internal class DvrAudioInput(
 
         fun start(context: Context, engine: Engine, source: DvrAudioSource): DvrAudioInput? {
             if (source == DvrAudioSource.OFF) return null
+            val input = DvrAudioInput(context, engine, source)
             return try {
-                DvrAudioInput(context, engine, source).also { it.start() }
+                input.start()
+                input
             } catch (e: Exception) {
+                input.close()
                 Log.w("fpvDROID", "DVR: cannot start audio source $source", e)
                 null
             }
