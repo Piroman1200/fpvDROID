@@ -119,7 +119,7 @@ public:
     _audio_was_enabled = audio_on;
     if (audio_on && (cut.gap || cut.lost)) {
       _audio_pcm.clear();
-      _audio->gap(_audio_pcm, cut.lost);
+      _audio->gap(_audio_pcm, _decimate ? (cut.lost + 1) / 2 : cut.lost);
       if (_audio_sink && !_audio_pcm.empty()) _audio_sink(_audio_pcm.data(), _audio_pcm.size());
     }
     if (audio_on && _audio_rate_ppm) _audio->set_rate_ppm(_audio_rate_ppm->load(std::memory_order_relaxed));
