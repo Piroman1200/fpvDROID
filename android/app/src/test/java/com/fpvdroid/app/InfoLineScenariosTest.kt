@@ -382,6 +382,24 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertFalse("the in-flight capture finishes, but no next capture can be started", iq.isEnabled)
     }
 
+    /** A failed IQ capture is visible in the fullscreen overlay instead of looking like an idle button. */
+    @Test
+    fun theFullscreenIqControlShowsCaptureFailure() {
+        running()
+        showTab(R.string.tab_signal)
+        click(pill(R.string.dev_options))
+        click(pill(R.string.dev_capture_button))
+        fake.recordingFails()
+        advance(300)
+        closeTheMenu()
+        advance(300)
+
+        val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == str(R.string.info_iq_failed) }
+        assertTrue(iq.isShown)
+        assertEquals(str(R.string.dev_capture_not_written), iq.contentDescription.toString())
+        assertTrue("a failed capture can be retried", iq.isEnabled)
+    }
+
     private fun InfoLine.children() = (0 until childCount).map(::getChildAt)
 
     /** A 16:9 picture leaves a phone 91 dp either side: the columns still fit, a figure on two lines where it must. */
