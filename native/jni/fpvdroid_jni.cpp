@@ -500,6 +500,9 @@ JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readAudio(JNIEnv *e, jclass,
   int n=g_audio_pcm.read(p, static_cast<size_t>(e->GetArrayLength(a))); e->ReleaseFloatArrayElements(a,p,0); return n;
 }
 JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_audioQueued(JNIEnv *, jclass) { return g_audio_pcm.queued(); }
+JNIEXPORT jlong JNICALL Java_com_fpvdroid_app_Native_readAudioDropped(JNIEnv *, jclass) {
+  return static_cast<jlong>(g_audio_pcm.take_dropped());
+}
 JNIEXPORT jlong JNICALL Java_com_fpvdroid_app_Native_audioGeneration(JNIEnv *, jclass) {
   return static_cast<jlong>(g_audio_generation.load(std::memory_order_relaxed));
 }
