@@ -131,19 +131,19 @@ internal class DvrAudioInput(
 
                 vtx.fill(0f)
                 if (source.usesVtx) {
-                    val got = engine.readDvrAudio(vtx)
                     val dropped = engine.readDvrAudioDropped()
-                    if (dropped > 0 && source == DvrAudioSource.BOTH) {
-                        // A queue overrun is a real gap on the VTX side; do not time-compress it.
-                        appendVtx(FloatArray(minOf(dropped, FIFO_SIZE.toLong()).toInt()), minOf(dropped, FIFO_SIZE.toLong()).toInt())
+                    if (dropped > 0) {
+                        val gap = minOf(dropped, FIFO_SIZE.toLong()).toInt()
+                        appendVtx(FloatArray(gap), gap)
+                    }
+                    val got = engine.readDvrAudio(vtx)
+                    appendVtx(vtx, got.coerceAtLeast(0))
+                    while (true) {
+                        val extra = engine.readDvrAudio(vtxRead)
+                        if (extra <= 0) break
+                        appendVtx(vtxRead, extra)
                     }
                     if (source == DvrAudioSource.BOTH) {
-                        appendVtx(vtx, got)
-                        while (true) {
-                            val extra = engine.readDvrAudio(vtxRead)
-                            if (extra <= 0) break
-                            appendVtx(vtxRead, extra)
-                        }
                         if (vtxCount == 0) {
                             vtxPhase = 0.0
                             vtxIntegral = 0.0
@@ -170,8 +170,14 @@ internal class DvrAudioInput(
                                 vtxPhase -= consumed
                             }
                         }
-                    } else if (got < BLOCK) {
-                        vtx.fill(0f, got.coerceAtLeast(0), BLOCK)
+                    } else {
+                        val consumed = minOf(BLOCK, vtxCount)
+                        if (consumed > 0) System.arraycopy(vtxFifo, 0, vtx, 0, consumed)
+                        if (consumed < BLOCK) vtx.fill(0f, consumed, BLOCK)
+                        if (consumed > 0) {
+                            System.arraycopy(vtxFifo, consumed, vtxFifo, 0, vtxCount - consumed)
+                            vtxCount -= consumed
+                        }
                     }
                 }
 
