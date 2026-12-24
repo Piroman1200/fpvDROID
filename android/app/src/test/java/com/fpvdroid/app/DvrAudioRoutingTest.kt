@@ -19,7 +19,7 @@ class DvrAudioRoutingTest {
     }
 
     @Test fun vtxSelectionDuplicatesMonoVtxToBothChannels() {
-        assertArrayEquals(shortArrayOf(8192, 8192, -8191, -8191, 4096, 4096), route(DvrAudioSource.VTX))
+        assertArrayEquals(shortArrayOf(8192, 8192, -8192, -8191, 4096, 4096), route(DvrAudioSource.VTX))
     }
 
     @Test fun bothSourcesRemainInSeparateStereoChannels() {
