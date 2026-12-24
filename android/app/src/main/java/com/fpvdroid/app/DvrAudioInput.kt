@@ -331,7 +331,7 @@ internal class DvrAudioInput(
             engine.setDvrAudioEnabled(false)
             audioEnabled = false
         }
-        if (!eosQueued) {
+        if (!eosQueued && eosWorker == null) {
             eosWorker = thread(name = "DVR audio EOS", isDaemon = true) {
                 try {
                     var index = -1
@@ -351,7 +351,12 @@ internal class DvrAudioInput(
 
     override fun close() {
         stopInput()
-        eosWorker?.join(1000)
+        // EOS may still be waiting for an encoder input slot. Never release the codec underneath that worker.
+        eosWorker?.join(EOS_TIMEOUT_MS + 250)
+        if (eosWorker?.isAlive == true) {
+            eosWorker?.interrupt()
+            eosWorker?.join(1000)
+        }
         runCatching { recorder?.release() }
         recorder = null
         runCatching { codec?.stop() }
