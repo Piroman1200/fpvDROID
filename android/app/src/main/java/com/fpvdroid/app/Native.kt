@@ -122,6 +122,8 @@ interface Engine {
     fun setAudioRatePpm(ppm: Float) {}
     fun readAudio(out: FloatArray): Int = 0
     fun audioQueued(): Int = 0
+    /** Number of native PCM samples discarded as overflow or stale backlog since the last read. */
+    fun readAudioDropped(): Long = 0L
     /** Changes whenever a retune or radio mode transition invalidates queued live VTX audio. */
     fun audioGeneration(): Long = 0L
     fun setDvrAudioEnabled(on: Boolean) {}
@@ -224,6 +226,7 @@ object Native : Engine {
     external override fun setAudioRatePpm(ppm: Float)
     external override fun readAudio(out: FloatArray): Int
     external override fun audioQueued(): Int
+    external override fun readAudioDropped(): Long
     external override fun audioGeneration(): Long
     external override fun setDvrAudioEnabled(on: Boolean)
     external override fun readDvrAudio(out: FloatArray): Int
