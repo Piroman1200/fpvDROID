@@ -54,7 +54,7 @@ internal class DvrAudioInput(
     private var codec: MediaCodec? = null
     private var worker: Thread? = null
     private var eosWorker: Thread? = null
-    private val clock = SoundClock()
+    private val clock = SoundClock(BLOCK.toLong())
     private val frames = SoundFrames()
     private val info = MediaCodec.BufferInfo()
     private var mux: MediaMuxer? = null
