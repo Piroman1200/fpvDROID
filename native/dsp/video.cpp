@@ -768,6 +768,8 @@ private:
   // Map marked discriminator samples to pixels whose resampling support can include them.
   // Apply the mask only after the final RGB row exists, so both decoder paths share the same repair stage.
   bool patch_line(double ls) {
+    // Keep the repair footprint tight so adjacent valid detail is not needlessly marked.
+    constexpr int64_t kReach = 6;
     sparkle_row_bad.assign(kPictureWidth, 0);
     const double a0 = std_->window.start_us * 1e-6 * fs;
     const double aw = std_->window.width_us * 1e-6 * fs;
@@ -778,8 +780,8 @@ private:
     int64_t damaged = 0;
     for (int x = 0; x < kPictureWidth; ++x) {
       const double centre = ls + a0 + (static_cast<double>(x) + 0.5) * step;
-      const int64_t lo = static_cast<int64_t>(std::floor(centre - 0.5 * step)) - 11;
-      const int64_t hi = static_cast<int64_t>(std::ceil(centre + 0.5 * step)) + 11;
+      const int64_t lo = static_cast<int64_t>(std::floor(centre - 0.5 * step)) - kReach;
+      const int64_t hi = static_cast<int64_t>(std::ceil(centre + 0.5 * step)) + kReach;
       for (int64_t q = lo; q <= hi; ++q) {
         if (R.bad[static_cast<size_t>(q) & SampleRings::mask]) {
           sparkle_row_bad[static_cast<size_t>(x)] = 1;
@@ -794,6 +796,7 @@ private:
   void repair_sparkle_rgb(uint32_t *row, const uint8_t *bad) {
     if (!bad) return;
     constexpr int kMaxRun = 64;
+    constexpr int kKeep = 24;  // Preserve pixels already close to the interpolated repair.
     auto *px = reinterpret_cast<uint8_t *>(row);
     for (int x = 0; x < kPictureWidth;) {
       if (!bad[x]) { ++x; continue; }
@@ -807,8 +810,13 @@ private:
       for (int q = first; q < last; ++q) {
         const int offset = q - first + 1;
         uint8_t *dst = px + static_cast<size_t>(q) * 4;
-        for (int c = 0; c < 3; ++c)
-          dst[c] = static_cast<uint8_t>((left[c] * (span - offset) + right[c] * offset + span / 2) / span);
+        int guess[3], off = 0;
+        for (int c = 0; c < 3; ++c) {
+          guess[c] = (left[c] * (span - offset) + right[c] * offset + span / 2) / span;
+          off = std::max(off, std::abs(guess[c] - static_cast<int>(dst[c])));
+        }
+        if (off > kKeep)
+          for (int c = 0; c < 3; ++c) dst[c] = static_cast<uint8_t>(guess[c]);
       }
     }
   }
