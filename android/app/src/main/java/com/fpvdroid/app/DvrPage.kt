@@ -9,8 +9,7 @@ import android.widget.Toast
 /**
  * The menu's DVR tab, on [page]: Auto-record, HDZero's OSD and the audio source in the clips, the bitrate, the
  * space kept for the clips and their folder, with the space free on the phone (docs/guide.md's DVR tab). It changes
- * [Settings] itself (a clip takes them as they stand when it starts), all but the microphone's: [micOn] has the app ask
- * Android for it, and [sync] shows what came of that. The clips are [DvrControl]'s, and [countAgain] has it keep
+ * [Settings] itself (a clip takes them as they stand when it starts), when Device is selected, [micOn] has the app ask Android for microphone permission, and [sync] shows the selected source. The clips are [DvrControl]'s, and [countAgain] has it keep
  * them within a new limit and count them. [standard]: the analog standard or HDZero mode the menu's status last said a
  * clip would be, or is, recorded in (null: none), for the bitrates the encoder can do for it.
  */
