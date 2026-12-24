@@ -6,6 +6,7 @@
 #include <cmath>
 #include <vector>
 
+#include "audio.h"
 #include "carrier_track.h"
 #include "channel_filter.h"
 #include "discriminator.h"
@@ -112,6 +113,15 @@ public:
 
   void demod(const IqSamples &x, Demodulated &out, const StreamCut &cut, SignalLines lines) override {
     assert(!x.half || N::kHalf);  // (takes_halves())
+    const bool audio_on = _audio && (!_audio_enabled || _audio_enabled->load(std::memory_order_relaxed));
+    if (_audio && audio_on != _audio_was_enabled) _audio->reset();
+    _audio_was_enabled = audio_on;
+    if (audio_on && (cut.gap || cut.lost)) {
+      _audio_pcm.clear();
+      _audio->gap(_audio_pcm, cut.lost);
+      if (_audio_sink && !_audio_pcm.empty()) _audio_sink(_audio_pcm.data(), _audio_pcm.size());
+    }
+    if (audio_on && _audio_rate_ppm) _audio->set_rate_ppm(_audio_rate_ppm->load(std::memory_order_relaxed));
     begin(x.n, out, cut, lines);
     size_t done = 0;  // outputs so far
     for (size_t from = 0; from < x.n; from += kTab) {
@@ -121,6 +131,21 @@ public:
       done += static_cast<size_t>(n);
     }
     if (_repair) mark_sparkles(out, _env, _slip, _env_ref);
+  }
+
+  void set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts,
+                      const std::atomic<bool> *enabled, const std::atomic<double> *rate_ppm) override {
+    _audio_sink = std::move(sink);
+    _audio_enabled = enabled;
+    _audio_rate_ppm = rate_ppm;
+    _audio.reset();
+    _audio_iq.clear();
+    _audio_pcm.clear();
+    if (_audio_sink) {
+      _audio = std::make_unique<AudioDemod>(kDecoderFs, opts);
+      _audio_iq.reserve(kTab);
+      _audio_pcm.reserve(1024);
+    }
   }
 
   bool takes_halves() const override { return N::kHalf; }
@@ -343,6 +368,13 @@ private:
   }
 
   void detect(IqAt<T> y, int n, float *out, size_t offset) {
+    if (_audio && (!_audio_enabled || _audio_enabled->load(std::memory_order_relaxed))) {
+      _audio_iq.resize(static_cast<size_t>(n));
+      for (int i = 0; i < n; ++i) _audio_iq[static_cast<size_t>(i)] = cf(N::value(y.r[i]), N::value(y.q[i]));
+      _audio_pcm.clear();
+      _audio->feed(_audio_iq.data(), _audio_iq.size(), _audio_pcm);
+      if (_audio_sink && !_audio_pcm.empty()) _audio_sink(_audio_pcm.data(), _audio_pcm.size());
+    }
     const float zero_mhz = _zero_mhz;
     const auto plain = [=, this](IqAt<T> x) {
       discriminate<N>(x.r, x.q, n, _k, [=](int) KP_LANE_FN { return all4(zero_mhz); }, out);
@@ -371,6 +403,13 @@ private:
     } else plain(f.back(kTrackDelay));
   }
 
+  std::unique_ptr<AudioDemod> _audio;
+  std::function<void(const float *, size_t)> _audio_sink;
+  const std::atomic<bool> *_audio_enabled = nullptr;
+  const std::atomic<double> *_audio_rate_ppm = nullptr;
+  bool _audio_was_enabled = false;
+  std::vector<cf> _audio_iq;
+  std::vector<float> _audio_pcm;
   const double _fs_in, _shift;
   const double _scale;  // of the mixer's table
   const bool _decimate;
