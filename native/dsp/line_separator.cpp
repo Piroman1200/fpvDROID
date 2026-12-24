@@ -90,10 +90,10 @@ public:
   void sync_snr(float snr) override { set_luma_mhz(roll_off(snr)); }
   void forget() override;
   int lag() const override { return _lag; }
-  std::optional<Burst> take(const SampleRings &R, double ls, Place at, const BrightnessScale &scale) override;
+  std::optional<Burst> take(const SampleRings &R, double ls, Place at, const BrightnessScale &scale, bool repair) override;
   void refer(const LineColour &c) override;
   void pass(Place at) override { next(at); }
-  bool draw(uint32_t *row, BlackWhite bw) override;
+  bool draw(uint32_t *row, BlackWhite bw, bool repair) override;
   void lost_row(int field, int64_t k) override { _drawn.lost(field, k); }
 
 private:
@@ -101,6 +101,7 @@ private:
   // kept at every second pixel, the even ones.
   struct Line {
     Place at;
+    std::vector<uint8_t> bad;   // pixels whose resampling taps include a marked FM-click sample
     std::vector<T> s[2];        // the line's even pixels and its odd ones: 0 blanking, 1 white (from s[.][kPad] on,
                                 // their ends held either side)
     std::vector<T> qr, qi;      // its colour band: as it is (take), at baseband on the burst's reference (refer)
@@ -155,6 +156,8 @@ private:
   const Line &back(int lines) const { return _line[(_last + kKept - lines) % kKept]; }
   // take()'s passes
   void onto_grid(Line &l, const float *ring, double between);
+  void mark_bad(Line &l, const SampleRings &R, double base, int64_t first, int64_t last);
+  void repair_row(uint32_t *row, const std::vector<uint8_t> &bad);
   template <bool LOW> void bands(Line &l, int x0, int x1);
   Burst burst_of(const Line &l) const;
   // draw()'s passes
@@ -284,6 +287,7 @@ template <typename N> void Separator<N>::set_std(const VideoStd &s) {
   _rows = s.window.lines;
   _frame_comb.set((_pal ? 4 : 2) * _rows, kPictureWidth);
   for (Line &l : _line) {
+    l.bad.assign(static_cast<size_t>(2 * kEntries), 0);
     for (auto &a : l.s) a.assign(padded, 0);
     for (auto *a : {&l.qr, &l.qi}) a->assign(kEntries, 0);
     l.yl.assign(static_cast<size_t>(kEntries + 1), 0);  // (an entry more: at_every_pixel)
@@ -306,6 +310,7 @@ template <typename N> void Separator<N>::forget() {
   for (Line &l : _line) {
     l.at = Place{};
     l.have = l.col = false;
+    std::fill(l.bad.begin(), l.bad.end(), 0);
   }
   _frame_comb.forget();
   _drawn = {};
@@ -317,18 +322,21 @@ template <typename N> typename Separator<N>::Line &Separator<N>::next(Place at) 
   Line &l = _line[_last];
   l.at = at;
   l.have = l.col = false;
+  // The slot may be reused after a repaired line, a skipped line, or a setting change.
+  std::fill(l.bad.begin(), l.bad.end(), 0);
   return l;
 }
 
 template <typename N>
-std::optional<Burst> Separator<N>::take(const SampleRings &R, double ls, Place at, const BrightnessScale &scale) {
+std::optional<Burst> Separator<N>::take(const SampleRings &R, double ls, Place at, const BrightnessScale &scale, bool repair) {
   Line &l = next(at);
   l.scale = {scale.sign, scale.blank, std::max(scale.span, kLeastSpan)};
   l.mhz = l.scale.span / _kept;
   const double base = ls + _a0 - kPre * kStep;  // the line's first pixel, in samples
   const int64_t before = static_cast<int64_t>(std::floor(base)), first = before - (kTaps / 2 - 1);
+  const int64_t last = first + 3 * kThrees - 1;
   const size_t span = 3 * kThreesRead, from = static_cast<size_t>(first) & SampleRings::mask;
-  if (first < 0 || !R.has(first, first + 3 * kThrees - 1) || scale.span <= 0) return std::nullopt;
+  if (first < 0 || !R.has(first, last) || scale.span <= 0) return std::nullopt;
   // the ring's stretch in one piece: as it lies in the ring, or a copy of it where it runs over the ring's end
   const float *in = R.luma.data() + from;
   if (from + span > SampleRings::kSize) {
@@ -336,6 +344,7 @@ std::optional<Burst> Separator<N>::take(const SampleRings &R, double ls, Place a
     in = _in.data();
   }
   onto_grid(l, in, base - static_cast<double>(before));
+  if (repair) mark_bad(l, R, base, first, last);
   // Whole, the colour band and the brightness below it are for the comb, which a line that is drawn grey never
   // comes to: of such a line only the burst is read. Whether a line is in colour the burst lock says once it has
   // that burst (refer). So a line after one in colour gets them whole here, and a line after one that was not gets
@@ -519,7 +528,7 @@ template <typename N> void Separator<N>::refer(const LineColour &c) {
   _frame_comb.line(at, qr + kPre / 2, qi + kPre / 2, l.yl.data() + kPre / 2, l.noise.power);
 }
 
-template <typename N> bool Separator<N>::draw(uint32_t *row, BlackWhite bw) {
+template <typename N> bool Separator<N>::draw(uint32_t *row, BlackWhite bw, bool repair) {
   const Line &cur = back(0), &mid = back(_lag), &up = back(2 * _lag);
   if (mid.at.field != cur.at.field || mid.at.k != cur.at.k - _lag) return false;
   // (what runs on from the row above, if that is the row drawn last: PAL's mean if it was in colour too, calm
@@ -554,6 +563,7 @@ template <typename N> bool Separator<N>::draw(uint32_t *row, BlackWhite bw) {
     if (filter) y = _noise_filter.brightness(y, at_every_pixel(mid.yl.data()), mid.noise, edge, filter_on);
     paint(row, y, mid.k_uv, bw);
   }
+  if (repair && mid.have) repair_row(row, mid.bad);
   return true;
 }
 
