@@ -83,7 +83,7 @@ void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::v
   else dips += 0.01f * (share - dips);
   heavy = dips > (heavy ? kOnDips : kOffDips);
   if (heavy) { std::fill(out.bad.begin(), out.bad.end(), 0); return; }
-  const size_t count = std::min({env.size(), slip.size(), out.bad.size())});
+  const size_t count = std::min({env.size(), slip.size(), out.bad.size()});
   const double turns_per_sample = 1e6 / kDecoderFs;
   std::fill(out.bad.begin(), out.bad.end(), 0);
   for (size_t i = 0; i < count;) {
