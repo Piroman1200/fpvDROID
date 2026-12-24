@@ -30,8 +30,20 @@ internal fun interleaveDvrAudio(
 ) {
     require(output.size >= minOf(device.size, vtx.size) * 2)
     for (i in 0 until minOf(device.size, vtx.size)) {
-        val left = if (source.usesDevice && i < deviceCount) device[i] / 32768f * deviceGain else 0f
-        val right = if (source.usesVtx) vtx[i] * vtxGain else 0f
+        val deviceSample = if (source.usesDevice && i < deviceCount) device[i] / 32768f * deviceGain else 0f
+        val vtxSample = if (source.usesVtx) vtx[i] * vtxGain else 0f
+        // A single selected source is centred by duplicating its mono signal to L/R. Both preserves separation.
+        val left = when (source) {
+            DvrAudioSource.DEVICE -> deviceSample
+            DvrAudioSource.VTX -> vtxSample
+            DvrAudioSource.BOTH, DvrAudioSource.OFF -> deviceSample
+        }
+        val right = when (source) {
+            DvrAudioSource.DEVICE -> deviceSample
+            DvrAudioSource.VTX -> vtxSample
+            DvrAudioSource.BOTH -> vtxSample
+            DvrAudioSource.OFF -> 0f
+        }
         output[i * 2] = (left.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
         output[i * 2 + 1] = (right.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
     }
