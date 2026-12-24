@@ -416,7 +416,7 @@
     <!-- the same, of a clip that ended by itself: %1$s says why, as in dvr_failed; %2$s is the file -->
     <string name="dvr_cut_short">DVR: %1$s. Saved %2$s</string>
     <!-- either of the two (%1$s), where the microphone was to be recorded and could not be, or not all the way -->
-    <string name="dvr_mic_failed">%1$s. The microphone failed: sound is missing</string>
+    <string name="dvr_audio_failed">%1$s. The selected audio source failed: sound is missing</string>
     <!-- one of the three or dvr_failed (%1$s), where the recorder fell behind -->
     <plurals name="dvr_frames_dropped">
         <item quantity="one">%1$s (%2$d DVR frame dropped)</item>
