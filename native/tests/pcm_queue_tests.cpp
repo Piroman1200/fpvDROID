@@ -15,7 +15,9 @@ static int g_checks = 0, g_failed = 0;
 
 static std::vector<float> sequence(size_t n, float first = 0.f) {
   std::vector<float> values(n);
-  for (size_t i = 0; i < n; ++i) values[i] = first + static_cast<float>(i);
+  // PCM samples are clamped to [-1, 1]; keep the test sequence in that range
+  // while retaining distinct values for FIFO order and stale-recovery checks.
+  for (size_t i = 0; i < n; ++i) values[i] = first + static_cast<float>(i) * 0.00001f;
   return values;
 }
 
@@ -56,7 +58,7 @@ static void queue_wraparound_preserves_order() {
   q.push(first.data(), first.size());
   std::vector<float> consumed(first.size());
   CHECK(q.read(consumed.data(), consumed.size()) == static_cast<int>(consumed.size()));
-  const auto second = sequence(30, 100000.f);
+  const auto second = sequence(30, -0.8f);
   q.push(second.data(), second.size());
   std::vector<float> output(second.size());
   CHECK(q.read(output.data(), output.size()) == static_cast<int>(output.size()));
@@ -68,6 +70,7 @@ static void clear_does_not_erase_unreported_drop_telemetry() {
   const auto input = sequence(PcmQueue::kCapacity + 7);
   q.push(input.data(), input.size());
   CHECK(q.take_dropped() == 7);
+  q.clear();
   const auto more = sequence(PcmQueue::kCapacity + 3);
   q.push(more.data(), more.size());
   q.clear();
