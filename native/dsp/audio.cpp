@@ -90,7 +90,7 @@ void AudioDemod::tune(double hz) {
 void AudioDemod::reset() {
   for (Fir *f : {&_i1, &_q1, &_i2, &_q2, &_audio}) f->reset();
   std::fill(_delay.begin(), _delay.end(), 0.f);
-  _ri = 1, _rq = 0, _zi = _zq = 0;
+  std::fill_n(_prev_r, 4, 1.f), std::fill_n(_prev_q, 4, 0.f), _zi = _zq = 0;
   _m1 = _m2 = 0;
   _held = _dc = _deem = _gain = _last = 0;
   _open = false;
@@ -115,7 +115,7 @@ void AudioDemod::gap(std::vector<float> &pcm, uint64_t lost_samples) {
 
   for (Fir *f : {&_i1, &_q1, &_i2, &_q2, &_audio}) f->reset();
   std::fill(_delay.begin(), _delay.end(), 0.f);
-  _ri = 1, _rq = 0, _zi = _zq = 0;
+  std::fill_n(_prev_r, 4, 1.f), std::fill_n(_prev_q, 4, 0.f), _zi = _zq = 0;
   _held = _dc = _deem = _gain = _last = 0;
   _settle = 500;
   _pos = 0;
@@ -139,10 +139,18 @@ void AudioDemod::feed(const std::complex<float> *x, size_t n, std::vector<float>
 }
 
 void AudioDemod::chunk(const std::complex<float> *x, int n, std::vector<float> &pcm) {
-  float r[kChunk] = {}, q[kChunk] = {}, d[kChunk], a[kChunk], b[kChunk];
-  for (int i = 0; i < n; i++) r[i] = x[i].real(), q[i] = x[i].imag();
-  discriminate(r, q, n, _ri, _rq, static_cast<float>(_fs / (2 * M_PI) / 1e6), d);
-  _ri = r[n - 1], _rq = q[n - 1];
+  constexpr int kN = Lanes32::kN;
+  float r[kChunk + kDiscriminatorOver + kN] = {}, q[kChunk + kDiscriminatorOver + kN] = {};
+  float d[kChunk], a[kChunk], b[kChunk];
+  std::copy_n(_prev_r, kN, r);
+  std::copy_n(_prev_q, kN, q);
+  for (int i = 0; i < n; i++) r[kN + i] = x[i].real(), q[kN + i] = x[i].imag();
+  std::fill(r + kN + n, r + kN + n + kDiscriminatorOver, r[kN + n - 1]);
+  std::fill(q + kN + n, q + kN + n + kDiscriminatorOver, q[kN + n - 1]);
+  discriminate<Lanes32>(r + kN, q + kN, n, static_cast<float>(_fs / (2 * M_PI) / 1e6),
+                        [](int) KP_LANE_FN { return Lanes32::all(0.f); }, d);
+  std::copy_n(r + n, kN, _prev_r);
+  std::copy_n(q + n, kN, _prev_q);
   for (int i = 0; i < n; i++) {
     r[i] = d[i] * _cos[_nco];
     q[i] = d[i] * _sin[_nco];
