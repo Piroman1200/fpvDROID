@@ -103,7 +103,7 @@ void AudioDemod::reset() {
 void AudioDemod::gap(std::vector<float> &pcm, uint64_t lost_samples) {
   constexpr size_t kFade = 480;  // 10 ms at 48 kHz
   const size_t missing = lost_samples
-      ? static_cast<size_t>(std::llround(static_cast<long double>(lost_samples) * kOutRate / _fs))
+      ? std::min<size_t>(kOutRate, static_cast<size_t>(std::llround(static_cast<long double>(lost_samples) * kOutRate / _fs)))
       : 0;
   const size_t fade = missing ? std::min(kFade, missing) : kFade;
   const float from = _last;
