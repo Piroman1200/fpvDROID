@@ -48,7 +48,7 @@ static void dvr_queue_preserves_backlog_above_live_watermark() {
   q.push(input.data(), input.size());
   std::vector<float> output(input.size());
   CHECK(q.read(output.data(), output.size()) == static_cast<int>(input.size()));
-  CHECK(output.front() == 0.f && output.back() == static_cast<float>(input.size() - 1));
+  CHECK(output == input);
   CHECK(q.take_dropped() == 0);
 }
 
