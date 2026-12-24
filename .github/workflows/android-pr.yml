@@ -84,7 +84,7 @@ jobs:
 
       - name: Native PCM queue regression test
         run: |
-          c++ -std=c++20 -Wall -Wextra -Werror native/tests/pcm_queue_tests.cpp -o /tmp/pcm_queue_tests
+          c++ -std=c++20 -Wall -Wextra -Werror -pthread native/tests/pcm_queue_tests.cpp -o /tmp/pcm_queue_tests
           /tmp/pcm_queue_tests
 
       - name: Upload Android test reports
