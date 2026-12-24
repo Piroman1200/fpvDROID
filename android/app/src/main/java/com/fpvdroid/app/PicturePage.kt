@@ -23,7 +23,8 @@ internal class PicturePage(private val page: LinearLayout, private val s: Settin
             switch(R.string.hold_torn, R.string.hold_torn_detail, s.holdTorn) { s.holdTorn = it },
             switch(R.string.auto_levels, R.string.auto_levels_detail, s.autoLevels) { s.autoLevels = it },
             switch(R.string.noise_filter, R.string.noise_filter_detail, s.noiseFilter) { s.noiseFilter = it },
-            switch(R.string.weak_signal, R.string.weak_signal_detail, s.weakSignal) { s.weakSignal = it })
+            switch(R.string.weak_signal, R.string.weak_signal_detail, s.weakSignal) { s.weakSignal = it },
+            switch(R.string.sparkle_repair, R.string.sparkle_repair_detail, s.sparkleRepair) { s.sparkleRepair = it })
         addSection(R.string.system_hdzero,
             switch(R.string.hdzero_osd, R.string.hdzero_osd_detail, s.osd) { s.osd = it },
             switch(R.string.hdzero_hide, R.string.hdzero_hide_detail, s.hdzHide) { s.hdzHide = it })
