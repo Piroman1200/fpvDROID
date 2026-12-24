@@ -27,7 +27,7 @@ static void live_queue_recovers_stale_backlog_to_sixty_ms() {
   q.push(input.data(), input.size());
   std::vector<float> output(PcmQueue::kRecoveryDepth);
   CHECK(q.read(output.data(), output.size()) == static_cast<int>(output.size()));
-  CHECK(output.front() == static_cast<float>(PcmQueue::kStaleWatermark + 1 - PcmQueue::kRecoveryDepth));
+  CHECK(output.front() == input[input.size() - PcmQueue::kRecoveryDepth]);
   CHECK(q.queued() == 0);
   CHECK(q.take_dropped() == PcmQueue::kStaleWatermark + 1 - PcmQueue::kRecoveryDepth);
 }
@@ -38,7 +38,7 @@ static void live_queue_does_not_recover_at_the_watermark() {
   q.push(input.data(), input.size());
   std::vector<float> output(input.size());
   CHECK(q.read(output.data(), output.size()) == static_cast<int>(input.size()));
-  CHECK(output.front() == 0.f && output.back() == static_cast<float>(input.size() - 1));
+  CHECK(output.front() == input.front() && output.back() == input.back());
   CHECK(q.take_dropped() == 0);
 }
 
