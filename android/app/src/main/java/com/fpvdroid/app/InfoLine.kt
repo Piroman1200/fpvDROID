@@ -219,7 +219,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         contentDescription = context.getString(R.string.info_iq_capture)
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            // A rounded rectangle: straight sides with only the four corners softened, not a capsule.\n            cornerRadius = dpi(8f).toFloat()
+            // O-shaped outline: semicircular top and bottom joined by straight vertical sides.\n            cornerRadius = dpi(IQ_WIDTH_DP / 2f).toFloat()
             setColor(Skin.PANEL)
             setStroke(dpi(1f), Skin.TEXT_3)
         }
