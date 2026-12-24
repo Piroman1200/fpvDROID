@@ -1,0 +1,104 @@
+# Validate non-draft PRs when they are opened/reopened, updated, or marked ready for review.
+# Path detection keeps Android and native decoder checks independent: UI-only changes never run decoder tests.
+name: pr-validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: ${{ github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.filter.outputs.android }}
+      decoders: ${{ steps.filter.outputs.decoders }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            android:
+              - 'android/**'
+              - 'native/**'
+              - 'third_party/**'
+              - 'scripts/build-android.sh'
+              - 'shell.nix'
+              - 'flake.nix'
+              - 'flake.lock'
+              - '.github/workflows/android-pr.yml'
+            decoders:
+              - 'native/dsp/**'
+              - '.github/workflows/decoders.yml'
+              - '.github/workflows/android-pr.yml'
+
+  android:
+    needs: changes
+    if: ${{ needs.changes.outputs.android == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Submodules
+        run: |
+          git submodule update --init third_party/libusb third_party/wifi-sdr
+          git -C third_party/wifi-sdr submodule update --init external/devourer
+
+      - uses: cachix/install-nix-action@v31
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-pr-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
+          restore-keys: |
+            gradle-pr-
+            gradle-debug-
+
+      - name: Android unit tests and debug APK
+        run: nix-shell --run "cd android && gradle --no-daemon -q testDebugUnitTest assembleDebug"
+
+      - name: Upload unsigned debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpvdroid-pr-debug-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  decoders:
+    needs: changes
+    if: ${{ needs.changes.outputs.decoders == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S native/dsp -B build
+          cmake --build build -j "$(nproc)"
+      - name: Test
+        run: ctest --test-dir build -j "$(nproc)" --output-on-failure
+      - name: As another project uses them
+        run: |
+          cmake -S native/dsp/examples -B examples
+          cmake --build examples -j "$(nproc)"
+          build/kp_gen analog --mhz 5769 --frames 30
+          examples/decode_analog 0 < analog.cs16 > /dev/null
+          build/kp_gen hdzero --hdz --mhz 5770 --seconds 0.5
+          examples/decode_hdzero 0 < hdzero.cs16 > /dev/null
