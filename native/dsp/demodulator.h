@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <memory>
 
+#include "audio.h"
 #include "demodulated.h"
 #include "iq_block.h"
 
@@ -32,6 +33,8 @@ public:
   virtual size_t outputs(size_t n) const = 0;
   virtual Demodulated::Stretch reached(size_t from, size_t to) const = 0;
   virtual double late_s() const = 0;
+  virtual void set_audio_sink(std::function<void(const float *, size_t)>, const AudioOpts & = {},
+                              const std::atomic<bool> * = nullptr, const std::atomic<double> * = nullptr) {}
 };
 
 }  // namespace kp
