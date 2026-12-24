@@ -880,7 +880,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         state = new.copy(found = new.found.filter { it.mhz.isFinite() && it.mhz > 0 })   // nothing to tune otherwise
         if (standardChanged && tab == Tab.DVR) dvrPage.sync()
         statusLine.render(state, isOpen)
-        infoLine.render(state, isOpen, s.goggles, s.infoDetail, devOptions.isOpen)
+        infoLine.render(state, isOpen, s.goggles, s.infoDetail, tab == Tab.SIGNAL && devOptions.isOpen)
         if (isOpen) renderBody(state)   // closed, the rest is not on screen: open() catches it up
     }
 
