@@ -78,7 +78,7 @@ internal fun <T : Any> startDvrCandidate(candidates: List<DvrCandidate>, start: 
  * the encoder keep returning output even during a slow swap.
  */
 internal class DvrClip(private val context: Context, private val std: VideoStd, private val wide: Boolean,
-                       private val osd: Boolean, private val mic: Boolean, private val policy: DvrBitrate) : Clip {
+                       private val osd: Boolean, private val audio: DvrAudioSource, private val policy: DvrBitrate) : Clip {
     @Volatile private var abandoned = false   // the encoder failed or the file could not be written: no end of stream
     @Volatile private var inputError: Exception? = null
     @Volatile private var eosAt = 0L
@@ -161,9 +161,8 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
         } ?: error(str(R.string.dvr_no_encoder))
     }
 
-    /** The clip into [fd]; [drain]'s answer. It takes pictures once the microphone is heard, or was not in time. */
+    /** The clip into [fd]; [drain]'s answer. It takes pictures once the audio encoder is ready, or was not in time. */
     private fun encode(fd: FileDescriptor, sound: DvrAudioTrack?): String? {
-        val sound = mic?.takeIf { it.ready() }
         val (codec, surface, input) = startEncoder()
         try {
             val mux = MediaMuxer(fd, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
