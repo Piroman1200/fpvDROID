@@ -486,6 +486,12 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == str(R.string.info_iq_saved) }
         assertTrue(iq.isShown)
         assertTrue(iq.contentDescription.toString().startsWith("Saved "))
+
+        advance(5_100)
+        layOut()
+        assertEquals("the success message returns to the normal action after five seconds",
+            str(R.string.info_iq_capture), iq.text.toString())
+        assertEquals(str(R.string.info_iq_capture), iq.contentDescription.toString())
     }
 
     private fun InfoLine.children() = (0 until childCount).map(::getChildAt)
