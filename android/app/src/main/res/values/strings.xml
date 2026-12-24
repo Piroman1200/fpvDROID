@@ -266,6 +266,8 @@
     <string name="dev_capture_again_detail">One after another until stopped. Each starts %1$d s after the last one is saved</string>
     <string name="dev_capture">IQ capture</string>
     <string name="dev_capture_detail">The watched channel\'s raw samples and the app\'s logs, packed into one .zip for kp_replay</string>
+    <string name="dev_fullscreen_iq">Fullscreen IQ capture</string>
+    <string name="dev_fullscreen_iq_detail">Show a shortcut on the fullscreen picture. It captures raw samples and can require several GB of free storage.</string>
     <!-- Compact labels and accessible status for the fullscreen IQ capture control. -->
     <string name="info_iq_capture">IQ\nCapture</string>
     <string name="info_iq_cancel">IQ\nCancel</string>
