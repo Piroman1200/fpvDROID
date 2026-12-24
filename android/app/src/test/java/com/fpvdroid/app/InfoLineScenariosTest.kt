@@ -443,7 +443,6 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
     /** A completed IQ capture has a distinct saved state in fullscreen. */
     @Test
     fun theFullscreenIqControlShowsSavedConfirmation() {
-        Settings(app).fullscreenIqCapture = true
         running()
         showTab(R.string.tab_signal)
         click(pill(R.string.dev_options))
