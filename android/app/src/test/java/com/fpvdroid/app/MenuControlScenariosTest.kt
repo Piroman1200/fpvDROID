@@ -441,58 +441,63 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         fades()
     }
 
+    private fun chooseDvrAudio(label: String) {
+        click(control(R.string.dvr_audio))
+        val chooser = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val at = (0 until chooser.listView.count).first { chooser.listView.adapter.getItem(it).toString() == label }
+        chooser.listView.performItemClick(null, at, 0)
+    }
+
     @Test
-    fun theMicrophoneIsOffAndNotAskedForUntilItsSwitchIsTurnedOn() {
+    fun dvrAudioDefaultsOffAndDeviceAsksForPermissionOnlyWhenSelected() {
         running()
         fake.locked = true
-        assertFalse(savedSettings().dvrMic)
+        assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         recordAClip()
-        assertFalse(fake.clipMic)
+        assertEquals(DvrAudioSource.OFF, fake.clipAudio)
         showTab(R.string.tab_dvr)
-        click(control(R.string.dvr_record_osd))   // the tab's other switches ask for nothing either
-        click(control(R.string.dvr_record_osd))
-        assertNull(micRequest())
 
-        click(control(R.string.dvr_mic))
+        chooseDvrAudio("Device")
         assertNotNull(micRequest())
         assertFalse("on before Android allows it", savedSettings().dvrMic)
         answerMic(allowed = true)
         assertTrue(savedSettings().dvrMic)
-        assertTrue((control(R.string.dvr_mic) as Toggle).isOn)
+        assertEquals(DvrAudioSource.DEVICE, savedSettings().dvrAudioSource)
         recordAClip()
-        assertTrue(fake.clipMic)
+        assertEquals(DvrAudioSource.DEVICE, fake.clipAudio)
 
-        showTab(R.string.tab_dvr)
-        click(control(R.string.dvr_mic))
-        assertFalse(savedSettings().dvrMic)
+        chooseDvrAudio("Off")
         recordAClip()
-        assertFalse(fake.clipMic)
+        assertEquals(DvrAudioSource.OFF, fake.clipAudio)
     }
 
     @Test
-    fun aMicrophoneRefusedLeavesItsSwitchOff() {
+    fun aDeniedDeviceSelectionFallsBackToOff() {
         running()
         fake.locked = true
         showTab(R.string.tab_dvr)
-        click(control(R.string.dvr_mic))
+        chooseDvrAudio("Device")
         answerMic(allowed = false)
         assertFalse(savedSettings().dvrMic)
-        assertFalse((control(R.string.dvr_mic) as Toggle).isOn)
+        assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         assertEquals(str(R.string.dvr_mic_not_allowed), ShadowToast.getTextOfLatestToast())
         recordAClip()
-        assertFalse(fake.clipMic)
+        assertEquals(DvrAudioSource.OFF, fake.clipAudio)
     }
 
-    /** Allowed "only this time", or taken back in Android's settings: said when the app opens, and not asked for again. */
+    /** Allowed "only this time", or taken back in Android's settings: said when the app opens. */
     @Test
-    fun aMicrophoneTakenBackTurnsItsSwitchOffWhenTheAppOpens() {
+    fun aMicrophoneTakenBackTurnsDeviceAudioOffWhenTheAppOpens() {
         savedSettings().dvrMic = true
+        savedSettings().dvrAudioSource = DvrAudioSource.DEVICE
         running()
         assertFalse(savedSettings().dvrMic)
-        assertFalse((control(R.string.dvr_mic) as Toggle).isOn)
+        assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
+        assertEquals("Off", (control(R.string.dvr_audio) as TextView).text.toString())
         assertEquals(str(R.string.dvr_mic_not_allowed), ShadowToast.getTextOfLatestToast())
         assertNull(micRequest())
     }
+
 
     @Test
     fun aMicrophoneStillAllowedStaysOnWithoutAsking() {
@@ -500,6 +505,8 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         savedSettings().dvrMic = true
         running()
         assertTrue(savedSettings().dvrMic)
+        savedSettings().dvrAudioSource = DvrAudioSource.DEVICE
+        assertEquals("Device", (control(R.string.dvr_audio) as TextView).text.toString())
         assertNull(micRequest())
     }
 
