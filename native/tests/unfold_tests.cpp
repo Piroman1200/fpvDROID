@@ -287,11 +287,66 @@ static void a_front_end_makes_pictures_of_it() {
   }
 }
 
+
+// The raw-IQ envelope must follow the unfolded output's kDelay and 4x sample grid, including lost spans.
+static void envelope_samples_follow_the_unfolded_output() {
+  constexpr size_t n = 20000, dip = 6000;
+  std::vector<cf> x(n, cf(1000, 0));
+  for (size_t i = dip; i < dip + 24; ++i) x[i] = cf(20, 0);
+  Unfolder u(1.9);
+  std::vector<float> d, envelope;
+  std::vector<Demodulated::Stretch> holes;
+  u.push(x.data(), x.size(), 0, d, holes, &envelope);
+  CHECK(d.size() == envelope.size());
+  const size_t at = (dip + Unfolder::kDelay) * Unfolder::kUp;
+  CHECK(at + Unfolder::kUp < envelope.size());
+  CHECK(std::fabs(envelope[at] - 400.f) < 0.01f);
+  CHECK(std::fabs(envelope[at - Unfolder::kUp] - 1000000.f) < 1.f);
+
+  std::vector<cf> next(4096, cf(1000, 0));
+  std::vector<float> d2, envelope2;
+  std::vector<Demodulated::Stretch> holes2;
+  u.push(next.data(), next.size(), 7, d2, holes2, &envelope2);
+  CHECK(d2.size() == envelope2.size());
+  const size_t lost = Unfolder::kDelay * Unfolder::kUp;
+  CHECK(lost < envelope2.size() && envelope2[lost] < 0);
+  CHECK(envelope2[(Unfolder::kDelay + 7) * Unfolder::kUp] == 1000000.f);
+}
+
+static void sparkle_marks_survive_the_usb2_unfolder() {
+  const Folded f = folded(steps(0.5, kNtscTv), 1.9, 99);
+  std::vector<cf> x = f.x;
+  int injected = 0;
+  for (size_t at = 50000; at + 48 < x.size(); at += 50000) {
+    for (int j = 0; j < 48; ++j) {
+      const double phase = 2 * M_PI * 0.02 * (j + 1);
+      x[at + static_cast<size_t>(j)] *=
+          cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
+    }
+    ++injected;
+  }
+  DecoderOpts o;
+  o.channel_filter = false;
+  PictureOpts p;
+  p.sparkle_repair = true;
+  FrontEnd fe(Unfolder::kFs, 1.9e6, [](const Frame &) {}, o, p);
+  Demodulated block;
+  size_t marks = 0;
+  for (size_t at = 0; at < x.size(); at += 8192) {
+    const size_t n = std::min<size_t>(8192, x.size() - at);
+    fe.demod(x.data() + at, n, block);
+    marks += static_cast<size_t>(std::count(block.bad.begin(), block.bad.end(), uint8_t{1}));
+  }
+  CHECK(injected >= 4);
+  CHECK(marks > 0);
+}
+
 static const TestCase kCases[] = {
     KP_CASE(every_level_comes_back),    KP_CASE(noise_costs_few),          KP_CASE(an_osds_strokes_stay_white),
     KP_CASE(under_black_stays_black),   KP_CASE(no_lines_where_there_are_none), KP_CASE(the_blocks_do_not_matter),
     KP_CASE(lost_samples_are_a_hole),   KP_CASE(no_sample_is_left_out),    KP_CASE(a_hole_costs_the_same_anywhere),
     KP_CASE(a_front_end_takes_three_rates), KP_CASE(a_front_end_makes_pictures_of_it),
+    KP_CASE(envelope_samples_follow_the_unfolded_output), KP_CASE(sparkle_marks_survive_the_usb2_unfolder),
 };
 
 int main(int argc, char **argv) {

@@ -222,6 +222,8 @@ struct PictureOpts {
   // out of the noise; at 6 to 9 dB some fine detail goes with it. demod() costs two to three times
   // as much while it is at work (radio/analog_watch.h).
   bool follow_carrier : 1 = false;
+  // Detect FM clicks from carrier-envelope dips and phase slips; repair only the rendered picture.
+  bool sparkle_repair : 1 = false;
 };
 
 // Low latency: how many field lines a strip (PictureOpts::strips) holds: ~2 ms of picture, 8 strips a field NTSC,
@@ -245,7 +247,10 @@ public:
   ~FrontEnd();
   double shift() const { return _shift; }  // carrier offset from the stream centre (Hz) brought to 0
   // Any thread. decode() takes the new set at the next line of video.
-  void set_picture(const PictureOpts &p) { _picture.store(p, std::memory_order_relaxed); }
+  void set_picture(const PictureOpts &p) {
+    _sparkle_repair.store(p.sparkle_repair, std::memory_order_relaxed);
+    _picture.store(p, std::memory_order_relaxed);
+  }
   void feed(const cf *x, size_t n);  // demod + decode
   // The two halves, for running them on two threads, each half on one: demod() makes a block of discriminator output,
   // decode() frames of that. What the one has found of the block goes with it (demodulated.h).
@@ -279,6 +284,7 @@ private:
   SignalLines follow() const;
   const double _shift;
   std::atomic<PictureOpts> _picture;  // set_picture(): read by the decoder at each line
+  std::atomic<bool> _sparkle_repair{false};  // demodulator: read once per block, no UI-thread lock
   std::unique_ptr<AnalogDecoder> _dec;
   std::unique_ptr<ChannelFilter> _chan;  // the channel filter (channel_filter.h); null: none (DecoderOpts::channel_filter)
   std::unique_ptr<Demodulator> _demod;   // demod()'s half

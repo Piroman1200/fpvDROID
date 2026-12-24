@@ -133,7 +133,8 @@ interface Engine {
  * [noiseFilter]: a signal's noise taken out of the picture's level parts, colour and brightness (with the comb filter;
  * more decode CPU while the signal is noisy). [weakSignal]: a weak signal's carrier followed ahead of the discriminator
  * (native/dsp/carrier_track.h): shapes come out of the static, some fine detail goes (more CPU while the signal is
- * weak).
+ * weak). [sparkleRepair]: detect brief FM clicks from carrier-envelope dips and phase slips, then repair the rendered
+ * RGB row (and, with Vsync on, up to three consecutive badly hit rows).
  * [strips]: low latency, each part of the picture on screen as soon as its lines are decoded instead of a whole
  * picture at a time (from the next field), and drawn straight into the buffer the display shows where the phone
  * can (native/render/front_buffer.h). [autoLevels]: black and white at the camera's own range, learned from the
@@ -141,7 +142,7 @@ interface Engine {
  */
 data class PictureOpts(
     val comb: Boolean, val smoothLines: Boolean, val holdTorn: Boolean, val strips: Boolean, val autoLevels: Boolean,
-    val noiseFilter: Boolean, val weakSignal: Boolean,
+    val noiseFilter: Boolean, val weakSignal: Boolean, val sparkleRepair: Boolean = false,
 )
 
 /**
@@ -183,11 +184,11 @@ object Native : Engine {
     external override fun setBlindSpotRepair(on: Boolean)
     override fun setPicture(picture: PictureOpts) =
         setPicture(picture.comb, picture.smoothLines, picture.holdTorn, picture.strips, picture.autoLevels,
-            picture.noiseFilter, picture.weakSignal)
+            picture.noiseFilter, picture.weakSignal, picture.sparkleRepair)
     /** [setPicture] as JNI takes it. */
     private external fun setPicture(
         comb: Boolean, smoothLines: Boolean, holdTorn: Boolean, strips: Boolean, autoLevels: Boolean,
-        noiseFilter: Boolean, weakSignal: Boolean,
+        noiseFilter: Boolean, weakSignal: Boolean, sparkleRepair: Boolean,
     )
     external override fun latency(): String
     external override fun pictureGeneration(): Long

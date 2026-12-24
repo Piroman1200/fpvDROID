@@ -14,7 +14,7 @@ namespace kp {
 
 FrontEnd::FrontEnd(double fs_in, double shift_hz, FrameSink sink, const DecoderOpts &o, const PictureOpts &p,
                    PictureKeeper keep)
-    : _shift(shift_hz), _picture(p) {
+    : _shift(shift_hz), _picture(p), _sparkle_repair(p.sparkle_repair) {
   if (!takes(fs_in)) throw std::invalid_argument("FrontEnd: takes 40, 20 or 5 MS/s: resample another stream to 20");
   if (!(o.full_scale >= 1 && o.full_scale <= 32768))
     throw std::invalid_argument("FrontEnd: takes samples of 1 to 32768 at full scale");
@@ -23,7 +23,7 @@ FrontEnd::FrontEnd(double fs_in, double shift_hz, FrameSink sink, const DecoderO
   // folded stream)
   if (o.channel_filter && o.hold && fs_in != Unfolder::kFs)
     _chan = std::make_unique<ChannelFilter>(kDecoderFs, fs_in, shift_hz, o.channel_filter_in);
-  _demod = Demodulator::make(fs_in, shift_hz, o.full_scale, o.half_floats, _chan.get());
+  _demod = Demodulator::make(fs_in, shift_hz, o.full_scale, o.half_floats, _chan.get(), &_sparkle_repair);
 }
 
 FrontEnd::~FrontEnd() = default;

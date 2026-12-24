@@ -547,6 +547,71 @@ static void a_carrier_at_the_dc_point() {
     }
 }
 
+
+// FM-click detector: a deep carrier-envelope collapse with a net phase slip is marked, while the
+// disabled path leaves no mask. The same marks should survive the ARM64 half-float demodulator.
+static void sparkle_detector_marks_clicks() {
+  constexpr double fs = 40e6;
+  const auto clean = carrier(fs, 131072, 7.0, [](size_t) { return 0.3; });
+  std::vector<cf> x(clean.begin(), clean.begin() + 65536);
+  int injected = 0;
+  for (size_t at = 2048; at + 48 < x.size(); at += 4096) {
+    for (int j = 0; j < 48; j++) {
+      const double phase = 2 * M_PI * 0.02 * (j + 1);
+      x[at + static_cast<size_t>(j)] *=
+          cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
+    }
+    ++injected;
+  }
+  DecoderOpts o;
+  o.channel_filter = false;
+  o.half_floats = false;
+  PictureOpts p;
+  p.sparkle_repair = true;
+  FrontEnd clean_fe(fs, 7e6, [](const Frame &) {}, o, p);
+  Demodulated clean_warmup, clean_out;
+  clean_fe.demod(clean.data(), 65536, clean_warmup);
+  clean_fe.demod(clean.data() + 65536, 65536, clean_out);
+  CHECK(std::count(clean_out.bad.begin(), clean_out.bad.end(), uint8_t{1}) == 0);
+
+  FrontEnd floats(fs, 7e6, [](const Frame &) {}, o, p);
+  Demodulated a;
+  floats.demod(x.data(), x.size(), a);
+  const size_t float_marks = static_cast<size_t>(std::count(a.bad.begin(), a.bad.end(), uint8_t{1}));
+  CHECK(injected >= 14);
+  CHECK(a.bad.size() == a.d.size() && float_marks > 0);
+
+  p.sparkle_repair = false;
+  floats.set_picture(p);
+  Demodulated disabled;
+  floats.demod(x.data(), x.size(), disabled);
+  CHECK(disabled.bad.empty());
+  p.sparkle_repair = true;
+  floats.set_picture(p);
+  Demodulated reenabled;
+  floats.demod(x.data(), x.size(), reenabled);
+  CHECK(std::count(reenabled.bad.begin(), reenabled.bad.end(), uint8_t{1}) > 0);
+
+#if defined(__aarch64__)
+  if (half::cpu_has_fp16()) {
+    o.half_floats = true;
+    FrontEnd half_fe(fs, 7e6, [](const Frame &) {}, o, PictureOpts{.sparkle_repair = true});
+    IqBlock halves;
+    halves.as_halves(x.size());
+    for (size_t i = 0; i < x.size(); ++i)
+      halves.r[i] = half::to16(x[i].real()), halves.i[i] = half::to16(x[i].imag());
+    Demodulated b;
+    half_fe.demod(halves, b);
+    const size_t half_marks = static_cast<size_t>(std::count(b.bad.begin(), b.bad.end(), uint8_t{1}));
+    size_t overlap = 0;
+    if (a.bad.size() == b.bad.size())
+      for (size_t i = 0; i < a.bad.size(); ++i) overlap += a.bad[i] && b.bad[i];
+    CHECK(half_fe.takes_halves());
+    CHECK(half_marks > 0 && overlap * 5 >= float_marks * 4 && overlap * 5 >= half_marks * 4);
+  }
+#endif
+}
+
 int main() {
   for (const bool in16 : {false, true}) {
     if (in16 && !half::cpu_has_fp16()) {
@@ -569,6 +634,7 @@ int main() {
     samples_of_another_size();
   }
   g_half = false;
+  sparkle_detector_marks_clicks();
   if (half::cpu_has_fp16()) {
     sixteen_bits_read_as_thirty_two();
 #if defined(__aarch64__)

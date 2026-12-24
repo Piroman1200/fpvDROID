@@ -51,7 +51,7 @@ Unfolder::Unfolder(double carrier) : _lowest(static_cast<float>(carrier) - 3.2f 
 }
 
 void Unfolder::restart() {
-  for (auto *v : {&_d, &_zr, &_zi, &_v}) v->clear();
+  for (auto *v : {&_d, &_zr, &_zi, &_v, &_amp}) v->clear();
   _holes.clear();
   _base = _done = _sent = _tried = 0;
   _prev = {1, 0};
@@ -264,17 +264,28 @@ void Unfolder::raw(size_t to) {
   for (; _done < to; _done++) _v[_done - _base] = _lowest + kFold;
 }
 
-void Unfolder::push(const cf *x, size_t n, size_t lost, std::vector<float> &out, std::vector<Demodulated::Stretch> &holes) {
+void Unfolder::push(const cf *x, size_t n, size_t lost, std::vector<float> &out,
+                    std::vector<Demodulated::Stretch> &holes, std::vector<float> *envelope) {
   const size_t first = _base + _d.size();
   if (lost) _holes.push_back({first, first + lost});
   _d.reserve(_d.size() + lost + n), _zr.reserve(_d.capacity()), _zi.reserve(_d.capacity());
-  for (size_t i = 0; i < lost; i++) _d.push_back(0), _zr.push_back(0), _zi.push_back(0);
+  if (envelope) {
+    if (_amp.size() != _d.size()) _amp.assign(_d.size(), -1.f);  // history before enabling is intentionally invalid
+    _amp.reserve(_d.size() + lost + n);
+  } else {
+    _amp.clear();  // no per-sample power work or retained history while the feature is off
+  }
+  for (size_t i = 0; i < lost; i++) {
+    _d.push_back(0), _zr.push_back(0), _zi.push_back(0);
+    if (envelope) _amp.push_back(-1.f);
+  }
   for (size_t i = 0; i < n; i++) {
     const cf p = x[i] * std::conj(_prev);
     _prev = x[i];
     const float a = std::abs(p), k = a > 0 ? 1 / a : 0;
     _zr.push_back(p.real() * k), _zi.push_back(p.imag() * k);
     _d.push_back(std::arg(p) * kFold / static_cast<float>(2 * M_PI));
+    if (envelope) _amp.push_back(std::norm(x[i]));
   }
   _v.resize(_d.size());
   const size_t end = _base + _d.size(), goal = end > kDelay - 200 ? end - (kDelay - 200) : 0;  // to be unfolded by now
@@ -293,7 +304,7 @@ void Unfolder::push(const cf *x, size_t n, size_t lost, std::vector<float> &out,
   _st.tip = _tip, _st.blank = _tip + _up, _st.period = _period;
   // out: as many as came in
   const size_t sent = _sent, at = out.size();
-  emit(sent + lost + n, out);
+  emit(sent + lost + n, out, envelope);
   for (const auto &h : _holes) {
     const size_t a = std::max(h.from + kDelay, sent), b = std::min(h.to + kDelay, _sent);
     if (a < b) holes.push_back({at + (a - sent) * kUp, at + (b - sent) * kUp});
@@ -303,13 +314,25 @@ void Unfolder::push(const cf *x, size_t n, size_t lost, std::vector<float> &out,
 }
 
 // The output up to the stream's sample `to`, kDelay late.
-void Unfolder::emit(size_t to, std::vector<float> &out) {
+void Unfolder::emit(size_t to, std::vector<float> &out, std::vector<float> *envelope) {
   const size_t n = to - _sent, at = out.size();
   _in.assign(n + kTaps - 1, 0.f);  // _v from kTaps / 2 before the first one out (nothing before the stream began)
   const long first = static_cast<long>(_sent) - static_cast<long>(kDelay) - kTaps / 2, base = static_cast<long>(_base);
   for (long k = std::max(first, base); k < std::min(first + static_cast<long>(_in.size()), static_cast<long>(_done)); k++)
     _in[static_cast<size_t>(k - first)] = _v[static_cast<size_t>(k - base)];
   out.resize(at + n * kUp);
+  if (envelope) {
+    const size_t env_at = envelope->size();
+    envelope->resize(env_at + n * kUp);
+    for (size_t i = 0; i < n; ++i) {
+      const int64_t sample = static_cast<int64_t>(_sent + i) - static_cast<int64_t>(kDelay);
+      float power = -1.f;
+      if (sample >= static_cast<int64_t>(_base) &&
+          sample < static_cast<int64_t>(_base + _amp.size()))
+        power = _amp[static_cast<size_t>(sample - static_cast<int64_t>(_base))];
+      std::fill_n(envelope->data() + env_at + i * kUp, kUp, power);
+    }
+  }
   float *o = out.data() + at;
   const float *in = _in.data();
   for (size_t i = 0; i < n; i++)
@@ -326,6 +349,7 @@ void Unfolder::trim() {
   if (_d.size() < 2 * keep) return;
   const size_t cut = std::min(_d.size() - keep, _sent > kDelay + 100 ? _sent - kDelay - 100 - _base : 0);
   for (auto *v : {&_d, &_zr, &_zi, &_v}) v->erase(v->begin(), v->begin() + static_cast<long>(cut));
+  if (!_amp.empty()) _amp.erase(_amp.begin(), _amp.begin() + static_cast<long>(cut));
   _base += cut;
 }
 
