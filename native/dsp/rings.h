@@ -3,6 +3,7 @@
 // a line or so after it arrives, so everything that reads a line reads it from here, by absolute sample index:
 // ring[i & mask].
 #pragma once
+#include <algorithm>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
