@@ -80,6 +80,7 @@ void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::v
     while (j < count && env[j] >= 0 && env[j] < threshold) ++j;
     const size_t a = i >= kWiden ? i - kWiden : 0;
     const size_t b = std::min(count, j + kWiden);
+
     // A real click must persist for more than an isolated noisy sample and have
     // phase context on both sides. Never promote an incomplete block-edge dip.
     if (j - i >= kMinDip && a >= 3 && b + 3 <= count) {

@@ -768,6 +768,8 @@ private:
   // Map marked discriminator samples to pixels whose resampling support can include them.
   // Apply the mask only after the final RGB row exists, so both decoder paths share the same repair stage.
   bool patch_line(double ls) {
+    // Keep the repair footprint tight so adjacent valid detail is not needlessly marked.
+    constexpr int64_t kReach = 6;
     sparkle_row_bad.assign(kPictureWidth, 0);
     const double a0 = std_->window.start_us * 1e-6 * fs;
     const double aw = std_->window.width_us * 1e-6 * fs;

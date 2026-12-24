@@ -5,12 +5,11 @@ import android.graphics.drawable.GradientDrawable
 import java.lang.reflect.Field
 
 /**
- * GradientDrawable exposes stroke setters but no getters in the compile SDK used by this project.
- * Android and Robolectric keep the stroke values in the drawable's constant state, and their
- * internal field names differ. Inspect the state by type/name rather than assuming a framework
- * implementation detail on GradientDrawable itself.
+ * GradientDrawable has stroke setters but no public stroke getters in the compile SDK used here.
+ * The values live in its ConstantState; inspect fields by semantic type/name because Android and
+ * Robolectric use different implementation classes and field layouts.
  */
-private fun GradientDrawable.strokeStateField(predicate: (Field) -> Boolean): Any? {
+private fun GradientDrawable.strokeStateValue(predicate: (Field) -> Boolean): Any? {
     val state = constantState ?: return null
     var type: Class<*>? = state.javaClass
     while (type != null) {
@@ -20,9 +19,9 @@ private fun GradientDrawable.strokeStateField(predicate: (Field) -> Boolean): An
                 field.isAccessible = true
                 return field.get(state)
             } catch (_: ReflectiveOperationException) {
-                // Try another matching field in this implementation.
+                // Continue in case another implementation field matches.
             } catch (_: RuntimeException) {
-                // Some platform implementations restrict reflective access.
+                // Reflection may be restricted by a platform implementation.
             }
         }
         type = type.superclass
@@ -31,10 +30,13 @@ private fun GradientDrawable.strokeStateField(predicate: (Field) -> Boolean): An
 }
 
 internal fun GradientDrawable.getStrokeColor(): ColorStateList? =
-    strokeStateField { it.name.contains("stroke", ignoreCase = true) &&
-        ColorStateList::class.java.isAssignableFrom(it.type) } as? ColorStateList
+    strokeStateValue { field ->
+        field.name.contains("stroke", ignoreCase = true) &&
+            ColorStateList::class.java.isAssignableFrom(field.type)
+    } as? ColorStateList
 
 internal fun GradientDrawable.getStrokeWidth(): Int =
-    (strokeStateField { it.name.contains("stroke", ignoreCase = true) &&
-        (it.type == Int::class.javaPrimitiveType || Number::class.java.isAssignableFrom(it.type)) } as? Number)
-        ?.toInt() ?: 0
+    (strokeStateValue { field ->
+        field.name.contains("stroke", ignoreCase = true) &&
+            (field.type == Int::class.javaPrimitiveType || Number::class.java.isAssignableFrom(field.type))
+    } as? Number)?.toInt() ?: 0
