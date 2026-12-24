@@ -63,6 +63,8 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             val shorts = ShortArray(480)
             var integral = 0.0
             var audioGeneration = engine.audioGeneration()
+            var droppedSinceLog = 0L
+            var lastDropLogNs = System.nanoTime()
             try {
                 while (running && generation == myGeneration) {
                     val currentAudioGeneration = engine.audioGeneration()
@@ -93,6 +95,15 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                     val error = (2880 - queued).toDouble()
                     integral = (integral + error * 0.000002).coerceIn(-250.0, 250.0)
                     engine.setAudioRatePpm(audioRateCorrectionPpm(queued, 2880, integral))
+
+                    // Report queue recovery/overflow at a low rate, not on every audio batch.
+                    droppedSinceLog += engine.readAudioDropped()
+                    val nowNs = System.nanoTime()
+                    if (droppedSinceLog > 0L && nowNs - lastDropLogNs >= 5_000_000_000L) {
+                        engine.log("VTX audio: discarded $droppedSinceLog stale/overflow samples; queue=$queued samples")
+                        droppedSinceLog = 0L
+                        lastDropLogNs = nowNs
+                    }
                 }
             } catch (_: InterruptedException) {
                 if (generation == myGeneration) running = false
