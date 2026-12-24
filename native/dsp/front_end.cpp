@@ -30,6 +30,11 @@ FrontEnd::~FrontEnd() = default;
 
 void FrontEnd::set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts,
                               const std::atomic<bool> *enabled, const std::atomic<double> *rate_ppm) {
+  _demod->set_audio_sink(std::move(sink), opts, enabled, rate_ppm);
+}
+
+void FrontEnd::set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts,
+                              const std::atomic<bool> *enabled, const std::atomic<double> *rate_ppm) {
   // Install before streaming. The callback runs synchronously on the demodulation thread and must not block.
   _audio_sink = std::move(sink);
   _audio_enabled = enabled;
