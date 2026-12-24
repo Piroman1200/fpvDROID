@@ -32,7 +32,7 @@
 #include <vector>
 
 #include "../dsp/spectrum.h"
-#include "vec.h"
+#include "../dsp/vec.h"
 
 namespace kp {
 
