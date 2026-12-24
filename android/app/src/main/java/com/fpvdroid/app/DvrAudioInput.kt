@@ -1,8 +1,9 @@
+package com.fpvdroid.app
+
+/** Audio inputs written to the DVR's stereo track: Device is left, VTX is right. */
 enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
     OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
 }
-
-package com.fpvdroid.app
 
 import android.content.Context
 import android.media.AudioDeviceInfo
