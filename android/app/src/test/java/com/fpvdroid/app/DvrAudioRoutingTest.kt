@@ -4,7 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 
 class DvrAudioRoutingTest {
-    private val device = shortArrayOf(16384, -16383, 8192)
+    private val device = shortArrayOf(16384, -16384, 8192)
     private val vtx = floatArrayOf(0.5f, -0.5f, 0.25f)
 
     private fun route(source: DvrAudioSource): ShortArray =
