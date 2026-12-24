@@ -466,6 +466,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         recordAClip()
         assertEquals(DvrAudioSource.DEVICE, fake.clipAudio)
 
+        showTab(R.string.tab_dvr)
         chooseDvrAudio("Off")
         recordAClip()
         assertEquals(DvrAudioSource.OFF, fake.clipAudio)
@@ -493,6 +494,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         running()
         assertFalse(savedSettings().dvrMic)
         assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
+        showTab(R.string.tab_dvr)
         assertEquals("Off", (control(R.string.dvr_audio) as TextView).text.toString())
         assertEquals(str(R.string.dvr_mic_not_allowed), ShadowToast.getTextOfLatestToast())
         assertNull(micRequest())
@@ -506,6 +508,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         running()
         assertTrue(savedSettings().dvrMic)
         savedSettings().dvrAudioSource = DvrAudioSource.DEVICE
+        showTab(R.string.tab_dvr)
         assertEquals("Device", (control(R.string.dvr_audio) as TextView).text.toString())
         assertNull(micRequest())
     }
