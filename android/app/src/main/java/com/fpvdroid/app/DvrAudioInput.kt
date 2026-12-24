@@ -18,6 +18,11 @@ import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
+/** The clip's stereo audio routing: Device is left; mono VTX audio is right. */
+enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
+    OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
+}
+
 /** Interleave the selected mono inputs into the stereo AAC order (left, right). */
 internal fun interleaveDvrAudio(
     device: ShortArray, vtx: FloatArray, deviceCount: Int, source: DvrAudioSource,
