@@ -18,8 +18,7 @@ interface Recorder {
     fun free(): Long?
     /**
      * Start a clip of the picture, in [std], shown at 16:9 if [wide], with HDZero's OSD in it if [osd] (an analog
-     * OSD is part of the picture) and what the phone's microphone hears as its sound if [mic] (which Android must
-     * allow; a microphone that fails leaves the clip without sound). [done] says on the UI thread what became of it
+     * OSD is part of the picture) and the selected [audio] source (Device on left, mono VTX on right; Both keeps them in separate channels). [done] says on the UI thread what became of it
      * (saved, or what failed). Throws when no clip could be started.
      */
     fun start(std: VideoStd, wide: Boolean, osd: Boolean, audio: DvrAudioSource, bitrate: DvrBitrate, done: (String) -> Unit): Clip
@@ -32,7 +31,7 @@ interface Recorder {
 
 /**
  * A clip being made: the decoder's pictures, each at the time it was captured, and the sound up to the last of them if
- * the microphone is recorded. So over a loss of the picture a player holds the last one, and a clip stopped during a
+ * the selected audio source is recorded. So over a loss of the picture a player holds the last one, and a clip stopped during a
  * loss ends with its last picture.
  */
 interface Clip {
