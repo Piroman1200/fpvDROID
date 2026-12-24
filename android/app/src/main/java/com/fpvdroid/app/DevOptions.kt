@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 internal class DevOptions(page: LinearLayout, private val on: MenuView.Listener) {
     private val ctx = page.context
     private val res = ctx.resources
+    private val settings = Settings(ctx)
     private var open = false
     private var seconds = LENGTHS_S[1]
     private var again = false   // captures one after another, until stopped
@@ -31,6 +32,9 @@ internal class DevOptions(page: LinearLayout, private val on: MenuView.Listener)
         }.apply { layoutParams = LinearLayout.LayoutParams(toggle.dpi(184f), toggle.dpi(38f)) })
     private val againRow = SettingRow(ctx, res.getString(R.string.dev_capture_again),
         res.getString(R.string.dev_capture_again_detail, DevTools.PAUSE_S), Toggle(ctx, again) { again = it })
+    private val fullscreenIqToggle = Toggle(ctx, settings.fullscreenIqCapture) { settings.fullscreenIqCapture = it }
+    private val fullscreenIqRow = SettingRow(ctx, res.getString(R.string.dev_fullscreen_iq),
+        res.getString(R.string.dev_fullscreen_iq_detail), fullscreenIqToggle)
     private val captureButton = PillButton(ctx, res.getString(R.string.dev_capture_button)).apply {
         setOnClickListener { captureAction(shown).press?.invoke() }
     }
@@ -42,7 +46,7 @@ internal class DevOptions(page: LinearLayout, private val on: MenuView.Listener)
         PillButton(ctx, res.getString(R.string.dev_open)).apply { setOnClickListener { on.onOpenDevFolder() } })
     // under the button: a gap, then the rows, each after a line
     private val rows: List<View> = listOf(View(ctx).apply { layoutParams = LinearLayout.LayoutParams(-1, toggle.dpi(8f)) },
-        divider(ctx), usbRow, divider(ctx), lengthRow, divider(ctx), againRow, divider(ctx), captureRow, divider(ctx), logsRow,
+        divider(ctx), usbRow, divider(ctx), lengthRow, divider(ctx), againRow, divider(ctx), fullscreenIqRow, divider(ctx), captureRow, divider(ctx), logsRow,
         divider(ctx), folderRow)
 
     init {
