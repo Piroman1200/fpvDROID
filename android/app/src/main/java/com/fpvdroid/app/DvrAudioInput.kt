@@ -193,10 +193,12 @@ internal class DvrAudioInput(
                 interleaveDvrAudio(device, vtx, deviceCount, source, deviceGain, vtxGain, stereo)
 
                 val countedNs = samplesSent * 1_000_000_000L / RATE
+                val cameAtNs = System.nanoTime() - BLOCK.toLong() * 1_000_000_000L / RATE
                 val heardAtNs = if (mic != null &&
                     mic.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
-                    timestamp.nanoTime - BLOCK.toLong() * 1_000_000_000L / RATE
-                } else System.nanoTime() - BLOCK.toLong() * 1_000_000_000L / RATE
+                    minOf(cameAtNs, timestamp.nanoTime +
+                        (samplesSent - timestamp.framePosition) * 1_000_000_000L / RATE)
+                } else cameAtNs
                 clock.heard(countedNs, heardAtNs)
 
                 var queued = false
