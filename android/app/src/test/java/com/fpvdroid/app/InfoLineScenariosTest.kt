@@ -341,6 +341,29 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertOffThePicture()
     }
 
+    /** The IQ control follows DVR Record, starts a five-second one-shot capture, and cancels while waiting. */
+    @Test
+    fun theFullscreenIqControlStartsAndCancelsACapture() {
+        watchingFullScreen()
+        assertFalse("hidden when DVR Record is off", info.children().any { it is TextView && it.text.toString() == "IQ\nCap." })
+
+        tapOn(recordButton(R.string.record))
+        advance(300)
+        val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == "IQ\nCap." }
+        assertTrue("shown below Record", iq.isShown)
+        fake.clearCalls()
+
+        tapOn(iq)
+        advance(300)
+        assertEquals(5.0, fake.last("record")!!.args[0])
+        assertEquals("IQ\nCancel", iq.text.toString())
+
+        tapOn(iq)
+        assertEquals(0.0, fake.last("record")!!.args[0])
+    }
+
+    private fun ViewGroup.children() = (0 until childCount).map(::getChildAt)
+
     /** A 16:9 picture leaves a phone 91 dp either side: the columns still fit, a figure on two lines where it must. */
     @Test
     fun aWidePicturesNarrowerBarsStillHoldTheColumns() {
