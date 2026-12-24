@@ -177,4 +177,14 @@ jobs:
             --archive build/sparkle/diagnostic.zip \
             --kp-replay build/sparkle/kp_replay \
             --lane both \
-            --cnr 11,9,7,5
+            --cnr 11,9,7,5 \
+            --output-dir build/sparkle/frames
+
+      - name: Upload noisy sparkle replay frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sparkle-noisy-replay-${{ github.event.pull_request.number }}-${{ github.sha }}
+          path: build/sparkle/frames/
+          if-no-files-found: warn
+          retention-days: 14
