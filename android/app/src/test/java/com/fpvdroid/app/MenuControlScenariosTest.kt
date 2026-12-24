@@ -441,11 +441,11 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         fades()
     }
 
-    private fun dvrAudioButton(): PillButton {
+    private fun dvrAudioButton(): Segmented {
         val row = views(menu).filterIsInstance<SettingRow>().first { row ->
-            row.control is PillButton && views(row).filterIsInstance<TextView>().any { it.text.toString() == str(R.string.dvr_audio) }
+            row.control is Segmented && views(row).filterIsInstance<TextView>().any { it.text.toString() == str(R.string.dvr_audio) }
         }
-        return row.control as PillButton
+        return row.control as Segmented
     }
 
     private fun chooseDvrAudio(label: String) {
@@ -454,10 +454,9 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         while (parent != null && parent !is ScrollView) parent = parent.parent
         (parent as? ScrollView)?.scrollTo(0, row.top)
         layOut()
-        click(dvrAudioButton())
-        val chooser = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-        val at = (0 until chooser.listView.count).first { chooser.listView.adapter.getItem(it).toString() == label }
-        chooser.listView.performItemClick(null, at, 0)
+        val index = DvrAudioSource.entries.indexOfFirst { audioLabel(it) == label }
+        check(index >= 0) { "Unknown DVR audio option: $label" }
+        pick(dvrAudioButton(), index, DvrAudioSource.entries.size)
     }
 
     @Test
@@ -520,7 +519,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         assertFalse(savedSettings().dvrMic)
         assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         showTab(R.string.tab_dvr)
-        assertEquals("Off", dvrAudioButton().text.toString())
+        assertEquals(DvrAudioSource.OFF.ordinal, dvrAudioButton().selected)
         assertEquals(str(R.string.dvr_mic_not_allowed), ShadowToast.getTextOfLatestToast())
         assertNull(micRequest())
     }
@@ -534,7 +533,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         running()
         assertTrue(savedSettings().dvrMic)
         showTab(R.string.tab_dvr)
-        assertEquals("Device", (shownRow(R.string.dvr_audio).control as TextView).text.toString())
+        assertEquals(DvrAudioSource.DEVICE.ordinal, (shownRow(R.string.dvr_audio).control as Segmented).selected)
         assertNull(micRequest())
     }
 
