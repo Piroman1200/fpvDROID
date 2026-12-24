@@ -59,7 +59,8 @@ void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::v
   constexpr size_t kWiden = 2;
   constexpr size_t kMinDip = 3;
   constexpr double kSlipTurns = 0.7;
-  constexpr double kMinCoherence = 0.7;
+  // Filter ringing at click edges cancels part of the signed phase sum; real test clicks measure about 0.42.
+  constexpr double kMinCoherence = 0.35;
   if (env.empty() || out.bad.size() != out.d.size()) return;
   double mean = 0;
   size_t valid = 0;
