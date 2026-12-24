@@ -209,6 +209,8 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
     /** A separate IQ sample capture, below the circular DVR Record control. */
     private var iqCanStop = false
     private var iqLabel = 0
+    private var lastCapture: CaptureState = CaptureState.Idle
+    private var savedConfirmationExpired = false
     private val iqCapture = label(ctx, "", 10.5f, Skin.TEXT, medium = true).overPicture().apply {
         gravity = Gravity.CENTER
         maxLines = 2
@@ -217,7 +219,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         contentDescription = context.getString(R.string.info_iq_capture)
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpi(19f).toFloat()
+            // A rounded rectangle: straight sides with only the four corners softened, not a capsule.\n            cornerRadius = dpi(8f).toFloat()
             setColor(Skin.PANEL)
             setStroke(dpi(1f), Skin.TEXT_3)
         }
@@ -281,6 +283,17 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         record.state = st.record
         record.visibility = if (st.record == RecordState.Off) GONE else VISIBLE
         val capture = st.dev.capture
+        if (capture != lastCapture) {
+            lastCapture = capture
+            savedConfirmationExpired = false
+            if (capture is CaptureState.Saved) {
+                // Keep the success confirmation briefly, then return to the normal action label.
+                postDelayed({
+                    if (lastCapture == capture) savedConfirmationExpired = true
+                }, SAVED_CONFIRMATION_MS)
+            }
+        }
+        val showSaved = capture is CaptureState.Saved && !savedConfirmationExpired
         val waiting = capture is CaptureState.Waiting
         val active = st.dev.capturing
         // The channel may be watched without decoder lock: IQ is useful precisely when no picture is available.
@@ -291,7 +304,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
             st.dev.more -> R.string.info_iq_stop
             capture is CaptureState.Capturing || capture is CaptureState.WritingOut -> R.string.info_iq_busy
             capture is CaptureState.Saving -> R.string.info_iq_saving
-            capture is CaptureState.Saved -> R.string.info_iq_saved
+            showSaved -> R.string.info_iq_saved
             capture is CaptureState.Failed -> R.string.info_iq_failed
             else -> R.string.info_iq_capture
         }
@@ -307,9 +320,9 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
             is CaptureState.Capturing -> context.getString(R.string.dev_capture_progress, capture.doneS, capture.totalS)
             is CaptureState.WritingOut -> context.getString(R.string.dev_capture_writing, (capture.share * 100).roundToInt())
             is CaptureState.Saving -> context.getString(R.string.dev_capture_saving, DevFolder.PATH, (capture.share * 100).roundToInt())
-            is CaptureState.Saved -> context.getString(
+            is CaptureState.Saved -> if (showSaved) context.getString(
                 if (capture.whole) R.string.dev_capture_saved else R.string.dev_capture_saved_cut,
-                capture.name, "${capture.bytes} bytes")
+                capture.name, "${capture.bytes} bytes") else context.getString(R.string.info_iq_capture)
             is CaptureState.Failed -> capture.why
             CaptureState.Idle -> context.getString(R.string.info_iq_capture)
         }
@@ -553,6 +566,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         const val IQ_HEIGHT_DP = 60f
         const val IQ_GAP_DP = 4f
         const val IQ_BOTTOM_GAP_DP = 8f
+        const val SAVED_CONFIRMATION_MS = 5_000L
 
         /** How much smaller a figure's name and unit are than its number, and how much dimmer its unit. */
         const val NAME_SIZE = 0.78f
