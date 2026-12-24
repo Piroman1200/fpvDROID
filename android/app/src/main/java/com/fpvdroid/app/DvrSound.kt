@@ -27,9 +27,18 @@ private fun lengthNs(samples: Long) = samples * 1_000_000_000L / RATE
  * It never costs the clip its pictures or its file: nothing here throws. A failure turns the microphone off and sets
  * [failed], and the clip goes on without (more) sound.
  */
-internal class MicSound private constructor(private val record: AudioRecord, private val codec: MediaCodec) {
+internal interface DvrAudioTrack {
+    val failed: Boolean
+    fun ready(): Boolean
+    fun joinTo(mux: MediaMuxer)
+    fun upTo(pictureUs: Long)
+    fun end(pictureUs: Long)
+    fun close()
+}
+
+internal class MicSound private constructor(private val record: AudioRecord, private val codec: MediaCodec) : DvrAudioTrack {
     /** Sound is missing from the clip (logcat has why). */
-    @Volatile var failed = false
+    @Volatile override var failed = false
         private set
     @Volatile private var listening = true
     private val clock = SoundClock()
@@ -108,7 +117,7 @@ internal class MicSound private constructor(private val record: AudioRecord, pri
      * Asked before the clip takes pictures, as the MP4 needs both tracks before its first picture, and a track that
      * then stays empty would fail the whole file ([SoundFrames] always has a frame to write).
      */
-    fun ready(): Boolean {
+    override fun ready(): Boolean {
         orFail {
             val until = SystemClock.elapsedRealtime() + START_MS
             while (listening && frames.none) {
@@ -120,7 +129,7 @@ internal class MicSound private constructor(private val record: AudioRecord, pri
     }
 
     /** The sound's track in [mux], beside the pictures' and before its start. */
-    fun joinTo(mux: MediaMuxer) = orFail {
+    override fun joinTo(mux: MediaMuxer) = orFail {
         track = mux.addTrack(codec.outputFormat)
         this.mux = mux
     }
@@ -129,20 +138,20 @@ internal class MicSound private constructor(private val record: AudioRecord, pri
      * What was heard up to the last picture in the file, captured at [pictureUs] (-1: there is none yet), goes there too.
      * Also to be called while no picture comes: an encoder that nobody empties takes no more sound.
      */
-    fun upTo(pictureUs: Long) {
+    override fun upTo(pictureUs: Long) {
         if (listening) orFail { while (take(0)) { } }
         if (pictureUs >= 0) orFail { frames.upTo(pictureUs, ::write) }
     }
 
     /** The clip is over, its last picture captured at [pictureUs]: the rest of its sound to the file, and [close]. */
-    fun end(pictureUs: Long) {
+    override fun end(pictureUs: Long) {
         upTo(pictureUs)
         orFail { frames.end(pictureUs, ::write) }
         close()
     }
 
     /** The microphone let go of. Again: nothing more. */
-    fun close() {
+    override fun close() {
         hush()
         listener.join(STOP_MS)
         runCatching { record.release() }
