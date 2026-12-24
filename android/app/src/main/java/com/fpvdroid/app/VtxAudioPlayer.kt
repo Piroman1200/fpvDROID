@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 
 /** Positive backlog error speeds the producer so the native PCM queue drains; negative slows it. */
 internal fun audioRateCorrectionPpm(queued: Int, target: Int, integral: Double): Float =
-    (((queued - target) * 0.035 + integral).coerceIn(-500.0, 500.0)).toFloat()
+    (((queued.toDouble() - target.toDouble()) * 0.035 + integral).coerceIn(-500.0, 500.0)).toFloat()
 
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
