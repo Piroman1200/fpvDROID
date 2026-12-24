@@ -486,6 +486,19 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         assertEquals(DvrAudioSource.OFF, fake.clipAudio)
     }
 
+    @Test
+    fun aDeniedDevicePermissionKeepsVtxWhenBothWasSelected() {
+        running()
+        fake.locked = true
+        showTab(R.string.tab_dvr)
+        chooseDvrAudio("Both")
+        answerMic(allowed = false)
+        assertFalse(savedSettings().dvrMic)
+        assertEquals(DvrAudioSource.VTX, savedSettings().dvrAudioSource)
+        recordAClip()
+        assertEquals(DvrAudioSource.VTX, fake.clipAudio)
+    }
+
     /** Allowed "only this time", or taken back in Android's settings: said when the app opens. */
     @Test
     fun aMicrophoneTakenBackTurnsDeviceAudioOffWhenTheAppOpens() {
