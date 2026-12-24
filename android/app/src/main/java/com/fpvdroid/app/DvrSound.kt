@@ -20,7 +20,8 @@ private const val BLOCK = 1024    // samples: an AAC frame's
 private fun lengthNs(samples: Long) = samples * 1_000_000_000L / RATE
 
 /**
- * The phone's microphone as a clip's sound (the DVR tab's Record microphone): mono AAC. It listens from when it is made
+ * Legacy mono microphone-only AAC helper retained for focused clock/failure tests. Production DVR audio uses
+ * [DvrAudioInput] and a stereo AAC track. This helper listens from when it is made
  * until [close], or until something fails. A thread of its own puts what the microphone hears into the encoder;
  * everything else is called by the clip's output worker, which writes the file: [ready], [joinTo], [upTo] and [end].
  *
