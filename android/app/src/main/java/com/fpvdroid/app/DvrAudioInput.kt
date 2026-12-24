@@ -1,3 +1,7 @@
+enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
+    OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
+}
+
 package com.fpvdroid.app
 
 import android.content.Context
