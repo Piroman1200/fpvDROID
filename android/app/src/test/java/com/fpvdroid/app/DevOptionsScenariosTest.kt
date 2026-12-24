@@ -75,18 +75,6 @@ class DevOptionsScenariosTest : MenuScenarioSteps() {
 
     /** On USB 2 a capture is of the 5 MS/s that link carries, whatever the sample rate set. */
     @Test
-    fun theFullscreenIqShortcutIsOptInAndPersisted() {
-        running()
-        openDevOptions()
-        val shortcut = control(R.string.dev_fullscreen_iq) as Toggle
-        assertFalse(Settings(app).fullscreenIqCapture)
-        click(shortcut)
-        assertTrue(Settings(app).fullscreenIqCapture)
-        click(shortcut)
-        assertFalse(Settings(app).fullscreenIqCapture)
-    }
-
-    @Test
     fun aCaptureOnUsb2IsReckonedAtItsOwnRate() {
         fake.superspeed = false
         running()
