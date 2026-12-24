@@ -213,6 +213,11 @@ static void sparkle_repair_works_with_comb_strips_and_carrier_follow() {
   p.strips = true;
   p.follow_carrier = true;
   const auto reference = watch(snowy_iq, 0.0, DecoderOpts{}, p);
+  p.sparkle_repair = true;
+  const auto clean_with_repair = watch(snowy_iq, 0.0, DecoderOpts{}, p);
+  const double clean_repair_error = picture_error(clean_with_repair.pics, reference.pics);
+  CHECK(clean_repair_error < 0.01);
+
   p.sparkle_repair = false;
   const auto without = watch(iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = true;

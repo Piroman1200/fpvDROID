@@ -57,7 +57,10 @@ constexpr float kHbEven[kHb / 2 + 1] = {0.0049797f, -0.0153659f, 0.0378224f,  -0
 void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::vector<float> &slip, float &reference) {
   constexpr float kDip = 0.12f;
   constexpr size_t kWiden = 2;
+  constexpr size_t kMinDip = 3;
   constexpr double kSlipTurns = 0.7;
+  // Filter ringing at click edges cancels part of the signed phase sum; real test clicks measure about 0.42.
+  constexpr double kMinCoherence = 0.35;
   if (env.empty() || out.bad.size() != out.d.size()) return;
   double mean = 0;
   size_t valid = 0;
@@ -75,15 +78,24 @@ void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::v
     while (j < count && env[j] >= 0 && env[j] < threshold) ++j;
     const size_t a = i >= kWiden ? i - kWiden : 0;
     const size_t b = std::min(count, j + kWiden);
-    bool click = true;  // A block-edge dip has no complete phase context.
-    if (a >= 3 && b + 3 <= count) {
+
+    // A real click must persist for more than an isolated noisy sample and have
+    // phase context on both sides. Never promote an incomplete block-edge dip.
+    if (j - i >= kMinDip && a >= 3 && b + 3 <= count) {
       const float baseline = (slip[a - 1] + slip[a - 2] + slip[a - 3] +
                               slip[b] + slip[b + 1] + slip[b + 2]) / 6.f;
-      double area = 0;
-      for (size_t q = a; q < b; ++q) area += static_cast<double>(slip[q] - baseline);
-      click = std::fabs(area * turns_per_sample) > kSlipTurns;
+      double area = 0, magnitude = 0;
+      for (size_t q = a; q < b; ++q) {
+        const double excursion = static_cast<double>(slip[q] - baseline);
+        area += excursion;
+        magnitude += std::fabs(excursion);
+      }
+      const double coherence = magnitude > 1e-9 ? std::fabs(area) / magnitude : 0;
+      const bool click = std::fabs(area * turns_per_sample) > kSlipTurns &&
+                         coherence >= kMinCoherence;
+      if (click)
+        for (size_t q = a; q < b; ++q) out.bad[q] = 1;
     }
-    if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
     i = j;
   }
 }

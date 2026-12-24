@@ -581,6 +581,24 @@ static void sparkle_detector_marks_clicks() {
   CHECK(injected >= 14);
   CHECK(a.bad.size() == a.d.size() && float_marks > 0);
 
+  // A dip without phase context at either block edge, or an isolated one-sample
+  // collapse in the middle, is not enough evidence to mark a sparkle.
+  std::vector<cf> incomplete(clean.begin(), clean.begin() + 65536);
+  const auto collapse = [&](size_t at, size_t count) {
+    for (size_t j = 0; j < count; ++j) {
+      const double phase = 2 * M_PI * 0.02 * (j + 1);
+      incomplete[at + j] *= cf(static_cast<float>(0.04 * std::cos(phase)),
+                               static_cast<float>(0.04 * std::sin(phase)));
+    }
+  };
+  collapse(0, 48);
+  collapse(incomplete.size() - 48, 48);
+  incomplete[8192] *= 0.04f;
+  FrontEnd incomplete_fe(fs, 7e6, [](const Frame &) {}, o, p);
+  Demodulated incomplete_out;
+  incomplete_fe.demod(incomplete.data(), incomplete.size(), incomplete_out);
+  CHECK(std::count(incomplete_out.bad.begin(), incomplete_out.bad.end(), uint8_t{1}) == 0);
+
   p.sparkle_repair = false;
   floats.set_picture(p);
   Demodulated disabled;
