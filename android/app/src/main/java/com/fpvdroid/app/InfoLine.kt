@@ -219,9 +219,10 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         contentDescription = context.getString(R.string.info_iq_capture)
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            // O-shaped outline: semicircular top and bottom joined by straight vertical sides.\n            cornerRadius = dpi(IQ_WIDTH_DP / 2f).toFloat()
-            setColor(Skin.PANEL)
-            setStroke(dpi(1f), Skin.TEXT_3)
+            // Semicircular top and bottom, joined by short straight vertical sides.
+            cornerRadius = dpi(IQ_WIDTH_DP / 2f).toFloat()
+            setColor(RecordButton.BACKGROUND_COLOR)
+            setStroke(dpi(1f), RecordButton.OUTLINE_COLOR)
         }
         setOnClickListener { if (iqCanStop) onStopIqCapture() else onIqCapture() }
         addView(this)
