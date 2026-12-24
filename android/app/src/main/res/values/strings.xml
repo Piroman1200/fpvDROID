@@ -344,8 +344,13 @@
     <string name="dvr_auto_record_detail">Start recording when signal locks, save once it is lost for 10 seconds</string>
     <string name="dvr_record_osd">HDZero: Record OSD</string>
     <string name="dvr_record_osd_detail">MSP overlay in the clips. Off: on screen only</string>
-    <string name="dvr_mic">Record microphone</string>
-    <string name="dvr_mic_detail">Adds phone microphone audio to recording</string>
+    <string name="dvr_audio">Audio</string>
+    <string name="dvr_audio_detail">Device on left, mono VTX audio on right</string>
+    <string name="dvr_audio_title">Recording audio</string>
+    <string name="dvr_audio_off">Off</string>
+    <string name="dvr_audio_device">Device</string>
+    <string name="dvr_audio_vtx">VTX</string>
+    <string name="dvr_audio_both">Both</string>
     <string name="dvr_mic_not_allowed">fpvDROID isn\'t allowed to use the microphone, so recordings have no sound. You can allow it in Android\'s app settings</string>
     <string name="dvr_quality">Quality</string>
     <string name="dvr_quality_detail">Recording bitrate</string>
