@@ -203,7 +203,8 @@ internal class MicSound private constructor(private val record: AudioRecord, pri
  * The encoder is given the count, and what comes out of it gets this added. It cannot be given the sum: from Android 11
  * on, Android's own moves a block that begins before the last one's end to there, so sound that was late stayed late.
  */
-internal class SoundClock {
+internal class SoundClock(blockSamples: Long = BLOCK.toLong()) {
+    private val stepNs = lengthNs(blockSamples) / 1000
     /** (Read as a frame leaves the encoder, a block or two behind: too new by 21 us each, and a gap opens that much early.) */
     @Volatile var aheadNs = 0L
         private set
@@ -211,13 +212,12 @@ internal class SoundClock {
     /** The block at [countedNs] was heard at [atNs]. (The first one's reading is far ahead of 0: the phone's uptime.) */
     fun heard(countedNs: Long, atNs: Long) {
         val off = atNs - countedNs - aheadNs
-        aheadNs += if (off > JUMP_NS) off else off.coerceIn(-STEP_NS, STEP_NS)
+        aheadNs += if (off > JUMP_NS) off else off.coerceIn(-stepNs, stepNs)
     }
 
     companion object {
         /** Sound this far from its picture begins to be noticed. */
         const val JUMP_NS = 40_000_000L
-        private val STEP_NS = lengthNs(BLOCK.toLong()) / 1000
     }
 }
 
