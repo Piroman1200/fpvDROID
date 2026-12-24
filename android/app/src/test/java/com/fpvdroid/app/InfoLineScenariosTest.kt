@@ -345,6 +345,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
     @Test
     fun theFullscreenIqControlStartsAndCancelsACapture() {
         watchingFullScreen()
+        layOut()
         val iq = info.children().filterIsInstance<TextView>().single { it.contentDescription == str(R.string.info_iq_capture) }
         assertTrue("visible while the channel is watched", iq.isShown)
         assertTrue("at least a 48 dp touch target", iq.width >= info.dpi(48f))
@@ -373,6 +374,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         advance(300)
         closeTheMenu()
         advance(300)
+        layOut()
 
         val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == str(R.string.info_iq_stop) }
         assertTrue("series stop remains available while the capture runs", iq.isEnabled)
@@ -393,6 +395,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         advance(300)
         closeTheMenu()
         advance(300)
+        layOut()
 
         val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == str(R.string.info_iq_failed) }
         assertTrue(iq.isShown)
@@ -408,6 +411,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         advance(300)
         closeTheMenu()
         advance(300)
+        layOut()
 
         val iq = info.children().filterIsInstance<TextView>().single { it.contentDescription == str(R.string.info_iq_capture) }
         assertTrue("the watch is active even though the picture is unlocked", iq.isShown)
@@ -428,6 +432,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         }
         closeTheMenu()
         advance(300)
+        layOut()
 
         val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == str(R.string.info_iq_saved) }
         assertTrue(iq.isShown)
