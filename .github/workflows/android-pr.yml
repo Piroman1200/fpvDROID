@@ -22,6 +22,7 @@ jobs:
       android: ${{ steps.filter.outputs.android }}
       decoders: ${{ steps.filter.outputs.decoders }}
       web: ${{ steps.filter.outputs.web }}
+      sparkle: ${{ steps.filter.outputs.sparkle }}
     steps:
       - uses: dorny/paths-filter@v3
         id: filter
@@ -51,6 +52,11 @@ jobs:
               - 'native/dsp/**'
               - '.github/workflows/decoders.yml'
               - '.github/workflows/android-pr.yml'
+            sparkle:
+              - 'native/tools/sparkle_sdfp_replay.py'
+              - 'native/tools/kp_replay.cpp'
+              - 'native/CMakeLists.txt'
+              - 'native/dsp/**'
 
   android:
     needs: changes
@@ -145,3 +151,30 @@ jobs:
 
       - name: Build WebAssembly application
         run: nix-shell --arg web true --run scripts/build-web.sh
+
+  sparkle-replay:
+    needs: changes
+    if: ${{ needs.changes.outputs.sparkle == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure host replay tool
+        run: cmake -S native -B build/sparkle -DFPVDROID_RADIO=OFF -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build production IQ decoder
+        run: cmake --build build/sparkle --target kp_replay -j "$(nproc)"
+
+      - name: Download recorded dual-receiver diagnostic
+        run: |
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/Piroman1200/Analog-SDR-FPV/ceaadc5a7038b99f9b034c2ceb16468953356ae5/diagnostics/SDR-FPV-diagnostic-24MiB-20261218-214616.zip \
+            --output build/sparkle/diagnostic.zip
+
+      - name: Replay both receivers with injected IQ noise and Sparkle Repair
+        run: |
+          python3 native/tools/sparkle_sdfp_replay.py \
+            --archive build/sparkle/diagnostic.zip \
+            --kp-replay build/sparkle/kp_replay \
+            --lane both \
+            --cnr 11,9,7,5
