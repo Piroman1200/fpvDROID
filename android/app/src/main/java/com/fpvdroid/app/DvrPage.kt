@@ -17,9 +17,10 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
                        private val micOn: () -> Unit, private val standard: () -> VideoStd?) {
     private val ctx = page.context
     private val bitrateButton = PillButton(ctx, ctx.getString(s.dvrQuality.title)).apply { setOnClickListener { chooseQuality() } }
-    // Device waits for Android's microphone permission; a denied request moves the selection back off.
+    // Device waits for Android's microphone permission; denial maps Device to Off and Both to VTX.
     private val audioPicker = Segmented(ctx, DvrAudioSource.entries.map(::audioLabel),
-        DvrAudioSource.entries.indexOf(s.dvrAudioSource)) { index -> chooseAudio(index) }.sized(ctx.dpi(224f))
+        DvrAudioSource.entries.indexOf(s.dvrAudioSource)) { index -> chooseAudio(index) }
+        .apply { layoutParams = LinearLayout.LayoutParams(page.dpi(288f), page.dpi(38f)) }
     /** The hardware encoders by picture format, once the app has asked the phone (null: not yet). */
     var formats: Map<DvrFormat, List<DvrEncoder>>? = null
         set(value) {
