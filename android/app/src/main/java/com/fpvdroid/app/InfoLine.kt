@@ -409,7 +409,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
     private fun recordTimeBottom() = frame.statusTop + disc + dpi(TIME_GAP_DP) + timeH + dpi(RECORD_GAP_DP)
 
     /** The bottom of the stacked Record and IQ controls, which the figures below them must clear. */
-    private fun recordBottom() = recordTimeBottom() + dpi(IQ_GAP_DP + IQ_HEIGHT_DP)
+    private fun recordBottom() = recordTimeBottom() + if (iqCapture.visibility != GONE) dpi(IQ_GAP_DP + IQ_HEIGHT_DP) else 0
 
     /** The Record button heads a column at the screen's left; else it is at the right. */
     private val recordLeft get() = columns.any { it.record && !it.end }
