@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "dvr.h"
+#include "pcm_queue.h"
 #include "log.h"
 #include "radio.h"
 #include "screen.h"
@@ -53,44 +54,7 @@ void file_sink(LogLevel l, const char *line) {
 std::unique_ptr<Screen> g_screen;
 std::unique_ptr<Radio> g_radio;
 
-class PcmQueue {
-public:
-  static constexpr size_t kCapacity = 48000;
-  void push(const float *p, size_t n) {
-    std::lock_guard<std::mutex> l(m);
-    for (size_t i = 0; i < n; ++i) {
-      if (size == kCapacity) { head = (head + 1) % kCapacity; --size; ++dropped; }
-      data[(head + size) % kCapacity] = std::clamp(p[i], -1.f, 1.f);
-      ++size;
-    }
-  }
-  int read(float *p, size_t n) {
-    std::lock_guard<std::mutex> l(m);
-    // A long DSP/player stall must not turn into seconds of delayed speech. If the
-    // producer has accumulated >120 ms, discard the oldest samples back to 60 ms.
-    constexpr size_t kStaleWatermark = 5760;  // 120 ms at 48 kHz
-    constexpr size_t kRecoveryDepth = 2880;    // 60 ms at 48 kHz
-    if (size > kStaleWatermark) {
-      const size_t stale = size - kRecoveryDepth;
-      head = (head + stale) % kCapacity;
-      size -= stale;
-      dropped += stale;
-    }
-    const size_t take = std::min(n, size);
-    for (size_t i = 0; i < take; ++i) p[i] = data[(head + i) % kCapacity];
-    head = (head + take) % kCapacity; size -= take;
-    return static_cast<int>(take);
-  }
-  int queued() { std::lock_guard<std::mutex> l(m); return static_cast<int>(size); }
-  uint64_t take_dropped() { std::lock_guard<std::mutex> l(m); auto n=dropped; dropped=0; return n; }
-  void clear() { std::lock_guard<std::mutex> l(m); head=size=0; dropped=0; }
-private:
-  std::mutex m;
-  std::vector<float> data = std::vector<float>(kCapacity, 0.f);
-  size_t head=0, size=0;
-  uint64_t dropped=0;
-};
-PcmQueue g_audio_pcm, g_dvr_audio_pcm;
+PcmQueue g_audio_pcm{true}, g_dvr_audio_pcm{false};
 std::atomic<bool> g_live_audio_enabled{false}, g_dvr_audio_enabled{false};
 std::atomic<uint64_t> g_audio_generation{0};
 
