@@ -73,7 +73,7 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                     // Slow PI correction holds the native FIFO near 60 ms without unbounded latency.
                     val error = (engine.audioQueued() - 2880).toDouble()
                     integral = (integral + error * 0.000002).coerceIn(-250.0, 250.0)
-                    engine.setAudioRatePpm((-(error * 0.035 + integral)).toFloat().coerceIn(-500f, 500f))
+                    engine.setAudioRatePpm((error * 0.035 + integral).toFloat().coerceIn(-500f, 500f))
                 }
             } catch (_: InterruptedException) {
                 if (generation == myGeneration) running = false
