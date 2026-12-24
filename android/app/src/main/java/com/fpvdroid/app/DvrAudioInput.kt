@@ -157,7 +157,6 @@ internal class DvrAudioInput(
                         if (extra <= 0) break
                         appendVtx(vtxRead, extra)
                     }
-                    if (source.usesVtx) {
                         if (vtxCount == 0) {
                             vtxPhase = 0.0
                             vtxIntegral = 0.0
@@ -184,15 +183,6 @@ internal class DvrAudioInput(
                                 vtxPhase -= consumed
                             }
                         }
-                    } else {
-                        val consumed = minOf(BLOCK, vtxCount)
-                        if (consumed > 0) System.arraycopy(vtxFifo, 0, vtx, 0, consumed)
-                        if (consumed < BLOCK) vtx.fill(0f, consumed, BLOCK)
-                        if (consumed > 0) {
-                            System.arraycopy(vtxFifo, consumed, vtxFifo, 0, vtxCount - consumed)
-                            vtxCount -= consumed
-                        }
-                    }
                 }
 
                 interleaveDvrAudio(device, vtx, deviceCount, source, deviceGain, vtxGain, stereo)
