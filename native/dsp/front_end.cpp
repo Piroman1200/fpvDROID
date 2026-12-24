@@ -28,6 +28,22 @@ FrontEnd::FrontEnd(double fs_in, double shift_hz, FrameSink sink, const DecoderO
 
 FrontEnd::~FrontEnd() = default;
 
+void FrontEnd::set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts,
+                              const std::atomic<bool> *enabled, const std::atomic<double> *rate_ppm) {
+  // Install before streaming. The callback runs synchronously on the demodulation thread and must not block.
+  _audio_sink = std::move(sink);
+  _audio_enabled = enabled;
+  _audio_rate_ppm = rate_ppm;
+  _audio.reset();
+  _audio_iq.clear();
+  _audio_pcm.clear();
+  if (_audio_sink) {
+    _audio = std::make_unique<AudioDemod>(_fs_out, opts);
+    _audio_iq.reserve(kTab + 32);
+    _audio_pcm.reserve(1024);
+  }
+}
+
 bool FrontEnd::takes(double fs_in) {
   static_assert(Unfolder::kFs * Unfolder::kUp == kDecoderFs);
   return fs_in == 2 * kDecoderFs || fs_in == kDecoderFs || fs_in == Unfolder::kFs;
