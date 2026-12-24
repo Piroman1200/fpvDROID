@@ -90,7 +90,8 @@ class Settings(private val prefs: SharedPreferences) {
     var autoRecord by pref("auto_record", false)
     var dvrOsd by pref("dvr_osd", true)                      // HDZero's OSD in the clips (else on screen only)
     // the phone's microphone in the clips: on only while Android allows it (MicSwitch)
-    var dvrMic by pref("dvr_mic", false)
+    var dvrMic by pref("dvr_mic", false) // whether Android currently grants microphone permission
+    var dvrAudioSource by pref("dvr_audio_source", DvrAudioSource.OFF)
     var dvrBitrate by pref("dvr_bitrate_bps", DEFAULT_DVR_BITRATE)   // the Custom bitrate (bits/s)
     var dvrQuality by pref("dvr_quality", DvrQuality.BALANCED)
     val recordingBitrate get() = DvrBitrate(dvrQuality, dvrBitrate)
