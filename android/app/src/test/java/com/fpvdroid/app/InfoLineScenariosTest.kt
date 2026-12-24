@@ -362,7 +362,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertEquals(0.0, fake.last("record")!!.args[0])
     }
 
-    private fun ViewGroup.children() = (0 until childCount).map(::getChildAt)
+    private fun InfoLine.children() = (0 until childCount).map(::getChildAt)
 
     /** A 16:9 picture leaves a phone 91 dp either side: the columns still fit, a figure on two lines where it must. */
     @Test
