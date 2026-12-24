@@ -177,8 +177,12 @@ jobs:
       - name: Download recorded dual-receiver diagnostic
         run: |
           curl --fail --location --retry 3 \
-            https://raw.githubusercontent.com/Piroman1200/Analog-SDR-FPV/fc2fedde18cb71e7e0e54c5efd3cc8f44ac0af1a/diagnostics/SDR-FPV-diagnostic-24MiB-20261218-214616.zip \
+            -H "Accept: application/vnd.github.raw" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/Piroman1200/Analog-SDR-FPV/contents/diagnostics/SDR-FPV-diagnostic-24MiB-20261218-214616.zip?ref=fc2fedde18cb71e7e0e54c5efd3cc8f44ac0af1a" \
             --output build/sparkle/diagnostic.zip
+          file build/sparkle/diagnostic.zip
+          unzip -t build/sparkle/diagnostic.zip
 
       - name: Replay both receivers with injected IQ noise and Sparkle Repair
         run: |
