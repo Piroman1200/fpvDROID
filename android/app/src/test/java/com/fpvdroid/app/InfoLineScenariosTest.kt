@@ -341,6 +341,16 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertOffThePicture()
     }
 
+    /** The large raw-capture shortcut is hidden until explicitly enabled in Developer options. */
+    @Test
+    fun theFullscreenIqControlIsHiddenByDefault() {
+        running()
+        closeTheMenu()
+        advance(300)
+        layOut()
+        assertTrue(info.children().filterIsInstance<TextView>().none { it.contentDescription == str(R.string.info_iq_capture) })
+    }
+
     /** IQ capture is available while a channel is watched, independent of DVR state or decoder lock. */
     @Test
     fun theFullscreenIqControlStartsAndCancelsACapture() {
