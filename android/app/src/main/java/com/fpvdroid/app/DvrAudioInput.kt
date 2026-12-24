@@ -1,10 +1,5 @@
 package com.fpvdroid.app
 
-/** Audio inputs written to the DVR's stereo track: Device is left, VTX is right. */
-enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
-    OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
-}
-
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -16,6 +11,11 @@ import android.os.SystemClock
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
+
+/** Audio inputs written to the DVR's stereo track: Device is left, VTX is right. */
+enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
+    OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
+}
 
 /**
  * Captures Device (the Android handset microphone), VTX PCM from the native DSP queue, or both. Both is mixed
