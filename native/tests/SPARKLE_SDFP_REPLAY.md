@@ -20,7 +20,8 @@ python3 native/tools/sparkle_sdfp_replay.py \
   --archive diagnostics/SDR-FPV-diagnostic-24MiB-20261218-214616.zip \
   --kp-replay build/native/kp_replay \
   --lane both \
-  --cnr 11,9,7,5
+  --cnr 11,9,7,5 \
+  --output-dir build/sparkle/frames
 ```
 
 For each lane and CNR, the script runs the same recording twice through kp_replay: once with Sparkle Repair OFF and once ON. kp_replay injects seeded complex IQ noise at the requested carrier-to-noise ratio, so each OFF/ON pair sees identical noise. The ON run enables the production PictureOpts::sparkle_repair path.
