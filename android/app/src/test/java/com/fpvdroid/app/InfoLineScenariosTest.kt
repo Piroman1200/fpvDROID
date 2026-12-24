@@ -40,6 +40,17 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
     private fun channelFigures() = shown().filter { it in channelSide }.words()
     private fun linkFigures() = shown().filter { it !in channelSide }.words()
 
+    /** F2 watched with Developer options expanded, then the menu closed. */
+    private fun watchingFullScreenWithDevOptions() {
+        running()
+        showTab(R.string.tab_signal)
+        click(pill(R.string.dev_options))
+        fake.locked = true
+        advance(300)
+        closeTheMenu()
+        advance(WatchFigures.WINDOW_MS + 300)
+    }
+
     /** F2 watched with a picture, the menu closed, for long enough that the figures are of the picture alone. */
     private fun watchingFullScreen() {
         running()
@@ -341,21 +352,20 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertOffThePicture()
     }
 
-    /** The large raw-capture shortcut is hidden until explicitly enabled in Developer options. */
+    /** The fullscreen IQ shortcut is hidden while Developer options are collapsed. */
     @Test
     fun theFullscreenIqControlIsHiddenByDefault() {
         running()
         closeTheMenu()
         advance(300)
         layOut()
-        assertTrue(info.children().filterIsInstance<TextView>().none { it.contentDescription == str(R.string.info_iq_capture) })
+        assertTrue(info.children().filterIsInstance<TextView>().none { it.contentDescription == str(R.string.info_iq_capture) && it.visibility == View.VISIBLE })
     }
 
     /** IQ capture is available while a channel is watched, independent of DVR state or decoder lock. */
     @Test
     fun theFullscreenIqControlStartsAndCancelsACapture() {
-        Settings(app).fullscreenIqCapture = true
-        watchingFullScreen()
+        watchingFullScreenWithDevOptions()
         layOut()
         val iq = info.children().filterIsInstance<TextView>().single { it.contentDescription == str(R.string.info_iq_capture) }
         assertTrue("visible while the channel is watched", iq.isShown)
@@ -398,7 +408,6 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
     /** A failed IQ capture is visible in the fullscreen overlay instead of looking like an idle button. */
     @Test
     fun theFullscreenIqControlShowsCaptureFailure() {
-        Settings(app).fullscreenIqCapture = true
         running()
         showTab(R.string.tab_signal)
         click(pill(R.string.dev_options))
@@ -418,8 +427,9 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
     /** IQ capture remains available on a watched channel when the decoder has no lock. */
     @Test
     fun theFullscreenIqControlRemainsAvailableWithoutDecoderLock() {
-        Settings(app).fullscreenIqCapture = true
         running()
+        showTab(R.string.tab_signal)
+        click(pill(R.string.dev_options))
         fake.locked = false
         advance(300)
         closeTheMenu()
