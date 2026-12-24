@@ -247,7 +247,7 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
             mux.start()
             started = true
             pending.sortBy { it.pts + if (it.audio) audioPtsOffsetUs else videoPtsOffsetUs }
-            for (sample in pending) writeTimed(mux, sample, videoTrack, audioTrack)
+            for (sample in pending) writeTimed(mux, sample, videoTrack, audioTrack, audioPtsOffsetUs, videoPtsOffsetUs)
             pending.clear()
         }
 
@@ -279,7 +279,7 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
                             beginMuxIfReady()
                         }
                         val sample = PendingSample(false, bytes, vi.presentationTimeUs, vi.flags)
-                        if (started) writeTimed(mux, sample, videoTrack, audioTrack) else {
+                        if (started) writeTimed(mux, sample, videoTrack, audioTrack, audioPtsOffsetUs, videoPtsOffsetUs) else {
                             check(pending.size < 256) { str(R.string.dvr_encoder_stuck) }
                             pending += sample
                         }
@@ -310,7 +310,7 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
                             val bytes = ByteArray(ai.size)
                             buffer.get(bytes)
                             val sample = PendingSample(true, bytes, ai.presentationTimeUs, ai.flags)
-                            if (started) writeTimed(mux, sample, videoTrack, audioTrack) else {
+                            if (started) writeTimed(mux, sample, videoTrack, audioTrack, audioPtsOffsetUs, videoPtsOffsetUs) else {
                                 check(pending.size < 256) { str(R.string.dvr_encoder_stuck) }
                                 pending += sample
                             }
@@ -331,7 +331,8 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
         mux.stop()
     }
 
-    private fun writeTimed(mux: MediaMuxer, sample: PendingSample, videoTrack: Int, audioTrack: Int) {
+    private fun writeTimed(mux: MediaMuxer, sample: PendingSample, videoTrack: Int, audioTrack: Int,
+                           audioPtsOffsetUs: Long, videoPtsOffsetUs: Long) {
         val info = MediaCodec.BufferInfo()
         val offset = if (sample.audio) audioPtsOffsetUs else videoPtsOffsetUs
         info.set(0, sample.data.size, sample.pts + offset, sample.flags)
