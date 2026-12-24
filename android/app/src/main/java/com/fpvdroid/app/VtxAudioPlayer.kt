@@ -62,9 +62,20 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             val floats = FloatArray(480)
             val shorts = ShortArray(480)
             var integral = 0.0
+            var audioGeneration = engine.audioGeneration()
             try {
                 while (running && generation == myGeneration) {
+                    val currentAudioGeneration = engine.audioGeneration()
+                    if (currentAudioGeneration != audioGeneration) {
+                        // A retune/mode change invalidates native queued PCM and anything already buffered by AudioTrack.
+                        output.pause()
+                        output.flush()
+                        output.play()
+                        audioGeneration = currentAudioGeneration
+                        integral = 0.0
+                    }
                     val count = engine.readAudio(floats)
+                    if (engine.audioGeneration() != audioGeneration) continue
                     if (count > 0) {
                         for (i in 0 until count) shorts[i] = (floats[i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
                         var at = 0
