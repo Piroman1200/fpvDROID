@@ -159,6 +159,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check replay harness syntax
+        run: python3 -m py_compile native/tools/sparkle_sdfp_replay.py
+
       - name: Configure host replay tool
         run: cmake -S native -B build/sparkle -DFPVDROID_RADIO=OFF -DCMAKE_BUILD_TYPE=Release
 
