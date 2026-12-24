@@ -441,8 +441,20 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         fades()
     }
 
+    private fun dvrAudioButton(): PillButton {
+        val row = views(menu).filterIsInstance<SettingRow>().first { row ->
+            row.control is PillButton && views(row).filterIsInstance<TextView>().any { it.text.toString() == str(R.string.dvr_audio) }
+        }
+        return row.control as PillButton
+    }
+
     private fun chooseDvrAudio(label: String) {
-        click(control(R.string.dvr_audio))
+        val row = views(menu).filterIsInstance<SettingRow>().first { it.control === dvrAudioButton() }
+        var parent = row.parent
+        while (parent != null && parent !is ScrollView) parent = parent.parent
+        (parent as? ScrollView)?.scrollTo(0, row.top)
+        layOut()
+        click(dvrAudioButton())
         val chooser = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         val at = (0 until chooser.listView.count).first { chooser.listView.adapter.getItem(it).toString() == label }
         chooser.listView.performItemClick(null, at, 0)
@@ -508,7 +520,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         assertFalse(savedSettings().dvrMic)
         assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         showTab(R.string.tab_dvr)
-        assertEquals("Off", (control(R.string.dvr_audio) as TextView).text.toString())
+        assertEquals("Off", dvrAudioButton().text.toString())
         assertEquals(str(R.string.dvr_mic_not_allowed), ShadowToast.getTextOfLatestToast())
         assertNull(micRequest())
     }
@@ -757,22 +769,22 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
 
         fake.clearCalls()
         var t = SystemClock.uptimeMillis()
-        finger(MotionEvent.ACTION_DOWN, x30, y, t)
-        finger(MotionEvent.ACTION_UP, x30, y, t)
+        touch(g, MotionEvent.ACTION_DOWN, g.xOf(30f), g.height / 2f, t)
+        touch(g, MotionEvent.ACTION_UP, g.xOf(30f), g.height / 2f, t)
         settle()
         assertEquals("a tap on the value it has: no retune", 0, fake.count("watch"))
         assertEquals(0, fake.count("setGain"))
 
-        val x38 = xOf(g, 37.7f)
+        val x38 = g.xOf(37.7f)
         fake.clearCalls()
         t = SystemClock.uptimeMillis()
-        finger(MotionEvent.ACTION_DOWN, x30, y, t)
+        touch(g, MotionEvent.ACTION_DOWN, g.xOf(30f), g.height / 2f, t)
         for (i in 1..10) {
-            finger(MotionEvent.ACTION_MOVE, x30 + (x38 - x30) * i / 10, y, t)
+            touch(g, MotionEvent.ACTION_MOVE, g.xOf(30f) + (x38 - g.xOf(30f)) * i / 10, g.height / 2f, t)
             looper.idle()
         }
         assertEquals("nothing retunes while the finger is down", 0, fake.count("watch"))
-        finger(MotionEvent.ACTION_UP, x38, y, t)
+        touch(g, MotionEvent.ACTION_UP, x38, g.height / 2f, t)
         settle()
         assertEquals("once, on lift", listOf(call("watch", f2, false)), fake.calls("watch"))
         assertEquals(call("setGain", 38.0), fake.last("setGain"))
