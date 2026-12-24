@@ -303,7 +303,7 @@ static void envelope_samples_follow_the_unfolded_output() {
   CHECK(std::fabs(envelope[at] - 400.f) < 0.01f);
   CHECK(std::fabs(envelope[at - Unfolder::kUp] - 1000000.f) < 1.f);
 
-  std::vector<cf> next(2048, cf(1000, 0));
+  std::vector<cf> next(4096, cf(1000, 0));
   std::vector<float> d2, envelope2;
   std::vector<Demodulated::Stretch> holes2;
   u.push(next.data(), next.size(), 7, d2, holes2, &envelope2);

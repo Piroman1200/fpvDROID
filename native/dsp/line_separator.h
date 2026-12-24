@@ -75,7 +75,7 @@ public:
   // A line has ended, every one in its turn. One of the picture's: the line that starts at ls, off the ring of the
   // discriminator's output (SampleRings::put_raw) onto the pixel grid, its brightness on this scale. Its burst comes
   // back; nothing when the line is not in the ring.
-  virtual std::optional<Burst> take(const SampleRings &R, double ls, Place at, const BrightnessScale &scale, bool repair = false) = 0;
+  virtual std::optional<Burst> take(const SampleRings &R, double ls, Place at, const BrightnessScale &scale) = 0;
   // ... what the burst lock made of that burst: whether the line is in colour, and the reference its colour is
   // drawn against.
   virtual void refer(const LineColour &c) = 0;
@@ -85,7 +85,7 @@ public:
   // that far before it and with the one that ended last, each if it is in colour as that line is and that many rows
   // from it (Place). False, and nothing drawn: it is not lag() rows above the one that ended last. The brightness
   // between the picture's black and white points bw (picture_levels.h); the colour as it is.
-  virtual bool draw(uint32_t *row, BlackWhite bw, bool repair = false) = 0;
+  virtual bool draw(uint32_t *row, BlackWhite bw) = 0;
   // Row k of the field is not drawn: its line was lost (DrawnRow::lost). The noise filter runs on over it as a calm
   // colour does.
   virtual void lost_row(int field, int64_t k) = 0;

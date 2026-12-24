@@ -276,7 +276,7 @@ private:
   bool in_hole(double a, double b) const { return a < lost_to && b > lost_from; }  // samples [a, b) reach into it
   uint64_t lines_lost = 0;
   std::array<uint8_t, 320> bad_rows{};
-  std::vector<uint8_t> sparkle_row_bad;
+  std::vector<uint8_t> sparkle_masks, sparkle_row_bad;
   int64_t bad_from = -1;
   bool bad_run_too_long = false;
   uint64_t mend_field = ~0ull;
@@ -524,7 +524,8 @@ private:
       bad_from = -1;
       bad_run_too_long = false;
       bad_rows.fill(0);
-
+      if (pic.sparkle_repair) sparkle_masks.assign(static_cast<size_t>(320) * kPictureWidth, 0);
+      else sparkle_masks.clear();
     }
     pic_levels.set_on(pic.auto_levels);
     if (comb == pic.comb) return;
@@ -695,6 +696,12 @@ private:
     if (picture) measure_line(l, own.value_or(LevelPair{levels.tip, levels.blank}), locked);
     if (pic.sparkle_repair) reset_mend_field();
     const bool hit = picture && pic.sparkle_repair && patch_line(l.ls);
+    if (pic.sparkle_repair && picture && l.k >= 0 && l.k < 320) {
+      const size_t offset = static_cast<size_t>(l.k) * kPictureWidth;
+      if (sparkle_masks.size() >= offset + kPictureWidth && sparkle_row_bad.size() == kPictureWidth)
+        std::copy(sparkle_row_bad.begin(), sparkle_row_bad.end(), sparkle_masks.begin() + offset);
+      bad_rows[static_cast<size_t>(l.k)] = hit;
+    }
     // A clean signal's line that ends without an hsync is one that interference has torn. (Not where the levels have jumped,
     // the line's own being known; nor the picture's last, which may end at an equalising pulse.)
     const bool torn_line = !locked && !own && clean() && l.k < std_->window.lines - 1;
@@ -734,16 +741,25 @@ private:
   // lines after the picture's last bring its last rows.)
   void comb_line(const LineInfo &l, bool picture, bool torn_line, bool hit = false) {
     const LineSeparator::Place at{l.field, l.k, stream_epoch, fields_seen};
-    if (picture) sep->refer(colour(sep->take(R, l.ls, at, l.scale, pic.sparkle_repair), torn_line));
+    if (picture) sep->refer(colour(sep->take(R, l.ls, at, l.scale), torn_line));
     else sep->pass(at);
     const int64_t above = l.k - sep->lag();
     if (!to_draw(above)) return;
     if (was_lost(sep->lag())) sep->lost_row(l.field, above);
     else {
       uint32_t *row = row_to_draw(above);
-      if (sep->draw(row, pic_levels.drawn(), pic.sparkle_repair)) {
-        if (pic.sparkle_repair && !pic.strips)
-          mend_rows(above, above >= 0 && above < 320 && bad_rows[static_cast<size_t>(above)]);
+      if (sep->draw(row, pic_levels.drawn())) {
+        if (pic.sparkle_repair) {
+          const uint8_t *mask = nullptr;
+          bool row_hit = false;
+          if (above >= 0 && above < 320) {
+            const size_t offset = static_cast<size_t>(above) * kPictureWidth;
+            if (sparkle_masks.size() >= offset + kPictureWidth) mask = sparkle_masks.data() + offset;
+            row_hit = bad_rows[static_cast<size_t>(above)] != 0;
+          }
+          repair_sparkle_rgb(row, mask);
+          if (!pic.strips) mend_rows(above, row_hit);
+        }
         row_drawn(above);
       }
     }
@@ -756,60 +772,43 @@ private:
     const double a0 = std_->window.start_us * 1e-6 * fs;
     const double aw = std_->window.width_us * 1e-6 * fs;
     const double step = aw / static_cast<double>(kPictureWidth);
-    const double base = ls + a0;
-    const int64_t s0 = static_cast<int64_t>(std::floor(base)) - 16;
-    const int64_t s1 = static_cast<int64_t>(std::ceil(base + aw)) + 16;
+    const int64_t s0 = static_cast<int64_t>(ls + a0) - 16;
+    const int64_t s1 = static_cast<int64_t>(ls + a0 + aw) + 16;
     if (s0 < 1 || !R.has(s0 - 1, s1 + 1)) return false;
-    for (int64_t sample = s0; sample <= s1; ++sample) {
-      if (!R.bad[static_cast<size_t>(sample) & SampleRings::mask]) continue;
-      const int lo = std::max(0, static_cast<int>(std::ceil((sample - 8.0 - base) / step)));
-      const int hi = std::min(kPictureWidth - 1,
-                              static_cast<int>(std::ceil((sample + 8.0 - base) / step)) - 1);
-      for (int x = lo; x <= hi; ++x) sparkle_row_bad[static_cast<size_t>(x)] = 1;
+    int64_t damaged = 0;
+    for (int x = 0; x < kPictureWidth; ++x) {
+      const double centre = ls + a0 + (static_cast<double>(x) + 0.5) * step;
+      const int64_t lo = static_cast<int64_t>(std::floor(centre - 0.5 * step)) - 11;
+      const int64_t hi = static_cast<int64_t>(std::ceil(centre + 0.5 * step)) + 11;
+      for (int64_t q = lo; q <= hi; ++q) {
+        if (R.bad[static_cast<size_t>(q) & SampleRings::mask]) {
+          sparkle_row_bad[static_cast<size_t>(x)] = 1;
+          ++damaged;
+          break;
+        }
+      }
     }
-    const int64_t damaged = std::count(sparkle_row_bad.begin(), sparkle_row_bad.end(), uint8_t{1});
     return damaged > static_cast<int64_t>(kPictureWidth) * 8 / 100;
   }
 
   void repair_sparkle_rgb(uint32_t *row, const uint8_t *bad) {
     if (!bad) return;
-    constexpr int kBack = 3, kFwd = 8, kMaxRun = 64;
-    const auto damaged = [&](int x) { return bad[x] != 0; };
-    int i = 0;
-    while (i < kPictureWidth) {
-      if (!damaged(i)) { ++i; continue; }
-      int a = i;
-      while (i < kPictureWidth && damaged(i)) ++i;
-      int b = i;
-      a -= kBack;
-      b += kFwd;
-      while (i < kPictureWidth) {
-        int next = i;
-        while (next < kPictureWidth && !damaged(next)) ++next;
-        if (next == kPictureWidth || next - kBack > b) { i = next; break; }
-        int next_end = next;
-        while (next_end < kPictureWidth && damaged(next_end)) ++next_end;
-        b = next_end + kFwd;
-        i = next_end;
-      }
-      a = std::max(a, 1);
-      b = std::min(b, kPictureWidth - 1);
-      while (a > 1 && damaged(a - 1)) --a;
-      while (b < kPictureWidth - 1 && damaged(b)) ++b;
-      if (a <= 1 || b >= kPictureWidth - 1 || b - a > kMaxRun ||
-          damaged(a - 1) || damaged(b)) continue;
-      const uint32_t left = row[a - 1], right = row[b];
-      const int span = b - a + 1;
-      for (int x = a; x < b; ++x) {
-        const int offset = x - a + 1;
-        uint32_t pixel = 0xff000000u;
-        for (int shift : {0, 8, 16}) {
-          const int l = static_cast<int>((left >> shift) & 0xffu);
-          const int r = static_cast<int>((right >> shift) & 0xffu);
-          const int v = (l * (span - offset) + r * offset + span / 2) / span;
-          pixel |= static_cast<uint32_t>(v) << shift;
-        }
-        row[x] = pixel;
+    constexpr int kMaxRun = 64;
+    auto *px = reinterpret_cast<uint8_t *>(row);
+    for (int x = 0; x < kPictureWidth;) {
+      if (!bad[x]) { ++x; continue; }
+      const int first = x;
+      while (x < kPictureWidth && bad[x]) ++x;
+      const int last = x;
+      if (first == 0 || last == kPictureWidth || last - first > kMaxRun) continue;
+      const uint8_t *left = px + static_cast<size_t>(first - 1) * 4;
+      const uint8_t *right = px + static_cast<size_t>(last) * 4;
+      const int span = last - first + 1;
+      for (int q = first; q < last; ++q) {
+        const int offset = q - first + 1;
+        uint8_t *dst = px + static_cast<size_t>(q) * 4;
+        for (int c = 0; c < 3; ++c)
+          dst[c] = static_cast<uint8_t>((left[c] * (span - offset) + right[c] * offset + span / 2) / span);
       }
     }
   }

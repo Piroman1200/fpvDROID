@@ -552,8 +552,8 @@ static void a_carrier_at_the_dc_point() {
 // disabled path leaves no mask. The same marks should survive the ARM64 half-float demodulator.
 static void sparkle_detector_marks_clicks() {
   constexpr double fs = 40e6;
-  const auto clean = carrier(fs, 65536, 7.0, [](size_t) { return 0.3; });
-  auto x = clean;
+  const auto clean = carrier(fs, 131072, 7.0, [](size_t) { return 0.3; });
+  std::vector<cf> x(clean.begin(), clean.begin() + 65536);
   int injected = 0;
   for (size_t at = 2048; at + 48 < x.size(); at += 4096) {
     for (int j = 0; j < 48; j++) {
@@ -569,8 +569,9 @@ static void sparkle_detector_marks_clicks() {
   PictureOpts p;
   p.sparkle_repair = true;
   FrontEnd clean_fe(fs, 7e6, [](const Frame &) {}, o, p);
-  Demodulated clean_out;
-  clean_fe.demod(clean.data(), clean.size(), clean_out);
+  Demodulated clean_warmup, clean_out;
+  clean_fe.demod(clean.data(), 65536, clean_warmup);
+  clean_fe.demod(clean.data() + 65536, 65536, clean_out);
   CHECK(std::count(clean_out.bad.begin(), clean_out.bad.end(), uint8_t{1}) == 0);
 
   FrontEnd floats(fs, 7e6, [](const Frame &) {}, o, p);
