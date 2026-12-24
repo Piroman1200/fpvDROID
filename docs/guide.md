@@ -140,7 +140,7 @@ clip. So does a nearly full phone: with less than 300 MB free a clip ends, and n
 |---|---|---|
 | Auto-record | Starts a clip after one second of stable video, and saves it when the picture has been lost for 10 seconds | Off |
 | HDZero: Record OSD | Records the flight controller's OSD in HDZero clips. Off, it is only on the screen. A clip under way keeps what it started with | On |
-| Record microphone | Puts what the phone's microphone hears in the clips. Android asks for permission when you turn it on, and not before. It listens only while a clip is recording, and a clip under way keeps what it started with | Off |
+| Audio | Off, Device, VTX or Both. Device records the built-in phone microphone on the left; mono VTX audio is on the right. Both keeps the sources separate in stereo. Android asks for microphone permission when Device is selected | Off |
 | Quality | Low, Balanced, Best or a custom bitrate. The menu shows what each comes to in Mb/s for the feed you are watching | Balanced |
 | Keep recordings | The most space the clips may take: 1, 5 or 20 GB, or your own limit. After each clip is saved, the oldest are deleted until the rest fit. The newest is always kept | All |
 | Recordings | How many clips there are, their size and length, and the free space on the phone. Open shows the folder | |
@@ -157,11 +157,11 @@ the app are counted or deleted.
 ### The clips
 
 Clips are MP4s in H.265, or in H.264 where the phone can't do that. An analog OSD is part of the picture, so it is always
-recorded. There is no sound unless **Record microphone** is on (the app does not receive the drone's own audio).
+recorded. **Audio** chooses the clip's sound: Device (phone microphone, left), VTX (mono recovered from the analogue video signal, right), Both (separate stereo channels), or Off. HDZero has no analogue VTX audio.
 
 If Android takes the microphone permission back (you allowed it "only this time", for example), the app says so when you
-open it and turns the switch off. If the microphone fails, the clip is still saved, without the missing sound, and the app
-says so. During a phone call, or with Android's microphone switch off, the clip has silence.
+open it and changes Device/Both to VTX/Off. If audio capture fails, the clip is still saved without the failed source and
+the app says so. During a phone call, or with Android's microphone switch off, Device is silent.
 
 | Feed | 4:3 | 16:9 | Frame rate |
 |---|---|---|---|
