@@ -1,219 +1,303 @@
 package com.fpvdroid.app
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioTimestamp
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.media.MediaRecorder
 import android.os.SystemClock
+import android.util.Log
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-/** Audio inputs written to the DVR's stereo track: Device is left, VTX is right. */
-enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
-    OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
-}
-
-/**
- * Captures Device (the Android handset microphone), VTX PCM from the native DSP queue, or both. Both is mixed
- * with independent gains into one 48 kHz mono AAC track. Audio input is isolated from the video/DSP workers.
- */
+/** One 48 kHz stereo AAC track. Device is mono on the left; mono VTX audio is on the right. */
 internal class DvrAudioInput(
     private val context: Context,
     private val engine: Engine,
     private val source: DvrAudioSource,
-    private val deviceGain: Float,
-    private val vtxGain: Float,
-) {
+    private val deviceGain: Float = 1f,
+    private val vtxGain: Float = 1f,
+) : DvrAudioTrack {
+    @Volatile override var failed = false
+        private set
     @Volatile private var running = false
-    @Volatile var error: Exception? = null
-        private set
+    @Volatile private var formatReady = false
+    @Volatile private var eosQueued = false
     private var recorder: AudioRecord? = null
+    private var codec: MediaCodec? = null
     private var worker: Thread? = null
-    private var samplesSent = 0L
-    @Volatile private var eosSent = false
     private var eosWorker: Thread? = null
-    @Volatile var startTimeNs: Long = 0L
-        private set
+    private val clock = SoundClock()
+    private val frames = SoundFrames()
+    private val info = MediaCodec.BufferInfo()
+    private var mux: MediaMuxer? = null
+    private var track = -1
+    private var samplesSent = 0L
+    private var audioEnabled = false
 
-    fun start(codec: MediaCodec) {
-        if (source.usesDevice) {
-            val minimum = AudioRecord.getMinBufferSize(48_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-            check(minimum > 0) { "48 kHz microphone capture is not supported" }
-            val mic = AudioRecord(MediaRecorder.AudioSource.MIC, 48_000, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 3, 8192))
-            check(mic.state == AudioRecord.STATE_INITIALIZED) { mic.release(); "Cannot initialize Device audio capture" }
-            recorder = mic
-            val builtInMic = context.getSystemService(AudioManager::class.java)
-                .getDevices(AudioManager.GET_DEVICES_INPUTS)
-                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
-            if (builtInMic == null) {
-                recorder = null
-                mic.release()
-                throw IllegalStateException("The built-in Device microphone is unavailable")
+    /** Start the stereo AAC encoder and its independent capture worker. */
+    @SuppressLint("MissingPermission")
+    fun start() {
+        check(source != DvrAudioSource.OFF)
+        val audioCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        try {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, BLOCK * 4)
             }
-            try {
-                mic.setPreferredDevice(builtInMic)
-                mic.startRecording()
-            } catch (e: Exception) {
-                recorder = null
-                mic.release()
-                throw e
-            }
+            audioCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            audioCodec.start()
+            codec = audioCodec
+        } catch (e: Exception) {
+            audioCodec.release()
+            throw e
         }
-        if (source.usesVtx) engine.setDvrAudioEnabled(true)
-        startTimeNs = System.nanoTime()
+
+        if (source.usesDevice) {
+            val minimum = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            check(minimum > 0) { "48 kHz Device capture is not supported" }
+            val mic = AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC)
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+                .setBufferSizeInBytes(maxOf(minimum * 3, BLOCK * 8)).build()
+            check(mic.state == AudioRecord.STATE_INITIALIZED) { mic.release(); "Cannot initialize Device audio capture" }
+            val builtin = context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+            checkNotNull(builtin) { mic.release(); "The built-in Device microphone is unavailable" }
+            check(mic.setPreferredDevice(builtin)) { mic.release(); "Cannot select the built-in Device microphone" }
+            recorder = mic
+        }
+
+        if (source.usesVtx) {
+            engine.setDvrAudioEnabled(true)
+            audioEnabled = true
+        }
         running = true
-        worker = thread(name = "DVR audio input", isDaemon = true) {
-            val device = ShortArray(480)
-            val vtx = FloatArray(480)
-            val vtxRead = FloatArray(480)
-            val mixed = ShortArray(480)
-            // Both uses the microphone clock as master. Keep VTX PCM in a bounded FIFO and
-            // correct its consumption rate slowly to absorb the independent hardware clocks.
-            val vtxBuffer = FloatArray(4800)
-            var vtxCount = 0
-            var vtxPhase = 0.0
-            var vtxIntegral = 0.0
-            fun appendVtx(samples: FloatArray, n: Int) {
-                if (n <= 0) return
-                val take = minOf(n, vtxBuffer.size)
-                val skipInput = n - take
-                val overflow = maxOf(0, vtxCount + take - vtxBuffer.size)
-                if (overflow > 0) {
-                    System.arraycopy(vtxBuffer, overflow, vtxBuffer, 0, vtxCount - overflow)
-                    vtxCount -= overflow
-                    vtxPhase = (vtxPhase - overflow).coerceAtLeast(0.0)
-                }
-                System.arraycopy(samples, skipInput, vtxBuffer, vtxCount, take)
-                vtxCount += take
+        worker = thread(name = "DVR audio input", isDaemon = true) { capture() }
+    }
+
+    private fun capture() {
+        val mic = recorder
+        val audioCodec = codec ?: return
+        val device = ShortArray(BLOCK)
+        val vtx = FloatArray(BLOCK)
+        val vtxRead = FloatArray(BLOCK)
+        val stereo = ShortArray(BLOCK * 2)
+        val vtxFifo = FloatArray(FIFO_SIZE)
+        var vtxCount = 0
+        var vtxPhase = 0.0
+        var vtxIntegral = 0.0
+        var nextBlockNs = System.nanoTime()
+        val timestamp = AudioTimestamp()
+
+        fun appendVtx(samples: FloatArray, count: Int) {
+            if (count <= 0) return
+            val take = minOf(count, samples.size, vtxFifo.size)
+            val skip = count - take
+            val overflow = maxOf(0, vtxCount + take - vtxFifo.size)
+            if (overflow > 0) {
+                System.arraycopy(vtxFifo, overflow, vtxFifo, 0, vtxCount - overflow)
+                vtxCount -= overflow
+                vtxPhase = (vtxPhase - overflow).coerceAtLeast(0.0)
             }
-            val vtxSilence = FloatArray(480)
-            fun appendVtxSilence(samples: Long) {
-                if (samples <= 0L) return
-                if (samples > vtxBuffer.size) {
-                    vtxCount = 0
-                    vtxPhase = 0.0
-                }
-                var left = minOf(samples, vtxBuffer.size.toLong()).toInt()
-                while (left > 0) {
-                    val n = minOf(left, vtxSilence.size)
-                    appendVtx(vtxSilence, n)
-                    left -= n
-                }
-            }
-            // VTX-only recording needs a valid AAC track even if the carrier is absent (e.g. HDZero).
-            var lastVtxPcmAt = SystemClock.elapsedRealtime() - 10
-            var lastDevicePcmAt = System.nanoTime()
-            try {
-                while (running) {
-                    var nd = if (source.usesDevice) checkNotError(recorder!!.read(device, 0, device.size, AudioRecord.READ_BLOCKING)) else 0
-                    if (source.usesDevice) {
-                        val now = System.nanoTime()
-                        if (nd > 0) lastDevicePcmAt = now
-                        else if (now - lastDevicePcmAt >= 10_000_000L) {
-                            // A stalled/short microphone read still occupies its 10 ms place on the shared timeline.
-                            device.fill(0)
-                            nd = device.size
-                            lastDevicePcmAt = now
-                        } else {
-                            Thread.sleep(2)
-                            continue
-                        }
+            System.arraycopy(samples, skip, vtxFifo, vtxCount, take)
+            vtxCount += take
+        }
+
+        try {
+            mic?.startRecording()
+            while (running) {
+                var deviceCount = if (mic != null) mic.read(device, 0, BLOCK, AudioRecord.READ_BLOCKING) else 0
+                if (mic != null) {
+                    check(deviceCount >= 0) { "Device audio capture failed ($deviceCount)" }
+                    if (deviceCount < BLOCK) device.fill(0, deviceCount, BLOCK)
+                } else {
+                    val wait = nextBlockNs - System.nanoTime()
+                    if (wait > 0) {
+                        Thread.sleep(wait / 1_000_000L, (wait % 1_000_000L).toInt())
                     }
-                    val droppedVtx = if (source.usesVtx) engine.readDvrAudioDropped() else 0L
-                    if (droppedVtx > 0L) {
-                        if (source == DvrAudioSource.BOTH) appendVtxSilence(droppedVtx)
-                        else samplesSent += droppedVtx
+                    device.fill(0)
+                    deviceCount = BLOCK
+                }
+
+                vtx.fill(0f)
+                if (source.usesVtx) {
+                    val got = engine.readDvrAudio(vtx)
+                    val dropped = engine.readDvrAudioDropped()
+                    if (dropped > 0 && source == DvrAudioSource.BOTH) {
+                        // A queue overrun is a real gap on the VTX side; do not time-compress it.
+                        appendVtx(FloatArray(minOf(dropped, FIFO_SIZE.toLong()).toInt()), minOf(dropped, FIFO_SIZE.toLong()).toInt())
                     }
-                    var nv = if (source.usesVtx) engine.readDvrAudio(vtx) else 0
-                    if (nv > 0) lastVtxPcmAt = SystemClock.elapsedRealtime()
-                    if (source.usesDevice && nd < device.size) device.fill(0, nd, device.size)
-                    var count = if (source.usesDevice) device.size else maxOf(nd, nv)
-                    if (source == DvrAudioSource.BOTH && nd > 0) {
-                        appendVtx(vtx, nv)
+                    if (source == DvrAudioSource.BOTH) {
+                        appendVtx(vtx, got)
                         while (true) {
                             val extra = engine.readDvrAudio(vtxRead)
                             if (extra <= 0) break
                             appendVtx(vtxRead, extra)
                         }
                         if (vtxCount == 0) {
-                            vtx.fill(0f)
                             vtxPhase = 0.0
                             vtxIntegral = 0.0
                         } else {
-                            // Run the clock controller on both sides of the target. A small negative FIFO
-                            // error slows consumption; a positive one speeds it up. Underflow is padded with
-                            // silence but does not disable correction on the next block.
-                            val error = (vtxCount - device.size).toDouble()
+                            val error = (vtxCount - BLOCK).toDouble()
                             vtxIntegral = (vtxIntegral + error * 0.001).coerceIn(-500.0, 500.0)
                             val ppm = (error * 100.0 + vtxIntegral).coerceIn(-500.0, 500.0)
                             val step = 1.0 + ppm * 1e-6
-                            for (i in 0 until device.size) {
+                            for (i in 0 until BLOCK) {
                                 val at = vtxPhase
                                 val index = at.toInt()
                                 val fraction = (at - index).toFloat()
                                 vtx[i] = when {
                                     index >= vtxCount -> 0f
-                                    index + 1 < vtxCount -> vtxBuffer[index] + (vtxBuffer[index + 1] - vtxBuffer[index]) * fraction
-                                    else -> vtxBuffer[index]
+                                    index + 1 < vtxCount -> vtxFifo[index] + (vtxFifo[index + 1] - vtxFifo[index]) * fraction
+                                    else -> vtxFifo[index]
                                 }
                                 vtxPhase += step
                             }
                             val consumed = vtxPhase.toInt().coerceIn(0, vtxCount)
                             if (consumed > 0) {
-                                System.arraycopy(vtxBuffer, consumed, vtxBuffer, 0, vtxCount - consumed)
+                                System.arraycopy(vtxFifo, consumed, vtxFifo, 0, vtxCount - consumed)
                                 vtxCount -= consumed
                                 vtxPhase -= consumed
                             }
                         }
-                        nv = device.size
-                        count = device.size
-                    }
-                    if (count <= 0) {
-                        // No analogue VTX-audio stream (e.g. HDZero): keep the AAC track alive with silence.
-                        val now = SystemClock.elapsedRealtime()
-                        if (source.usesVtx && !source.usesDevice && now - lastVtxPcmAt >= 10) {
-                            mixed.fill(0)
-                            count = mixed.size
-                            lastVtxPcmAt = now
-                        } else {
-                            Thread.sleep(2)
-                            continue
-                        }
-                    }
-                    for (i in 0 until count) {
-                        val d = if (i < nd) device[i] / 32768f * deviceGain else 0f
-                        val v = if (source == DvrAudioSource.BOTH || i < nv) vtx[i] * vtxGain else 0f
-                        mixed[i] = ((d + v).coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                    }
-                    var queued = false
-                    while (running && !queued) {
-                        val index = codec.dequeueInputBuffer(10_000)
-                        if (index < 0) continue
-                        val input = checkNotNull(codec.getInputBuffer(index))
-                        input.clear()
-                        input.order(ByteOrder.LITTLE_ENDIAN)
-                        val shorts = input.asShortBuffer()
-                        val n = minOf(count, shorts.remaining())
-                        shorts.put(mixed, 0, n)
-                        codec.queueInputBuffer(index, 0, n * 2, samplesSent * 1_000_000L / 48_000L, 0)
-                        samplesSent += n
-                        queued = true
+                    } else if (got < BLOCK) {
+                        vtx.fill(0f, got.coerceAtLeast(0), BLOCK)
                     }
                 }
-            } catch (e: Exception) {
-                if (running) error = e
+
+                for (i in 0 until BLOCK) {
+                    val left = if (source.usesDevice && i < deviceCount) device[i] / 32768f * deviceGain else 0f
+                    val right = if (source.usesVtx) vtx[i] * vtxGain else 0f
+                    stereo[i * 2] = (left.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                    stereo[i * 2 + 1] = (right.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+                }
+
+                val countedNs = samplesSent * 1_000_000_000L / RATE
+                val heardAtNs = if (mic != null &&
+                    mic.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS) {
+                    timestamp.nanoTime - BLOCK.toLong() * 1_000_000_000L / RATE
+                } else System.nanoTime() - BLOCK.toLong() * 1_000_000_000L / RATE
+                clock.heard(countedNs, heardAtNs)
+
+                var queued = false
+                while (running && !queued) {
+                    val index = audioCodec.dequeueInputBuffer(20_000)
+                    if (index < 0) continue
+                    val input = checkNotNull(audioCodec.getInputBuffer(index))
+                    input.clear()
+                    input.order(ByteOrder.LITTLE_ENDIAN)
+                    val shorts = input.asShortBuffer()
+                    val n = minOf(BLOCK, shorts.remaining() / 2)
+                    shorts.put(stereo, 0, n * 2)
+                    audioCodec.queueInputBuffer(index, 0, n * 4, samplesSent * 1_000_000L / RATE, 0)
+                    samplesSent += n
+                    queued = true
+                }
+                nextBlockNs += BLOCK.toLong() * 1_000_000_000L / RATE
+            }
+        } catch (e: Exception) {
+            if (running) {
+                failed = true
+                Log.w("fpvDROID", "DVR: audio capture stopped", e)
             }
         }
     }
 
-    /** Stops capture and optionally queues AAC input EOS. Safe to call again from failure cleanup. */
-    fun stop(codec: MediaCodec, signalEos: Boolean = true) {
-        if (!running && eosSent) return
+    /** Wait until the AAC encoder exposes its output format and at least one output frame. */
+    override fun ready(): Boolean = safe {
+        val deadline = SystemClock.elapsedRealtime() + START_TIMEOUT_MS
+        while (!formatReady && running && SystemClock.elapsedRealtime() < deadline) take(20_000)
+        check(formatReady) { "DVR audio encoder did not become ready" }
+    } && !failed
+
+    override fun joinTo(mux: MediaMuxer) = safe {
+        if (!formatReady) ready()
+        check(formatReady) { "DVR audio format is unavailable" }
+        track = mux.addTrack(checkNotNull(codec).outputFormat)
+        this.mux = mux
+    }
+
+    /** Drain encoded AAC frames and write only those no later than the last video picture. */
+    override fun upTo(pictureUs: Long) {
+        safe {
+            while (take(0)) { }
+            if (pictureUs >= 0) frames.upTo(pictureUs, ::write)
+        }
+    }
+
+    override fun end(pictureUs: Long) {
+        safe {
+            stopInput()
+            val deadline = SystemClock.elapsedRealtime() + EOS_TIMEOUT_MS
+            var ended = false
+            while (!ended && SystemClock.elapsedRealtime() < deadline) {
+                val index = checkNotNull(codec).dequeueOutputBuffer(info, 20_000)
+                when {
+                    index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> formatReady = true
+                    index >= 0 -> {
+                        if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                            val bytes = ByteArray(info.size)
+                            checkNotNull(codec!!.getOutputBuffer(index)).get(bytes)
+                            frames.add(SoundFrame(bytes, info.presentationTimeUs + clock.aheadNs / 1000))
+                        }
+                        ended = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                        codec!!.releaseOutputBuffer(index, false)
+                    }
+                }
+            }
+            check(ended) { "Timed out finishing DVR audio" }
+            if (pictureUs >= 0) {
+                frames.upTo(pictureUs, ::write)
+                frames.end(pictureUs, ::write)
+            }
+        }
+        close()
+    }
+
+    private fun take(waitUs: Long): Boolean {
+        val c = codec ?: return false
+        val index = c.dequeueOutputBuffer(info, waitUs)
+        when {
+            index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> formatReady = true
+            index >= 0 -> {
+                if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                    val bytes = ByteArray(info.size)
+                    checkNotNull(c.getOutputBuffer(index)).get(bytes)
+                    frames.add(SoundFrame(bytes, info.presentationTimeUs + clock.aheadNs / 1000))
+                }
+                c.releaseOutputBuffer(index, false)
+            }
+        }
+        return index != MediaCodec.INFO_TRY_AGAIN_LATER
+    }
+
+    private fun write(data: ByteArray, us: Long) {
+        val output = mux ?: return
+        info.set(0, data.size, us, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+        output.writeSampleData(track, java.nio.ByteBuffer.wrap(data), info)
+    }
+
+    private inline fun safe(work: () -> Unit): Boolean {
+        if (failed) return false
+        return try { work(); true } catch (e: Exception) {
+            failed = true
+            Log.w("fpvDROID", "DVR: audio track failed", e)
+            false
+        }
+    }
+
+    private fun stopInput() {
+        if (!running && eosQueued) return
         running = false
         try { recorder?.stop() } catch (_: Exception) {}
         worker?.interrupt()
@@ -221,34 +305,54 @@ internal class DvrAudioInput(
         worker = null
         recorder?.release()
         recorder = null
-        if (source.usesVtx) engine.setDvrAudioEnabled(false)
-        if (signalEos && !eosSent && eosWorker == null) {
-            // Queue EOS on a separate worker: the muxer thread must keep draining AAC output while
-            // the encoder waits for an input slot, otherwise a full output queue can deadlock shutdown.
+        if (audioEnabled) {
+            engine.setDvrAudioEnabled(false)
+            audioEnabled = false
+        }
+        if (!eosQueued) {
             eosWorker = thread(name = "DVR audio EOS", isDaemon = true) {
                 try {
                     var index = -1
-                    val deadline = SystemClock.elapsedRealtime() + 5000
-                    while (index < 0 && SystemClock.elapsedRealtime() < deadline &&
-                        !Thread.currentThread().isInterrupted) {
-                        index = codec.dequeueInputBuffer(10_000)
-                    }
+                    val deadline = SystemClock.elapsedRealtime() + EOS_TIMEOUT_MS
+                    while (index < 0 && SystemClock.elapsedRealtime() < deadline) index = checkNotNull(codec).dequeueInputBuffer(10_000)
                     check(index >= 0) { "Timed out finishing DVR audio input" }
-                    codec.queueInputBuffer(index, 0, 0, samplesSent * 1_000_000L / 48_000L,
-                        MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                    eosSent = true
+                    checkNotNull(codec).queueInputBuffer(index, 0, 0,
+                        samplesSent * 1_000_000L / RATE, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    eosQueued = true
                 } catch (e: Exception) {
-                    error = e
+                    failed = true
+                    Log.w("fpvDROID", "DVR: audio EOS failed", e)
                 }
             }
-        } else if (!signalEos) {
-            eosWorker?.interrupt()
-            eosWorker?.join(1000)
         }
     }
 
-    private fun checkNotError(n: Int): Int {
-        check(n >= 0) { "Device audio capture failed ($n)" }
-        return n
+    override fun close() {
+        stopInput()
+        eosWorker?.join(1000)
+        runCatching { recorder?.release() }
+        recorder = null
+        runCatching { codec?.stop() }
+        runCatching { codec?.release() }
+        codec = null
+    }
+
+    companion object {
+        private const val RATE = 48_000
+        private const val BLOCK = 480
+        private const val FIFO_SIZE = 4_800
+        private const val BIT_RATE = 128_000
+        private const val START_TIMEOUT_MS = 2_000L
+        private const val EOS_TIMEOUT_MS = 5_000L
+
+        fun start(context: Context, engine: Engine, source: DvrAudioSource): DvrAudioInput? {
+            if (source == DvrAudioSource.OFF) return null
+            return try {
+                DvrAudioInput(context, engine, source).also { it.start() }
+            } catch (e: Exception) {
+                Log.w("fpvDROID", "DVR: cannot start audio source $source", e)
+                null
+            }
+        }
     }
 }
