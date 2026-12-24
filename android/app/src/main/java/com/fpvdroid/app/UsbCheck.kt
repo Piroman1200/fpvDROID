@@ -191,7 +191,8 @@ internal class UsbCheck(private val context: Context, private val engine: Engine
             // Snapshot the verdict now, but wait for the already-started phone reads before copying events into the report.
             val words = if (wasUp) UsbVerdict(context.resources, rates, hot, settings.diversity == Diversity.COMBINE, linkNow()).words()
                         else withoutRadio()
-            val completedRates = rates.toList()
+            // With no radio session there are no measured rate figures to report; keep the link diagnosis/events only.
+            val completedRates = if (wasUp) rates.toList() else emptyList()
             val finishSave = {
                 save(words, completedRates)
                 over()
