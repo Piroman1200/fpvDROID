@@ -104,6 +104,7 @@ class Settings(private val prefs: SharedPreferences) {
     var scale by pref("scale", 1f)                           // SCALE_MIN..SCALE_MAX
     var goggles by pref("goggles", false)
     var infoDetail by pref("info_detail", InfoDetail.FULL)   // the full-screen picture's figures
+    var fullscreenIqCapture by pref("fullscreen_iq_capture", false) // the optional IQ capture shortcut on the picture
     // goggles: their own size, in place of scale, and the pictures lined up with their lenses (-1..1, 0 in the middle)
     var gogglesScale by pref("goggles_scale", 1f)            // SCALE_MIN..SCALE_MAX
     var eyeSpacing by pref("eye_spacing", 0f)                // pictures apart .. together: ±EYE_SHIFT_MAX of the width
