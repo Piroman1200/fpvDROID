@@ -6,9 +6,12 @@ import android.media.AudioTrack
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-/** Positive backlog error speeds the producer so the native PCM queue drains; negative slows it. */
+/**
+ * Returns the producer-rate correction in ppm. Positive values produce more PCM samples; therefore a
+ * queue above its target must receive a negative correction so it can drain.
+ */
 internal fun audioRateCorrectionPpm(queued: Int, target: Int, integral: Double): Float =
-    (((queued.toDouble() - target.toDouble()) * 0.035 + integral).coerceIn(-500.0, 500.0)).toFloat()
+    (((target.toDouble() - queued.toDouble()) * 0.035 + integral).coerceIn(-500.0, 500.0)).toFloat()
 
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
@@ -74,10 +77,11 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                             at += n
                         }
                     } else Thread.sleep(3)
-                    // Slow PI correction holds the native FIFO near 60 ms without unbounded latency.
-                    val error = (engine.audioQueued() - 2880).toDouble()
+                    // PI feedback: excess queued PCM slows production; a low queue speeds it up.
+                    val queued = engine.audioQueued()
+                    val error = (2880 - queued).toDouble()
                     integral = (integral + error * 0.000002).coerceIn(-250.0, 250.0)
-                    engine.setAudioRatePpm(audioRateCorrectionPpm(engine.audioQueued(), 2880, integral))
+                    engine.setAudioRatePpm(audioRateCorrectionPpm(queued, 2880, integral))
                 }
             } catch (_: InterruptedException) {
                 if (generation == myGeneration) running = false
