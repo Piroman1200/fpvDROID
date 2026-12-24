@@ -26,6 +26,7 @@ def extract_lane(raw: bytes, lane: str, destination: pathlib.Path):
         raise ValueError(f"unsupported lane: {lane}")
     records = samples = 0
     generation = sequence = sample_rate = shift_hz = None
+    gaps = 0
     offset = 0
     with destination.open("wb") as output:
         while offset < len(raw):
@@ -46,7 +47,7 @@ def extract_lane(raw: bytes, lane: str, destination: pathlib.Path):
             elif rate != sample_rate or shift != shift_hz:
                 raise ValueError("capture changes sample rate or tuned shift")
             if generation is not None and (record_generation != generation or record_sequence != sequence + 1):
-                raise ValueError(f"record discontinuity at record {records}")
+                gaps += 1
             generation, sequence = record_generation, record_sequence
             count = payload_size // 8
             block = bytearray(count * 4)
@@ -64,7 +65,7 @@ def extract_lane(raw: bytes, lane: str, destination: pathlib.Path):
             offset = end
     if not records or not samples:
         raise ValueError("SDFP capture contains no samples")
-    return records, samples, float(sample_rate), float(shift_hz)
+    return records, samples, gaps, float(sample_rate), float(shift_hz)
 
 def replay(executable: pathlib.Path, recording: pathlib.Path, rate: float,
            shift: float, cnr: float, sparkle: bool):
@@ -123,8 +124,8 @@ def main():
         lanes = ("A", "B") if args.lane == "both" else (args.lane,)
         for lane in lanes:
             recording = root / f"lane-{lane}.cs16"
-            records, samples, rate, shift = extract_lane(raw, lane, recording)
-            print(f"RX {lane}: {records} SDFP records, {samples:,} samples, "
+            records, samples, gaps, rate, shift = extract_lane(raw, lane, recording)
+            print(f"RX {lane}: {records} SDFP records, {samples:,} samples, {gaps} record gaps, "
                   f"{rate / 1e6:.3f} MS/s, shift {shift / 1e6:+.3f} MHz")
             for cnr in levels:
                 off, off_frames, width, height = replay(args.kp_replay, recording, rate, shift, cnr, False)
