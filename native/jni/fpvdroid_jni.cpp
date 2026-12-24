@@ -66,6 +66,16 @@ public:
   }
   int read(float *p, size_t n) {
     std::lock_guard<std::mutex> l(m);
+    // A long DSP/player stall must not turn into seconds of delayed speech. If the
+    // producer has accumulated >120 ms, discard the oldest samples back to 60 ms.
+    constexpr size_t kStaleWatermark = 5760;  // 120 ms at 48 kHz
+    constexpr size_t kRecoveryDepth = 2880;    // 60 ms at 48 kHz
+    if (size > kStaleWatermark) {
+      const size_t stale = size - kRecoveryDepth;
+      head = (head + stale) % kCapacity;
+      size -= stale;
+      dropped += stale;
+    }
     const size_t take = std::min(n, size);
     for (size_t i = 0; i < take; ++i) p[i] = data[(head + i) % kCapacity];
     head = (head + take) % kCapacity; size -= take;
@@ -222,6 +232,8 @@ JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_open(JNIEnv *env, jclass,
     g_radio->close();  // open() would; before the environment changes, so that none of its threads is reading it
     apply_env();
     g_radio->open(fd);
+    // open() may have allowed a final callback from the previous DSP lifetime.
+    invalidate_live_audio();
     return env->NewStringUTF("");
   } catch (const std::exception &e) {
     KP_LOGE("open failed: %s", e.what());
@@ -248,6 +260,9 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_scan(JNIEnv *, jclass, jdoub
   end_dvr_clip();
   invalidate_live_audio();
   if (g_radio) g_radio->scan(prefer_hz, hdzero ? Kind::Hdz : Kind::Analog);
+  // Mode changes are asynchronous with respect to the DSP callback; clear once more
+  // after the radio has accepted the transition to catch an in-flight old block.
+  invalidate_live_audio();
   if (g_screen) g_screen->clear();
 }
 
@@ -257,6 +272,7 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_watch(JNIEnv *, jclass, jdou
   if (fresh) end_dvr_clip();
   invalidate_live_audio();
   if (g_radio) g_radio->watch(hz, hdzero ? Kind::Hdz : Kind::Analog);
+  invalidate_live_audio();
   if (fresh && g_screen) g_screen->clear();
 }
 
@@ -264,6 +280,7 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_idle(JNIEnv *, jclass) {
   end_dvr_clip();
   invalidate_live_audio();
   if (g_radio) g_radio->idle();
+  invalidate_live_audio();
 }
 
 // The Spectrum tab: no picture while it sweeps, so the preview shows the channel's card (as in a scan), not a
@@ -272,6 +289,7 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_sweep(JNIEnv *, jclass, jdou
   end_dvr_clip();
   invalidate_live_audio();
   if (g_radio) g_radio->sweep(lo_hz, hi_hz);
+  invalidate_live_audio();
   if (g_screen) g_screen->clear();
 }
 
@@ -284,6 +302,7 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_streamTest(JNIEnv *, jclass,
   end_dvr_clip();
   invalidate_live_audio();
   if (g_radio) g_radio->stream_test(rate_sel, seconds);
+  invalidate_live_audio();
 }
 
 // The setters that return a jboolean: true when the radio says a watch must be started again to have the change.
@@ -470,6 +489,7 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setDebugEnv(JNIEnv *env, jcl
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setAudioEnabled(JNIEnv *, jclass, jboolean on) {
   invalidate_live_audio(); g_live_audio_enabled.store(on, std::memory_order_relaxed);
   if (g_radio) g_radio->set_audio_enabled(on || g_dvr_audio_enabled.load(std::memory_order_relaxed));
+  if (!on) invalidate_live_audio();
 }
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setDvrAudioEnabled(JNIEnv *, jclass, jboolean on) {
   g_dvr_audio_pcm.clear(); g_dvr_audio_enabled.store(on, std::memory_order_relaxed);
