@@ -552,7 +552,8 @@ static void a_carrier_at_the_dc_point() {
 // disabled path leaves no mask. The same marks should survive the ARM64 half-float demodulator.
 static void sparkle_detector_marks_clicks() {
   constexpr double fs = 40e6;
-  auto x = carrier(fs, 65536, 7.0, [](size_t) { return 0.3; });
+  const auto clean = carrier(fs, 65536, 7.0, [](size_t) { return 0.3; });
+  auto x = clean;
   int injected = 0;
   for (size_t at = 2048; at + 48 < x.size(); at += 4096) {
     for (int j = 0; j < 48; j++) {
@@ -567,6 +568,11 @@ static void sparkle_detector_marks_clicks() {
   o.half_floats = false;
   PictureOpts p;
   p.sparkle_repair = true;
+  FrontEnd clean_fe(fs, 7e6, [](const Frame &) {}, o, p);
+  Demodulated clean_out;
+  clean_fe.demod(clean.data(), clean.size(), clean_out);
+  CHECK(std::count(clean_out.bad.begin(), clean_out.bad.end(), uint8_t{1}) == 0);
+
   FrontEnd floats(fs, 7e6, [](const Frame &) {}, o, p);
   Demodulated a;
   floats.demod(x.data(), x.size(), a);
@@ -575,10 +581,15 @@ static void sparkle_detector_marks_clicks() {
   CHECK(a.bad.size() == a.d.size() && float_marks > 0);
 
   p.sparkle_repair = false;
-  FrontEnd off(fs, 7e6, [](const Frame &) {}, o, p);
+  floats.set_picture(p);
   Demodulated disabled;
-  off.demod(x.data(), x.size(), disabled);
+  floats.demod(x.data(), x.size(), disabled);
   CHECK(disabled.bad.empty());
+  p.sparkle_repair = true;
+  floats.set_picture(p);
+  Demodulated reenabled;
+  floats.demod(x.data(), x.size(), reenabled);
+  CHECK(std::count(reenabled.bad.begin(), reenabled.bad.end(), uint8_t{1}) > 0);
 
 #if defined(__aarch64__)
   if (half::cpu_has_fp16()) {
@@ -609,7 +620,6 @@ int main() {
     g_half = in16;
     if (std::getenv("KP_TEST_VERBOSE")) std::printf("---- in %s floats\n", in16 ? "16-bit" : "32-bit");
     a_carrier_reads_its_distance();
-    sparkle_detector_marks_clicks();
     a_tuning_between_the_tables_frequencies();
     a_moving_carrier_is_followed();
     the_stream_cut_anywhere();
@@ -623,6 +633,7 @@ int main() {
     samples_of_another_size();
   }
   g_half = false;
+  sparkle_detector_marks_clicks();
   if (half::cpu_has_fp16()) {
     sixteen_bits_read_as_thirty_two();
 #if defined(__aarch64__)

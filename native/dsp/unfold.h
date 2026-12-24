@@ -45,7 +45,8 @@ public:
   explicit Unfolder(double carrier = 0);
   // The next n samples of the stream, after `lost` that are missing: kUp * (lost + n) samples of discriminator output
   // are put at the end of out, the lost ones' among them (holes: where, in out, for the decoder to run on over).
-  void push(const cf *x, size_t n, size_t lost, std::vector<float> &out, std::vector<Demodulated::Stretch> &holes);
+  void push(const cf *x, size_t n, size_t lost, std::vector<float> &out, std::vector<Demodulated::Stretch> &holes,
+            std::vector<float> *envelope = nullptr);
   // Where in the output the stream's samples [from, to) come out: that much late, and as far on as the interpolator
   // reaches.
   static Demodulated::Stretch reached(size_t from, size_t to) {
@@ -72,12 +73,13 @@ private:
   void line();
   void settle(size_t from, size_t to, size_t length);
   void raw(size_t to);
-  void emit(size_t to, std::vector<float> &out);
+  void emit(size_t to, std::vector<float> &out, std::vector<float> *envelope);
   void trim();
 
   // the stream from its sample _base on: its folded frequency (MHz, -2.5..2.5) and the same as a unit vector
   std::vector<float> _d, _zr, _zi;
   std::vector<float> _v;  // ... unfolded, as far as _done
+  std::vector<float> _amp;  // raw-IQ power aligned with _d, only retained while Sparkle repair is enabled
   size_t _base = 0, _done = 0, _sent = 0;
   cf _prev{1, 0};
   std::vector<Demodulated::Stretch> _holes;  // samples of the stream that are missing, by their place in it

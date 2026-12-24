@@ -60,17 +60,19 @@ void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::v
   constexpr double kSlipTurns = 0.7;
   if (env.empty() || out.bad.size() != out.d.size()) return;
   double mean = 0;
-  for (float e : env) mean += e;
-  mean /= static_cast<double>(env.size());
+  size_t valid = 0;
+  for (float e : env) if (e >= 0) mean += e, ++valid;
+  if (!valid) { std::fill(out.bad.begin(), out.bad.end(), 0); return; }
+  mean /= static_cast<double>(valid);
   reference = reference <= 0 ? static_cast<float>(mean) : reference + 0.1f * (static_cast<float>(mean) - reference);
   const float threshold = kDip * reference;
   const size_t count = std::min({env.size(), slip.size(), out.bad.size()});
   const double turns_per_sample = 1e6 / kDecoderFs;
   std::fill(out.bad.begin(), out.bad.end(), 0);
   for (size_t i = 0; i < count;) {
-    if (env[i] >= threshold) { ++i; continue; }
+    if (env[i] < 0 || env[i] >= threshold) { ++i; continue; }
     size_t j = i;
-    while (j < count && env[j] < threshold) ++j;
+    while (j < count && env[j] >= 0 && env[j] < threshold) ++j;
     const size_t a = i >= kWiden ? i - kWiden : 0;
     const size_t b = std::min(count, j + kWiden);
     bool click = true;  // A block-edge dip has no complete phase context.
@@ -324,21 +326,24 @@ private:
   // From the mixed stream at 20 MS/s to its frequency: n samples at y, with kBefore of what came before them in front.
   // With a channel filter to come in, the output is late by as much as that and what follows the carrier behind it make
   // it, whether they are in or not: so the picture does not step sideways when they come in.
-  void evidence(IqAt<T> x, int n, size_t offset) {
+  void evidence(IqAt<T> x, int n, size_t offset, const float *plain_slip = nullptr) {
     if (!_repair) return;
     for (int i = 0; i < n; ++i) {
       const float r = N::value(x.r[i]), q = N::value(x.q[i]);
       _env[offset + static_cast<size_t>(i)] = r * r + q * q;
     }
-    const float zero_mhz = _zero_mhz;
-    discriminate<N>(x.r, x.q, n, _k, [=](int) KP_LANE_FN { return all4(zero_mhz); }, _slip.data() + offset);
+    if (plain_slip) std::copy_n(plain_slip, n, _slip.data() + offset);
+    else {
+      const float zero_mhz = _zero_mhz;
+      discriminate<N>(x.r, x.q, n, _k, [=](int) KP_LANE_FN { return all4(zero_mhz); }, _slip.data() + offset);
+    }
   }
 
   void detect(IqAt<T> y, int n, float *out, size_t offset) {
     const float zero_mhz = _zero_mhz;
     const auto plain = [=, this](IqAt<T> x) {
       discriminate<N>(x.r, x.q, n, _k, [=](int) KP_LANE_FN { return all4(zero_mhz); }, out);
-      evidence(x, n, offset);
+      evidence(x, n, offset, out);
     };
     if (!_chan) return plain(y);
     _chan->look(y.r, y.q, n);  // (now and then, the spectrum: where the carrier goes)
@@ -402,21 +407,21 @@ public:
     out.cut = {}, out.t_end = 0;
     const bool torn = cut.torn();
     if (torn) _unfold.restart(), out.cut = cut;
-    _unfold.push(x.iq, x.n, torn ? 0 : cut.lost / Unfolder::kUp, out.d, out.holes);
-    for (float &d : out.d) d -= _shift_mhz;
     const bool repair = _sparkle_repair && _sparkle_repair->load(std::memory_order_relaxed);
-    if (repair && !x.half && x.n > 0 && !out.d.empty()) {
+    if (repair) {
+      _env.clear();
+      _unfold.push(x.iq, x.n, torn ? 0 : cut.lost / Unfolder::kUp, out.d, out.holes, &_env);
+    } else {
+      _env.clear();
+      _unfold.push(x.iq, x.n, torn ? 0 : cut.lost / Unfolder::kUp, out.d, out.holes);
+    }
+    for (float &d : out.d) d -= _shift_mhz;
+    if (repair && _env.size() == out.d.size() && !out.d.empty()) {
       out.bad.assign(out.d.size(), 0);
-      _env.resize(out.d.size());
       _slip = out.d;
-      for (size_t i = 0; i < out.d.size(); ++i) {
-        const cf sample = x.iq[std::min(x.n - 1, i / Unfolder::kUp)];
-        _env[i] = std::norm(sample);
-      }
       mark_sparkles(out, _env, _slip, _env_ref);
     } else {
       out.bad.clear();
-      _env.clear();
       _slip.clear();
       if (!repair) _env_ref = 0;
     }
