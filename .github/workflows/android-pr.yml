@@ -21,6 +21,7 @@ jobs:
     outputs:
       android: ${{ steps.filter.outputs.android }}
       decoders: ${{ steps.filter.outputs.decoders }}
+      web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: dorny/paths-filter@v3
         id: filter
@@ -34,6 +35,14 @@ jobs:
               - 'shell.nix'
               - 'flake.nix'
               - 'flake.lock'
+              - '.github/workflows/android-pr.yml'
+            web:
+              - 'web/**'
+              - 'scripts/build-web.sh'
+              - 'shell.nix'
+              - 'flake.nix'
+              - 'flake.lock'
+              - 'third_party/**'
               - '.github/workflows/android-pr.yml'
             decoders:
               - 'native/dsp/**'
@@ -102,3 +111,23 @@ jobs:
           examples/decode_analog 0 < analog.cs16 > /dev/null
           build/kp_gen hdzero --hdz --mhz 5770 --seconds 0.5
           examples/decode_hdzero 0 < hdzero.cs16 > /dev/null
+
+  web:
+    needs: changes
+    if: ${{ needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Submodules
+        run: |
+          git submodule update --init third_party/libusb third_party/wifi-sdr
+          git -C third_party/wifi-sdr submodule update --init external/devourer
+
+      - uses: cachix/install-nix-action@v31
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+
+      - name: Build WebAssembly application
+        run: nix-shell --arg web true --run scripts/build-web.sh
