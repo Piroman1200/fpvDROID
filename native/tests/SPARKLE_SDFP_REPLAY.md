@@ -25,7 +25,7 @@ python3 native/tools/sparkle_sdfp_replay.py \
 
 For each lane and CNR, the script runs the same recording twice through kp_replay: once with Sparkle Repair OFF and once ON. kp_replay injects seeded complex IQ noise at the requested carrier-to-noise ratio, so each OFF/ON pair sees identical noise. The ON run enables the production PictureOpts::sparkle_repair path.
 
-The report includes decoder frame count and the number of RGB pixels changed by repair. A nonzero pixel delta proves that detection reached the output path; it does not by itself prove that every changed pixel was correctly repaired. Use --require-change when a nonzero delta is an acceptance requirement.
+The report includes decoder frame count and the number of RGB pixels changed by repair. With --output-dir, the raw RGBX frame streams for each OFF/ON pair are preserved for visual inspection. A nonzero pixel delta proves that detection reached the output path; it does not by itself prove that every changed pixel was correctly repaired. Use --require-change when a nonzero delta is an acceptance requirement.
 
 ## Interpretation
 
