@@ -326,10 +326,13 @@ private:
   // From the mixed stream at 20 MS/s to its frequency: n samples at y, with kBefore of what came before them in front.
   // With a channel filter to come in, the output is late by as much as that and what follows the carrier behind it make
   // it, whether they are in or not: so the picture does not step sideways when they come in.
-  void evidence(IqAt<T> x, int n, size_t offset, const float *plain_slip = nullptr) {
+  void evidence(IqAt<T> x, IqAt<T> envelope, int n, size_t offset, const float *plain_slip = nullptr) {
     if (!_repair) return;
+    // The channel FIR can spread a short amplitude collapse across neighbouring samples. Keep
+    // envelope evidence from the pre-FIR stream, while measuring phase on the filtered stream
+    // that feeds the carrier follower. Both views have the same output-sample alignment.
     for (int i = 0; i < n; ++i) {
-      const float r = N::value(x.r[i]), q = N::value(x.q[i]);
+      const float r = N::value(envelope.r[i]), q = N::value(envelope.q[i]);
       _env[offset + static_cast<size_t>(i)] = r * r + q * q;
     }
     if (plain_slip) std::copy_n(plain_slip, n, _slip.data() + offset);
@@ -343,7 +346,7 @@ private:
     const float zero_mhz = _zero_mhz;
     const auto plain = [=, this](IqAt<T> x) {
       discriminate<N>(x.r, x.q, n, _k, [=](int) KP_LANE_FN { return all4(zero_mhz); }, out);
-      evidence(x, n, offset, out);
+      evidence(x, x, n, offset, out);
     };
     if (!_chan) return plain(y);
     _chan->look(y.r, y.q, n);  // (now and then, the spectrum: where the carrier goes)
@@ -363,7 +366,7 @@ private:
     _fir.run(y.q, n, fq);
     const IqAt<T> f = {fr, fq};
     if (_follow.period > 0) {
-      evidence(f.back(kTrackDelay), n, offset);  // before the carrier follower removes the phase excursion
+      evidence(f.back(kTrackDelay), late.back(kTrackDelay), n, offset);  // raw envelope, pre-follower phase excursion
       _track.demod(f, late, n, _follow, zero_mhz, out);
     } else plain(f.back(kTrackDelay));
   }
