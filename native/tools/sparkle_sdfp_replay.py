@@ -105,6 +105,8 @@ def main():
     parser.add_argument("--lane", choices=("A", "B", "both"), default="both")
     parser.add_argument("--cnr", default="11,9,7,5",
                         help="comma-separated injected IQ carrier/noise ratios in dB")
+    parser.add_argument("--output-dir", type=pathlib.Path,
+                        help="save OFF/ON RGBX frame streams for visual inspection")
     parser.add_argument("--require-change", action="store_true",
                         help="fail if repair changes no decoded pixels at any tested CNR")
     args = parser.parse_args()
@@ -119,6 +121,8 @@ def main():
         except KeyError as exc:
             raise SystemExit("diagnostic ZIP has no dongle-output.bin") from exc
     any_change = False
+    if args.output_dir:
+        args.output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sparkle-sdfp-") as temp:
         root = pathlib.Path(temp)
         lanes = ("A", "B") if args.lane == "both" else (args.lane,)
@@ -134,6 +138,10 @@ def main():
                     raise RuntimeError(f"RX {lane} at {cnr:g} dB: repair changed frame geometry")
                 changed = changed_pixels(off, on)
                 any_change |= changed > 0
+                if args.output_dir:
+                    stem = f"rx-{lane}-{cnr:g}dB"
+                    (args.output_dir / f"{stem}-off.rgb0").write_bytes(off)
+                    (args.output_dir / f"{stem}-on.rgb0").write_bytes(on)
                 print(f"  {cnr:>4g} dB: {off_frames} frames {width}x{height}; "
                       f"{changed:,} pixels changed by repair")
                 if changed == 0:
