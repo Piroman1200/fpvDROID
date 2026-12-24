@@ -14,6 +14,18 @@ Feature branches are temporary isolation for implementation and review, not long
 4. **Test together:** use `main` as the combined integration baseline. Run cross-feature, device, replay and hardware tests against the merged commit as applicable.
 5. **Correct regressions:** if integration testing finds a defect, create a focused follow-up branch and PR targeting `main`; verify and merge that fix using the same process.
 
+## Change-aware validation
+
+Run automated checks according to the code and behaviour changed by the PR, not as an unconditional full-repository test matrix. A suite may be skipped only when the diff does not touch its code or dependencies.
+
+- UI-only changes must not run native decoder tests.
+- Changes under `native/dsp/` must run the native decoder build, CTest suite and decoder smoke tests.
+- Changes to a workflow must run or otherwise validate the workflow configuration it changes.
+- Shared build configuration, toolchain, or dependency changes must run every suite that depends on that configuration.
+- When a change crosses areas, run the union of the relevant suites.
+
+Implement selection with explicit GitHub Actions path filters or equivalent change detection. Do not delete test sources or weaken relevant assertions to reduce CI time.
+
 ## What must pass before merge
 
 - The change is implemented to the agreed software scope; no known, actionable source defect is being deferred just to merge.
