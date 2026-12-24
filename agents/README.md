@@ -11,7 +11,7 @@ Read [`AGENTS.md`](../AGENTS.md) before starting. It is the authoritative source
 5. **Verify:** rerun the full required matrix on the final exact commit SHA. Separate source defects from verified service/environment or hardware blockers.
 6. **Handoff:** report checklist, changed paths, commit SHA, exact tests/results, fixes, blockers and next action using the format in [`AGENTS.md`](../AGENTS.md).
 
-Targeted builds during implementation are encouraged to catch structural mistakes early. They do not replace the feature-complete phase or final stabilization pass. Never weaken checks to make CI green.
+Targeted builds during implementation are encouraged to catch structural mistakes early. They do not replace final stabilization. CI should run only suites relevant to the changed paths and affected behaviour: for example, UI-only PRs must not run native decoder tests, while `native/dsp/` changes must run the decoder build, tests and smoke tests. Do not remove or weaken relevant checks to make CI green.
 
 ## Roles
 

@@ -21,12 +21,12 @@ Use two deliberate phases for each task. Do not spend the task polishing isolate
 A quick compile or targeted test during implementation is encouraged to catch structural mistakes early. It does not replace the feature-complete phase or justify broad polishing while agreed features remain missing.
 
 ### Phase B — Stabilize until checks pass
-1. Once the agreed feature checklist is implemented, run the full relevant validation matrix: formatting/lint, build, unit tests, integration/replay tests, sanitizers, platform builds and packaging as applicable.
+1. Once the agreed feature checklist is implemented, select the validation matrix by the files and behaviour changed. Run all checks relevant to the change, but do not run unrelated suites. For example, UI-only changes must not trigger native decoder tests; changes under `native/dsp/` must run the decoder build, CTest suite and decoder smoke tests. Keep the selection rules explicit in CI so a skipped suite means “not affected”, not “ignored”.
 2. Fix failures instead of merely reporting them. Classify each as a source defect, test defect, environment/service failure, flaky test or external dependency issue.
 3. After each fix, rerun the failing check and relevant regressions. Then rerun the complete required matrix on the final exact commit.
 4. Continue the fix-and-rerun loop until all applicable checks pass. Do not stop at the first diagnosable and fixable error.
 5. If a check is blocked by a verified external issue (service, credentials, hardware or upstream dependency), finish all other work, retry when reasonable, capture exact evidence and state the blocker. Do not call the task fully validated.
-6. Never weaken, delete, skip or relax tests, compiler warnings, sanitizers or CI requirements merely to get a green result. Change a test only when its expectation is demonstrably wrong, and explain why.
+6. Never weaken, delete or relax a relevant test, compiler warning, sanitizer or CI requirement merely to get a green result. Tests outside the affected dependency area should not run for that PR; document and automate this selection with path filters or equivalent change detection. Change a test only when its expectation is demonstrably wrong, and explain why.
 7. Validate the final commit SHA, not an earlier head. Report which checks ran on that exact SHA.
 
 ## 3. Engineering priorities
