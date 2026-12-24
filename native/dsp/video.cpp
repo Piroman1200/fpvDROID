@@ -777,8 +777,6 @@ private:
     const int64_t s0 = static_cast<int64_t>(ls + a0) - 16;
     const int64_t s1 = static_cast<int64_t>(ls + a0 + aw) + 16;
     if (s0 < 1 || !R.has(s0 - 1, s1 + 1)) return false;
-    // Keep the repair footprint tight so adjacent valid detail is not needlessly marked.
-    constexpr int64_t kReach = 6;
     int64_t damaged = 0;
     for (int x = 0; x < kPictureWidth; ++x) {
       const double centre = ls + a0 + (static_cast<double>(x) + 0.5) * step;
