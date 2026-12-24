@@ -3,6 +3,7 @@
 #include "video.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -132,6 +133,11 @@ public:
       snap = filt;
       snap_at = n;
       piece_rings = rings_due(pn);
+      const size_t block_from = to - cnt;
+      if (pic.sparkle_repair && b.bad.size() >= block_from + pn)
+        R.put_bad(n, b.bad.data() + block_from, pn);
+      else
+        R.clear_bad(n, pn);
       if (pic.hold_torn) torn.keep(n, b, to - cnt, pn, comb && piece_rings);
       float *const mb = sync_ring.piece(n);  // the sync path
       filt.run(R, d, pn, mb, comb, piece_rings);
@@ -155,6 +161,10 @@ public:
   // acquiring there is no grid to keep: the stream is taken joined over the hole, as it comes.
   void lost(uint64_t cnt) override {
     if (cnt == 0) return;
+    R.clear_bad(n, cnt);
+    bad_from = -1;
+    bad_run_too_long = false;
+    bad_rows.fill(0);
     stream_epoch++;  // (no line is combed with one on the other side of the hole)
     if (acquiring) return;
     pulses_cut();
@@ -174,6 +184,9 @@ public:
   // lines lay near enough to the old grid that nothing re-phased: until it had been wrong three times running, the
   // pictures were out of place.)
   void restarted() override {
+    bad_from = -1;
+    bad_run_too_long = false;
+    bad_rows.fill(0);
     if (acquiring) return;
     pulses_cut();
     place_lost();
@@ -261,6 +274,12 @@ private:
   double lost_from = 0, lost_to = 0;  // (samples)
   bool in_hole(double a, double b) const { return a < lost_to && b > lost_from; }  // samples [a, b) reach into it
   uint64_t lines_lost = 0;
+  std::array<uint8_t, 320> bad_rows{};
+  std::vector<uint8_t> sparkle_masks, sparkle_row_bad;
+  int64_t bad_from = -1;
+  bool bad_run_too_long = false;
+  uint64_t mend_field = ~0ull;
+  int mend_cur = -1;
   // Which of the lines before the one in hand were lost ones: bit 0 the line before it, bit 1 the one before that
   // (next_line), for the whole-line separator, which draws a line that late
   uint32_t lost_before = 0;
@@ -496,8 +515,18 @@ private:
   // The picture switches as they now stand, for the line that begins.
   void refresh_switches() {
     const bool held_before = pic.hold_torn;
+    const bool repair_before = pic.sparkle_repair;
     pic = picture.load(std::memory_order_relaxed);
     if (pic.hold_torn != held_before) torn.forget();  // (what it kept until now is not the picture's that comes)
+    if (pic.sparkle_repair != repair_before) {
+      std::fill(R.bad.begin(), R.bad.end(), 0);
+      bad_from = -1;
+      bad_run_too_long = false;
+      bad_rows.fill(0);
+      sparkle_row_bad.clear();
+      if (pic.sparkle_repair) sparkle_masks.assign(static_cast<size_t>(320) * kPictureWidth, 0);
+      else sparkle_masks.clear();
+    }
     pic_levels.set_on(pic.auto_levels);
     if (comb == pic.comb) return;
     // The whole-line separator comes on or goes off. The rings hold another kind of sample from here on
@@ -665,11 +694,19 @@ private:
     l.field = cur_field;
     const bool picture = in_picture(l.k);
     if (picture) measure_line(l, own.value_or(LevelPair{levels.tip, levels.blank}), locked);
+    if (pic.sparkle_repair) reset_mend_field();
+    const bool hit = picture && pic.sparkle_repair && patch_line(l.ls);
+    if (pic.sparkle_repair && picture && l.k >= 0 && l.k < 320) {
+      const size_t offset = static_cast<size_t>(l.k) * kPictureWidth;
+      if (sparkle_masks.size() >= offset + kPictureWidth && sparkle_row_bad.size() == kPictureWidth)
+        std::copy(sparkle_row_bad.begin(), sparkle_row_bad.end(), sparkle_masks.begin() + offset);
+      bad_rows[static_cast<size_t>(l.k)] = hit;
+    }
     // A clean signal's line that ends without an hsync is one that interference has torn. (Not where the levels have jumped,
     // the line's own being known; nor the picture's last, which may end at an equalising pulse.)
     const bool torn_line = !locked && !own && clean() && l.k < std_->window.lines - 1;
-    if (comb) comb_line(l, picture, torn_line);
-    else if (picture) notch_line(l, torn_line);
+    if (comb) comb_line(l, picture, torn_line, hit);
+    else if (picture) notch_line(l, torn_line, hit);
   }
 
   // ... a picture line, for the levels it is drawn against (its sync's, lv, or a noisy signal's), for Hold torn lines
@@ -686,10 +723,15 @@ private:
   }
 
   // ... through the notch chain: its burst out of the colour ring, and the line into its row (line_draw.h).
-  void notch_line(LineInfo &l, bool torn_line) {
+  void notch_line(LineInfo &l, bool torn_line, bool hit) {
     l.colour = colour(filt.burst(R, l.ls), torn_line);
     if (!to_draw(l.k)) return;
-    drawer.draw(row_to_draw(l.k), R, l, filt.cdel(), pic_levels.drawn());
+    uint32_t *row = row_to_draw(l.k);
+    drawer.draw(row, R, l, filt.cdel(), pic_levels.drawn());
+    if (pic.sparkle_repair) {
+      repair_sparkle_rgb(row, sparkle_row_bad.data());
+      if (!pic.strips) mend_rows(l.k, hit);
+    }
     row_drawn(l.k);
   }
 
@@ -697,14 +739,117 @@ private:
   // there. Then the line it is combed with above it is drawn (the line before it, NTSC; two before it, PAL), now
   // that this one is in. (picture: the line is one of the picture's. The separator is told of the others too: the
   // lines after the picture's last bring its last rows.)
-  void comb_line(const LineInfo &l, bool picture, bool torn_line) {
+  void comb_line(const LineInfo &l, bool picture, bool torn_line, bool hit) {
     const LineSeparator::Place at{l.field, l.k, stream_epoch, fields_seen};
     if (picture) sep->refer(colour(sep->take(R, l.ls, at, l.scale), torn_line));
     else sep->pass(at);
     const int64_t above = l.k - sep->lag();
     if (!to_draw(above)) return;
     if (was_lost(sep->lag())) sep->lost_row(l.field, above);
-    else if (sep->draw(row_to_draw(above), pic_levels.drawn())) row_drawn(above);
+    else {
+      uint32_t *row = row_to_draw(above);
+      if (sep->draw(row, pic_levels.drawn())) {
+        if (pic.sparkle_repair) {
+          const uint8_t *mask = nullptr;
+          bool row_hit = false;
+          if (above >= 0 && above < 320) {
+            const size_t offset = static_cast<size_t>(above) * kPictureWidth;
+            if (sparkle_masks.size() >= offset + kPictureWidth) mask = sparkle_masks.data() + offset;
+            row_hit = bad_rows[static_cast<size_t>(above)] != 0;
+          }
+          repair_sparkle_rgb(row, mask);
+          if (!pic.strips) mend_rows(above, row_hit);
+        }
+        row_drawn(above);
+      }
+    }
+    (void)hit;
+  }
+
+  // Map marked discriminator samples to pixels whose resampling support can include them.
+  // Apply the mask only after the final RGB row exists, so both decoder paths share the same repair stage.
+  bool patch_line(double ls) {
+    sparkle_row_bad.assign(kPictureWidth, 0);
+    const double a0 = std_->window.start_us * 1e-6 * fs;
+    const double aw = std_->window.width_us * 1e-6 * fs;
+    const double step = aw / static_cast<double>(kPictureWidth);
+    const int64_t s0 = static_cast<int64_t>(ls + a0) - 16;
+    const int64_t s1 = static_cast<int64_t>(ls + a0 + aw) + 16;
+    if (s0 < 1 || !R.has(s0 - 1, s1 + 1)) return false;
+    int64_t damaged = 0;
+    for (int x = 0; x < kPictureWidth; ++x) {
+      const double centre = ls + a0 + (static_cast<double>(x) + 0.5) * step;
+      const int64_t lo = static_cast<int64_t>(std::floor(centre - 0.5 * step)) - 11;
+      const int64_t hi = static_cast<int64_t>(std::ceil(centre + 0.5 * step)) + 11;
+      for (int64_t q = lo; q <= hi; ++q) {
+        if (R.bad[static_cast<size_t>(q) & SampleRings::mask]) {
+          sparkle_row_bad[static_cast<size_t>(x)] = 1;
+          ++damaged;
+          break;
+        }
+      }
+    }
+    return damaged > static_cast<int64_t>(kPictureWidth) * 8 / 100;
+  }
+
+  void repair_sparkle_rgb(uint32_t *row, const uint8_t *bad) {
+    if (!bad) return;
+    constexpr int kMaxRun = 64;
+    auto *px = reinterpret_cast<uint8_t *>(row);
+    for (int x = 0; x < kPictureWidth;) {
+      if (!bad[x]) { ++x; continue; }
+      const int first = x;
+      while (x < kPictureWidth && bad[x]) ++x;
+      const int last = x;
+      if (first == 0 || last == kPictureWidth || last - first > kMaxRun) continue;
+      const uint8_t *left = px + static_cast<size_t>(first - 1) * 4;
+      const uint8_t *right = px + static_cast<size_t>(last) * 4;
+      const int span = last - first + 1;
+      for (int q = first; q < last; ++q) {
+        const int offset = q - first + 1;
+        uint8_t *dst = px + static_cast<size_t>(q) * 4;
+        for (int c = 0; c < 3; ++c)
+          dst[c] = static_cast<uint8_t>((left[c] * (span - offset) + right[c] * offset + span / 2) / span);
+      }
+    }
+  }
+
+  void reset_mend_field() {
+    if (mend_field == fields_seen && mend_cur == cur_field) return;
+    mend_field = fields_seen;
+    mend_cur = cur_field;
+    bad_from = -1;
+    bad_run_too_long = false;
+    bad_rows.fill(0);
+  }
+
+  // With Vsync enabled, wait for the next clean row and mend at most three consecutive severely hit rows.
+  void mend_rows(int64_t k, bool hit) {
+    constexpr int64_t kMaxBadRows = 3;
+    reset_mend_field();
+    if (hit) {
+      if (bad_run_too_long) return;
+      if (bad_from < 0) bad_from = k;
+      else if (k - bad_from >= kMaxBadRows) {
+        bad_from = -1;
+        bad_run_too_long = true;
+      }
+      return;
+    }
+    if (!bad_run_too_long && bad_from >= 1 && k - bad_from <= kMaxBadRows) {
+      const uint8_t *top = reinterpret_cast<const uint8_t *>(out.row(bad_from - 1, false));
+      const uint8_t *bottom = reinterpret_cast<const uint8_t *>(out.row(k, false));
+      constexpr size_t row_bytes = static_cast<size_t>(kPictureWidth) * 4;
+      const int span = static_cast<int>(k - (bad_from - 1));
+      for (int64_t r = bad_from; r < k; ++r) {
+        const int wb = static_cast<int>(r - (bad_from - 1)), wt = span - wb;
+        uint8_t *dst = reinterpret_cast<uint8_t *>(out.row(r, false));
+        for (size_t x = 0; x < row_bytes; ++x)
+          dst[x] = static_cast<uint8_t>((top[x] * wt + bottom[x] * wb + span / 2) / span);
+      }
+    }
+    bad_from = -1;
+    bad_run_too_long = false;
   }
 
   // Is the signal a clean one, by the last lines' sync? (Without the hold its snr is not measured: it counts as clean.)

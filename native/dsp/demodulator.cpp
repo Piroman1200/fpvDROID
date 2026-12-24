@@ -51,6 +51,41 @@ constexpr int kHb = 19;
 constexpr float kHbEven[kHb / 2 + 1] = {0.0049797f, -0.0153659f, 0.0378224f,  -0.0885354f, 0.3120722f,
                                         0.3120722f, -0.0885354f, 0.0378224f,  -0.0153659f, 0.0049797f};
 
+
+// Detect the PlayRX-style FM click signature without changing discriminator samples. The envelope
+// reference follows slow gain changes; the signed phase area rejects ordinary low-amplitude noise.
+void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::vector<float> &slip, float &reference) {
+  constexpr float kDip = 0.12f;
+  constexpr size_t kWiden = 2;
+  constexpr double kSlipTurns = 0.7;
+  if (env.empty() || out.bad.size() != out.d.size()) return;
+  double mean = 0;
+  for (float e : env) mean += e;
+  mean /= static_cast<double>(env.size());
+  reference = reference <= 0 ? static_cast<float>(mean) : reference + 0.1f * (static_cast<float>(mean) - reference);
+  const float threshold = kDip * reference;
+  const size_t count = std::min({env.size(), slip.size(), out.bad.size()});
+  const double turns_per_sample = 1e6 / kDecoderFs;
+  std::fill(out.bad.begin(), out.bad.end(), 0);
+  for (size_t i = 0; i < count;) {
+    if (env[i] >= threshold) { ++i; continue; }
+    size_t j = i;
+    while (j < count && env[j] < threshold) ++j;
+    const size_t a = i >= kWiden ? i - kWiden : 0;
+    const size_t b = std::min(count, j + kWiden);
+    bool click = true;  // A block-edge dip has no complete phase context.
+    if (a >= 3 && b + 3 <= count) {
+      const float baseline = (slip[a - 1] + slip[a - 2] + slip[a - 3] +
+                              slip[b] + slip[b + 1] + slip[b + 2]) / 6.f;
+      double area = 0;
+      for (size_t q = a; q < b; ++q) area += static_cast<double>(slip[q] - baseline);
+      click = std::fabs(area * turns_per_sample) > kSlipTurns;
+    }
+    if (click) for (size_t q = a; q < b; ++q) out.bad[q] = 1;
+    i = j;
+  }
+}
+
 // Any stream but a folded one: chunk by chunk of up to kTab samples through its stages, in N's arithmetic.
 template <class N> class Stages final : public Demodulator {
   using T = typename N::T;
@@ -58,9 +93,10 @@ template <class N> class Stages final : public Demodulator {
   static constexpr int kN = N::kN;
 
 public:
-  Stages(double fs_in, double shift_hz, double full_scale, ChannelFilter *chan)
+  Stages(double fs_in, double shift_hz, double full_scale, ChannelFilter *chan, std::atomic<bool> *sparkle_repair)
       : _fs_in(fs_in), _shift(shift_hz), _scale(kFullScale / full_scale), _decimate(fs_in > kDecoderFs),
-        _k(static_cast<float>(kDecoderFs / (2 * M_PI) / 1e6)), _chan(chan), _track(kDecoderFs) {
+        _k(static_cast<float>(kDecoderFs / (2 * M_PI) / 1e6)), _chan(chan), _sparkle_repair(sparkle_repair),
+        _track(kDecoderFs) {
     const int outputs = _decimate ? kTab / 2 : kTab;
     for (int t = 0; t <= kHb / 2; t++) _h[t] = N::from(kHbEven[t]);
     if (_decimate)
@@ -78,10 +114,11 @@ public:
     size_t done = 0;  // outputs so far
     for (size_t from = 0; from < x.n; from += kTab) {
       const int m = static_cast<int>(std::min<size_t>(x.n - from, kTab));
-      const int n = chunk(x, from, m, out.d.data() + done);
+      const int n = chunk(x, from, m, out.d.data() + done, done);
       mark(done, n, out);
       done += static_cast<size_t>(n);
     }
+    if (_repair) mark_sparkles(out, _env, _slip, _env_ref);
   }
 
   bool takes_halves() const override { return N::kHalf; }
@@ -147,6 +184,18 @@ private:
     const size_t made = _decimate ? (n + 1 - static_cast<size_t>(_at % 2)) / 2 : n;
     out.d.resize(made);
     out.noisy.clear();
+    const bool repair = _sparkle_repair && _sparkle_repair->load(std::memory_order_relaxed);
+    if (repair && !_repair) _env_ref = 0;
+    _repair = repair;
+    if (_repair) {
+      out.bad.assign(made, 0);
+      _env.resize(made);
+      _slip.resize(made);
+    } else {
+      out.bad.clear();
+      _env.clear();
+      _slip.clear();
+    }
     out.holes.clear();
     out.cut = cut;
     out.t_end = 0;
@@ -170,27 +219,27 @@ private:
   }
 
   // The m samples of x from `from` on, into out; the DC line off them where it is still in. Returns how many outputs.
-  int chunk(const IqSamples &x, size_t from, int m, float *out) {
+  int chunk(const IqSamples &x, size_t from, int m, float *out, size_t offset) {
     if constexpr (N::kHalf)
-      if (x.half) return chunk(HalfSamples{x.halves.r + from, x.halves.q + from}, m, out);
+      if (x.half) return chunk(HalfSamples{x.halves.r + from, x.halves.q + from}, m, out, offset);
     const cf *in = x.iq + from;
-    if (!x.dc) return chunk(FloatSamples{in, {}}, m, out);
+    if (!x.dc) return chunk(FloatSamples{in, {}}, m, out, offset);
     float r = 0, q = 0;
     for (int i = 0; i < m; i++) {
       r += in[i].real();
       q += in[i].imag();
     }
     _dc.take(cf(r, q), static_cast<size_t>(m));
-    return chunk(FloatSamples{in, _dc.at}, m, out);
+    return chunk(FloatSamples{in, _dc.at}, m, out, offset);
   }
   // (a function of its own: as a part of demod() the 32-bit mixer's loop is a twelfth longer, for want of registers)
-  template <class In> [[gnu::noinline]] int chunk(In in, int m, float *out) {
+  template <class In> [[gnu::noinline]] int chunk(In in, int m, float *out, size_t offset) {
     const int at = _at, n = _decimate ? (m + 1 - at % 2) / 2 : m;
     _at = (at + m) % kTab;
     T *r = _y[0].next(n), *q = _y[1].next(n);
     if (_decimate) halve(in, m, at, n, r, q);
     else mix(in, m, at, r, q);
-    if (n > 0) detect({r, q}, n, out);
+    if (n > 0) detect({r, q}, n, out, offset);
     return n;
   }
 
@@ -275,10 +324,21 @@ private:
   // From the mixed stream at 20 MS/s to its frequency: n samples at y, with kBefore of what came before them in front.
   // With a channel filter to come in, the output is late by as much as that and what follows the carrier behind it make
   // it, whether they are in or not: so the picture does not step sideways when they come in.
-  void detect(IqAt<T> y, int n, float *out) {
+  void evidence(IqAt<T> x, int n, size_t offset) {
+    if (!_repair) return;
+    for (int i = 0; i < n; ++i) {
+      const float r = N::value(x.r[i]), q = N::value(x.q[i]);
+      _env[offset + static_cast<size_t>(i)] = r * r + q * q;
+    }
+    const float zero_mhz = _zero_mhz;
+    discriminate<N>(x.r, x.q, n, _k, [=](int) KP_LANE_FN { return all4(zero_mhz); }, _slip.data() + offset);
+  }
+
+  void detect(IqAt<T> y, int n, float *out, size_t offset) {
     const float zero_mhz = _zero_mhz;
     const auto plain = [=, this](IqAt<T> x) {
       discriminate<N>(x.r, x.q, n, _k, [=](int) KP_LANE_FN { return all4(zero_mhz); }, out);
+      evidence(x, n, offset);
     };
     if (!_chan) return plain(y);
     _chan->look(y.r, y.q, n);  // (now and then, the spectrum: where the carrier goes)
@@ -297,8 +357,10 @@ private:
     _fir.run(y.r, n, fr);
     _fir.run(y.q, n, fq);
     const IqAt<T> f = {fr, fq};
-    if (_follow.period > 0) _track.demod(f, late, n, _follow, zero_mhz, out);
-    else plain(f.back(kTrackDelay));
+    if (_follow.period > 0) {
+      evidence(f.back(kTrackDelay), n, offset);  // before the carrier follower removes the phase excursion
+      _track.demod(f, late, n, _follow, zero_mhz, out);
+    } else plain(f.back(kTrackDelay));
   }
 
   const double _fs_in, _shift;
@@ -306,6 +368,10 @@ private:
   const bool _decimate;
   const float _k;  // the discriminator's output, rad a sample, in MHz
   ChannelFilter *const _chan;
+  std::atomic<bool> *const _sparkle_repair;
+  bool _repair = false;
+  float _env_ref = 0;
+  std::vector<float> _env, _slip;
   // The mixer's table, I and Q of each entry: at 20 MS/s all of them, at 40 MS/s those at the even places and those at
   // the odd ones (at half their size). Twice over, for a chunk that starts anywhere in it.
   std::vector<T> _table[2][2];
@@ -326,7 +392,8 @@ private:
 // A USB 2 link's folded stream.
 class Unfolding final : public Demodulator {
 public:
-  explicit Unfolding(double shift_hz) : _shift_mhz(static_cast<float>(shift_hz / 1e6)), _unfold(shift_hz / 1e6) {}
+  explicit Unfolding(double shift_hz, std::atomic<bool> *sparkle_repair)
+      : _shift_mhz(static_cast<float>(shift_hz / 1e6)), _sparkle_repair(sparkle_repair), _unfold(shift_hz / 1e6) {}
 
   // Samples lost are stood in for here: the unfolder is late, and where they were comes out some blocks on, a hole in
   // its output. After a cut nothing runs on over, it starts anew.
@@ -337,6 +404,22 @@ public:
     if (torn) _unfold.restart(), out.cut = cut;
     _unfold.push(x.iq, x.n, torn ? 0 : cut.lost / Unfolder::kUp, out.d, out.holes);
     for (float &d : out.d) d -= _shift_mhz;
+    const bool repair = _sparkle_repair && _sparkle_repair->load(std::memory_order_relaxed);
+    if (repair && !x.half && x.n > 0 && !out.d.empty()) {
+      out.bad.assign(out.d.size(), 0);
+      _env.resize(out.d.size());
+      _slip = out.d;
+      for (size_t i = 0; i < out.d.size(); ++i) {
+        const cf sample = x.iq[std::min(x.n - 1, i / Unfolder::kUp)];
+        _env[i] = std::norm(sample);
+      }
+      mark_sparkles(out, _env, _slip, _env_ref);
+    } else {
+      out.bad.clear();
+      _env.clear();
+      _slip.clear();
+      if (!repair) _env_ref = 0;
+    }
   }
 
   bool takes_halves() const override { return false; }
@@ -346,22 +429,25 @@ public:
 
 private:
   const float _shift_mhz;
+  std::atomic<bool> *const _sparkle_repair;
+  float _env_ref = 0;
+  std::vector<float> _env, _slip;
   Unfolder _unfold;
 };
 }  // namespace
 
 std::unique_ptr<Demodulator> Demodulator::make(double fs_in, double shift_hz, double full_scale, bool half,
-                                               ChannelFilter *chan) {
+                                               ChannelFilter *chan, std::atomic<bool> *sparkle_repair) {
   if (fs_in == Unfolder::kFs) {
     KP_LOGI("video: the front end unfolds a USB 2 link's stream");
-    return std::make_unique<Unfolding>(shift_hz);
+    return std::make_unique<Unfolding>(shift_hz, sparkle_repair);
   }
   half = half && half::cpu_has_fp16();
   KP_LOGI("video: the front end in %s floats", half ? "16-bit" : "32-bit");
 #if defined(__aarch64__)
-  if (half) return std::make_unique<Stages<Lanes16>>(fs_in, shift_hz, full_scale, chan);
+  if (half) return std::make_unique<Stages<Lanes16>>(fs_in, shift_hz, full_scale, chan, sparkle_repair);
 #endif
-  return std::make_unique<Stages<Lanes32>>(fs_in, shift_hz, full_scale, chan);
+  return std::make_unique<Stages<Lanes32>>(fs_in, shift_hz, full_scale, chan, sparkle_repair);
 }
 
 }  // namespace kp
