@@ -75,6 +75,94 @@ static void a_step_in_the_line_timing() {
   CHECK(st.acquisitions == 1 && st.losses == 0);
 }
 
+
+// Lost discriminator spans invalidate click marks, including across ring wrap and full-ring gaps.
+static void sparkle_marks_clear_across_lost_spans() {
+  SampleRings rings;
+  std::fill(rings.bad.begin(), rings.bad.end(), 1);
+  rings.clear_bad(SampleRings::kSize - 2, 5);
+  CHECK(rings.bad[SampleRings::kSize - 2] == 0);
+  CHECK(rings.bad[SampleRings::kSize - 1] == 0);
+  CHECK(rings.bad[0] == 0 && rings.bad[1] == 0 && rings.bad[2] == 0);
+  CHECK(rings.bad[3] == 1);
+  rings.clear_bad(17, SampleRings::kSize);
+  CHECK(std::count(rings.bad.begin(), rings.bad.end(), uint8_t{1}) == 0);
+}
+
+
+// Feed a damaged discriminator stream with explicit click marks. This exercises the real ring transport and
+// verifies that repair improves the final RGB picture in notch/comb and strip/Vsync modes.
+static Watched watched_with_sparkle_marks(const Signal &s, PictureOpts p, const std::vector<size_t> &events) {
+  Watched w;
+  FrontEnd fe(kFs, 0, [&](const Frame &f) {
+    if (!f.finished()) return;
+    std::vector<uint8_t> px(static_cast<size_t>(f.width) * f.height * 4);
+    f.copy_rows(px.data(), 0, f.height);
+    w.pics.push_back(Picture{std::move(px), f.times});
+  }, {}, p);
+  Demodulated block;
+  constexpr size_t kBlock = 4096;
+  for (size_t at = 0; at < s.d.size(); at += kBlock) {
+    const size_t n = std::min(kBlock, s.d.size() - at);
+    block.d.assign(s.d.begin() + at, s.d.begin() + at + n);
+    block.bad.assign(n, 0);
+    block.noisy.clear();
+    block.holes.clear();
+    block.cut = {};
+    for (size_t event : events) {
+      const size_t lo = event > 2 ? event - 2 : 0;
+      const size_t hi = event + 5;
+      for (size_t q = lo; q < hi; ++q)
+        if (q >= at && q < at + n) block.bad[q - at] = 1;
+    }
+    block.t_end = kT0 + static_cast<double>(at + n - 1) / kFs;
+    fe.decode(block);
+  }
+  w.st = fe.stats();
+  return w;
+}
+
+static double picture_error(const std::vector<Picture> &a, const std::vector<Picture> &b) {
+  if (a.size() != b.size() || a.empty()) return INFINITY;
+  uint64_t error = 0, samples = 0;
+  for (size_t frame = 0; frame < a.size(); ++frame) {
+    if (a[frame].px.size() != b[frame].px.size()) return INFINITY;
+    for (size_t i = 0; i < a[frame].px.size(); ++i)
+      error += static_cast<uint64_t>(std::abs(int(a[frame].px[i]) - int(b[frame].px[i])));
+    samples += a[frame].px.size();
+  }
+  return samples ? static_cast<double>(error) / samples : INFINITY;
+}
+
+static void sparkle_repair_reaches_the_final_rgb_row() {
+  const Signal clean_signal = moving_stripes(0.25);
+  Signal damaged = clean_signal;
+  std::vector<size_t> events;
+  for (int64_t line = 120; line < 3600; line += 14) {
+    const size_t at = static_cast<size_t>(std::llround(line * kT + 30 * kUs));
+    if (at + 3 >= damaged.d.size()) continue;
+    for (int j = 0; j < 3; ++j) damaged.d[at + static_cast<size_t>(j)] += 4.f;
+    events.push_back(at);
+  }
+  for (bool comb : {false, true}) for (bool strips : {false, true}) {
+    PictureOpts p;
+    p.comb = comb;
+    p.strips = strips;
+    const auto reference = frames_of(clean_signal, p);
+    const auto without = watched_with_sparkle_marks(damaged, p, events);
+    p.sparkle_repair = true;
+    const auto with = watched_with_sparkle_marks(damaged, p, events);
+    const double unrepaired_error = picture_error(without.pics, reference);
+    const double repaired_error = picture_error(with.pics, reference);
+    const bool improved = repaired_error < unrepaired_error;
+    CHECK(with.pics.size() == reference.size() && without.pics.size() == reference.size());
+    CHECK(improved);
+    if (shown(improved))
+      std::fprintf(stderr, "  sparkle repair comb %d strips %d: RGB error %.3f -> %.3f\n", comb, strips,
+                   unrepaired_error, repaired_error);
+  }
+}
+
 // ---------------------------------------------------------------------------------------- strips
 
 // With strips on, the pictures are the same as without them, lines and times, and every field goes out in strips
@@ -753,9 +841,11 @@ static void the_sync_path_four_samples_a_step() {
 int main() {
   if (std::getenv("KP_TEST_DEBUG")) set_log_debug(true);
   locks_on_a_clean_signal();
+  sparkle_marks_clear_across_lost_spans();
   a_dip_ahead_of_the_hsync();
   a_gap_in_the_hsync();
   a_step_in_the_line_timing();
+  sparkle_repair_reaches_the_final_rgb_row();
   strips_add_up_to_the_frames();
   kept_pictures_leave_the_strips_whole();
   frames_say_when_their_lines_were_taken();

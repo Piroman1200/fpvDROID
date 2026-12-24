@@ -81,6 +81,7 @@ All the usual bands are there: Raceband, Fatshark, Boscam A, B and E, and Lowban
 picture when the signal is too weak for its sync pulses to be found, and cleans it up as it goes:
 
 - **Weak signal recovery** brings shapes back out of the static.
+- **Sparkle repair** (off by default) detects brief FM clicks from carrier-envelope dips and phase slips, then repairs the final RGB row in both notch and comb paths. With Vsync enabled, up to three consecutive severely damaged rows can be reconstructed from their neighbours.
 - **Hide static rows** covers rows destroyed by interference with the previous frame.
 - **Noise filter** reduces colour speckle and grain.
 - **Comb filter** gives a sharper picture, with no rainbow fringes on the OSD and fine detail.

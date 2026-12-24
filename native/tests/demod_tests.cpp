@@ -547,6 +547,59 @@ static void a_carrier_at_the_dc_point() {
     }
 }
 
+
+// FM-click detector: a deep carrier-envelope collapse with a net phase slip is marked, while the
+// disabled path leaves no mask. The same marks should survive the ARM64 half-float demodulator.
+static void sparkle_detector_marks_clicks() {
+  constexpr double fs = 40e6;
+  auto x = carrier(fs, 65536, 7.0, [](size_t) { return 0.3; });
+  int injected = 0;
+  for (size_t at = 2048; at + 48 < x.size(); at += 4096) {
+    for (int j = 0; j < 48; j++) {
+      const double phase = 2 * M_PI * 0.02 * (j + 1);
+      x[at + static_cast<size_t>(j)] *=
+          cf(static_cast<float>(0.04 * std::cos(phase)), static_cast<float>(0.04 * std::sin(phase)));
+    }
+    ++injected;
+  }
+  DecoderOpts o;
+  o.channel_filter = false;
+  o.half_floats = false;
+  PictureOpts p;
+  p.sparkle_repair = true;
+  FrontEnd floats(fs, 7e6, [](const Frame &) {}, o, p);
+  Demodulated a;
+  floats.demod(x.data(), x.size(), a);
+  const size_t float_marks = static_cast<size_t>(std::count(a.bad.begin(), a.bad.end(), uint8_t{1}));
+  CHECK(injected >= 14);
+  CHECK(a.bad.size() == a.d.size() && float_marks > 0);
+
+  p.sparkle_repair = false;
+  FrontEnd off(fs, 7e6, [](const Frame &) {}, o, p);
+  Demodulated disabled;
+  off.demod(x.data(), x.size(), disabled);
+  CHECK(disabled.bad.empty());
+
+#if defined(__aarch64__)
+  if (half::cpu_has_fp16()) {
+    o.half_floats = true;
+    FrontEnd half_fe(fs, 7e6, [](const Frame &) {}, o, PictureOpts{.sparkle_repair = true});
+    IqBlock halves;
+    halves.as_halves(x.size());
+    for (size_t i = 0; i < x.size(); ++i)
+      halves.r[i] = half::to16(x[i].real()), halves.i[i] = half::to16(x[i].imag());
+    Demodulated b;
+    half_fe.demod(halves, b);
+    const size_t half_marks = static_cast<size_t>(std::count(b.bad.begin(), b.bad.end(), uint8_t{1}));
+    size_t overlap = 0;
+    if (a.bad.size() == b.bad.size())
+      for (size_t i = 0; i < a.bad.size(); ++i) overlap += a.bad[i] && b.bad[i];
+    CHECK(half_fe.takes_halves());
+    CHECK(half_marks > 0 && overlap * 5 >= float_marks * 4 && overlap * 5 >= half_marks * 4);
+  }
+#endif
+}
+
 int main() {
   for (const bool in16 : {false, true}) {
     if (in16 && !half::cpu_has_fp16()) {
@@ -556,6 +609,7 @@ int main() {
     g_half = in16;
     if (std::getenv("KP_TEST_VERBOSE")) std::printf("---- in %s floats\n", in16 ? "16-bit" : "32-bit");
     a_carrier_reads_its_distance();
+    sparkle_detector_marks_clicks();
     a_tuning_between_the_tables_frequencies();
     a_moving_carrier_is_followed();
     the_stream_cut_anywhere();

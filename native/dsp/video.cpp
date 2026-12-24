@@ -739,7 +739,7 @@ private:
   // there. Then the line it is combed with above it is drawn (the line before it, NTSC; two before it, PAL), now
   // that this one is in. (picture: the line is one of the picture's. The separator is told of the others too: the
   // lines after the picture's last bring its last rows.)
-  void comb_line(const LineInfo &l, bool picture, bool torn_line, bool hit) {
+  void comb_line(const LineInfo &l, bool picture, bool torn_line, bool hit = false) {
     const LineSeparator::Place at{l.field, l.k, stream_epoch, fields_seen};
     if (picture) sep->refer(colour(sep->take(R, l.ls, at, l.scale), torn_line));
     else sep->pass(at);
