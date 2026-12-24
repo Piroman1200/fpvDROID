@@ -3,7 +3,7 @@
 //
 //   kp_replay REC.cs16 [--offset HZ] [--start S] [--seconds S] [--cnr DB] [--fs HZ] [--mix HZ] [--flash MHZ]
 //             [--as20] [--frames] [--woven] [--comb] [--smooth] [--hold-torn] [--auto-levels] [--noise-filter]
-//             [--follow]
+//             [--follow] [--sparkle-repair]
 //             [--no-levels] [--no-flywheel] [--no-hold] [--no-coast] [--coast-s S] [--no-filter] [--grid FILE] [-v]
 //             [--filter-in] [--no-filter-colour] [--demod-float]
 //             [--loop N] [--fade T:DB,T:DB,...] [--fade-every S] [--drop T:N,T:N,...] [--seq REC.seq] [--joined]
