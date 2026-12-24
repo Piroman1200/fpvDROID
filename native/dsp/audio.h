@@ -60,7 +60,7 @@ private:
   Fir _i1, _q1, _i2, _q2, _audio;
   std::vector<float> _cos, _sin, _delay;
   size_t _nco = 0, _at = 0;
-  float _ri = 1, _rq = 0;      // the IQ sample before
+  float _prev_r[4] = {1, 1, 1, 1}, _prev_q[4] = {0, 0, 0, 0};  // the four IQ samples before
   float _zi = 0, _zq = 0;      // the subcarrier sample before
   float _m1 = 0, _m2 = 0;      // means of the subcarrier's power and of its square
   float _held = 0, _dc = 0, _deem = 0, _gain = 0, _last = 0;
