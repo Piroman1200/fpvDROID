@@ -221,8 +221,8 @@ internal class DvrAudioInput(
     /** Wait until the AAC encoder exposes its output format and at least one output frame. */
     override fun ready(): Boolean = safe {
         val deadline = SystemClock.elapsedRealtime() + START_TIMEOUT_MS
-        while (!formatReady && running && SystemClock.elapsedRealtime() < deadline) take(20_000)
-        check(formatReady) { "DVR audio encoder did not become ready" }
+        while ((!formatReady || frames.none) && running && SystemClock.elapsedRealtime() < deadline) take(20_000)
+        check(formatReady && !frames.none) { "DVR audio encoder did not produce an AAC frame" }
     } && !failed
 
     override fun joinTo(mux: MediaMuxer) {
