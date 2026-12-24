@@ -18,6 +18,20 @@ import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
+/** Interleave the selected mono inputs into the stereo AAC order (left, right). */
+internal fun interleaveDvrAudio(
+    device: ShortArray, vtx: FloatArray, deviceCount: Int, source: DvrAudioSource,
+    deviceGain: Float, vtxGain: Float, output: ShortArray,
+) {
+    require(output.size >= minOf(device.size, vtx.size) * 2)
+    for (i in 0 until minOf(device.size, vtx.size)) {
+        val left = if (source.usesDevice && i < deviceCount) device[i] / 32768f * deviceGain else 0f
+        val right = if (source.usesVtx) vtx[i] * vtxGain else 0f
+        output[i * 2] = (left.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+        output[i * 2 + 1] = (right.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
+    }
+}
+
 /** One 48 kHz stereo AAC track. Device is mono on the left; mono VTX audio is on the right. */
 internal class DvrAudioInput(
     private val context: Context,
@@ -181,12 +195,7 @@ internal class DvrAudioInput(
                     }
                 }
 
-                for (i in 0 until BLOCK) {
-                    val left = if (source.usesDevice && i < deviceCount) device[i] / 32768f * deviceGain else 0f
-                    val right = if (source.usesVtx) vtx[i] * vtxGain else 0f
-                    stereo[i * 2] = (left.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                    stereo[i * 2 + 1] = (right.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
-                }
+                interleaveDvrAudio(device, vtx, deviceCount, source, deviceGain, vtxGain, stereo)
 
                 val countedNs = samplesSent * 1_000_000_000L / RATE
                 val heardAtNs = if (mic != null &&
