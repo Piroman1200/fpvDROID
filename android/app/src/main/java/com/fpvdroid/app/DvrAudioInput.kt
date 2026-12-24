@@ -157,7 +157,7 @@ internal class DvrAudioInput(
                         if (extra <= 0) break
                         appendVtx(vtxRead, extra)
                     }
-                    if (source == DvrAudioSource.BOTH) {
+                    if (source.usesVtx) {
                         if (vtxCount == 0) {
                             vtxPhase = 0.0
                             vtxIntegral = 0.0
@@ -314,6 +314,15 @@ internal class DvrAudioInput(
 
     private fun stopInput() {
         if (!running && eosQueued) return
+        if (!running && worker == null && samplesSent == 0L) {
+            recorder?.release()
+            recorder = null
+            if (audioEnabled) {
+                engine.setDvrAudioEnabled(false)
+                audioEnabled = false
+            }
+            return
+        }
         running = false
         try { recorder?.stop() } catch (_: Exception) {}
         worker?.interrupt()
