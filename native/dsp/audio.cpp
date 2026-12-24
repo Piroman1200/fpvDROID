@@ -152,6 +152,7 @@ void AudioDemod::chunk(const std::complex<float> *x, int n, std::vector<float> &
   std::copy_n(r + n, kN, _prev_r);
   std::copy_n(q + n, kN, _prev_q);
   for (int i = 0; i < n; i++) {
+    const float in_r = r[kN + i], in_q = q[kN + i];
     r[i] = d[i] * _cos[_nco];
     q[i] = d[i] * _sin[_nco];
     if (++_nco == _cos.size()) _nco = 0;
