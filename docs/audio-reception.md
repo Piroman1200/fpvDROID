@@ -114,8 +114,7 @@ Start with the currently selected source (A or B).
 - **DVR → Audio recording:** Off / Device / VTX / Both.
   - **Device** means audio captured by the Android device's built-in microphone.
   - **VTX** means audio recovered from the video transmitter.
-  - **Both** mixes the two capture paths into one AAC mono track, with independent Device and VTX gains. This keeps the MP4 broadly compatible; the original sources are not preserved as separate tracks.
-- **DVR → Device volume** and **DVR → VTX volume:** independent gain controls applied before the mono mix.
+  - **Both** writes Device to the left channel and mono VTX to the right channel of one stereo AAC track; the sources remain separate.
 - Keep the label **Device**, not **Microphone**, in UI and documentation. The VTX feed may itself originate from an aircraft microphone, so the labels identify the capture path rather than the physical transducer.
 - Keep live playback and DVR source selection independent: disabling live VTX audio must not silently change which DVR sources are recorded.
 
@@ -126,7 +125,7 @@ Start with the currently selected source (A or B).
 3. **Build standalone native DSP (first version implemented):** composite discriminator, NCO/mixer, fixed wide channel filter, anti-alias filtering/decimation, subcarrier discriminator, carrier qualification, profile-dependent de-emphasis and audio low-pass. Synthetic tests cover both candidate subcarriers, absent/noisy carrier muting, RF loss, arbitrary input block lengths and output-rate trim.
 4. **Implement clock-safe PCM transport (first version implemented):** bounded one-second native PCM queue, batched JNI transfer and queue-occupancy resampling correction (±500 ppm). The queue drops oldest samples on overflow; underrun waits briefly for the next batch. Detailed counters and playback timestamp feedback remain to be added.
 5. **Integrate Android playback (first version implemented):** Signal → Audio toggle, foreground-only AudioTrack lifecycle, 48 kHz mono output, queue flush on disable/retune and bounded clock correction. User gain/focus routing and detailed underrun/overrun diagnostics remain.
-6. **Add DVR routing/settings (implemented):** Off/Device/VTX/Both selection, runtime microphone permission, independent source gains and AAC recording. Both records Device on the left and mono VTX on the right; live playback remains independent.
+6. **Add DVR routing/settings (implemented):** Off/Device/VTX/Both selection, runtime microphone permission and stereo AAC recording. Device is left; mono VTX is right; live playback remains independent.
 7. **Profile on-device:** compare audio Off/On while video is active on a mid-range Android device; measure CPU, memory, thermal behavior, latency and underruns. Optimize only from measured bottlenecks.
 8. **Add diagnostics and validate:** carrier lock/quality, selected profile, audio level, queue occupancy, resampler correction, underruns/overruns, DSP timing and measured latency.
 
