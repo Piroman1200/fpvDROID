@@ -5,6 +5,7 @@
 // arm64 core that has them (DecoderOpts::half_floats), eight to a NEON register where the others are four.
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <memory>
 
@@ -21,7 +22,7 @@ public:
   // full_scale: DecoderOpts::full_scale (a folded stream's does not matter). half: in 16-bit floats, where the core has
   // them. chan: the channel filter (null: none, and no carrier is followed; a folded stream has none).
   static std::unique_ptr<Demodulator> make(double fs_in, double shift_hz, double full_scale, bool half,
-                                           ChannelFilter *chan);
+                                           ChannelFilter *chan, std::atomic<bool> *sparkle_repair);
   virtual ~Demodulator() = default;
 
   // FrontEnd::demod(). lines: those by which a weak signal's carrier is to be followed (without a period: it is not).

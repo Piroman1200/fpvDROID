@@ -41,8 +41,16 @@ struct SampleRings {
   // brightness and colour still together, and nothing in `chroma`.
   std::vector<float> luma;
   std::vector<std::complex<float>> chroma;
+  std::vector<uint8_t> bad;  // FM-click marks on the same absolute sample grid as luma/chroma
 
-  SampleRings() : luma(kSize, 0), chroma(kSize) {}
+  SampleRings() : luma(kSize, 0), chroma(kSize), bad(kSize, 0) {}
+
+  void put_bad(uint64_t at, const uint8_t *src, size_t cnt) { ring_put(bad.data(), mask, at, src, cnt); }
+  // Clear marks for samples skipped by a stream hole. cnt may span more than one ring turn.
+  void clear_bad(uint64_t at, uint64_t cnt) {
+    if (cnt >= kSize) { std::fill(bad.begin(), bad.end(), 0); return; }
+    for (uint64_t i = 0; i < cnt; ++i) bad[static_cast<size_t>(at + i) & mask] = 0;
+  }
 
   // The next cnt samples as they are; w moves on by cnt.
   void put_raw(const float *d, size_t cnt) {
