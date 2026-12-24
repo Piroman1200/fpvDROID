@@ -10,7 +10,7 @@ using kp::PcmQueue;
 static int g_checks = 0, g_failed = 0;
 #define CHECK(c) do { \
   ++g_checks; \
-  if (!(c)) { ++g_failed; std::fprintf(stderr, "%s:%d: CHECK failed: %s\\n", __FILE__, __LINE__, #c); } \
+  if (!(c)) { ++g_failed; std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #c); } \
 } while (0)
 
 static std::vector<float> sequence(size_t n, float first = 0.f) {
@@ -81,6 +81,6 @@ int main() {
   dvr_queue_preserves_backlog_above_live_watermark();
   queue_wraparound_preserves_order();
   clear_does_not_erase_unreported_drop_telemetry();
-  std::fprintf(stderr, "pcm_queue: %d checks, %d failures\\n", g_checks, g_failed);
+  std::fprintf(stderr, "pcm_queue: %d checks, %d failures\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }
