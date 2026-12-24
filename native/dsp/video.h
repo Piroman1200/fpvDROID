@@ -291,14 +291,6 @@ private:
   std::unique_ptr<AnalogDecoder> _dec;
   std::unique_ptr<ChannelFilter> _chan;  // the channel filter (channel_filter.h); null: none (DecoderOpts::channel_filter)
   std::unique_ptr<Demodulator> _demod;
-  // Optional VTX-audio path; all buffers are owned by the demodulation thread.
-  std::unique_ptr<AudioDemod> _audio;
-  std::function<void(const float *, size_t)> _audio_sink;
-  const std::atomic<bool> *_audio_enabled = nullptr;
-  const std::atomic<double> *_audio_rate_ppm = nullptr;
-  bool _audio_was_enabled = false;
-  std::vector<cf> _audio_iq;
-  std::vector<float> _audio_pcm;   // demod()'s half
   // The signal's lines as decode() last had them, for demod()
   std::atomic<SignalLines> _lines{};
   Demodulated _fed;  // feed()'s block
