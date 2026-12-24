@@ -341,17 +341,13 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertOffThePicture()
     }
 
-    /** The IQ control follows DVR Record, starts a five-second one-shot capture, and cancels while waiting. */
+    /** IQ capture is available while a channel is watched, independent of DVR state or decoder lock. */
     @Test
     fun theFullscreenIqControlStartsAndCancelsACapture() {
         watchingFullScreen()
-        assertFalse("hidden when DVR Record is off", info.children().any { it is TextView && it.text.toString() == "IQ\nCap." })
-
-        tapOn(recordButton(R.string.record))
-        advance(300)
-        layOut()
-        val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == "IQ\nCap." }
-        assertTrue("shown below Record", iq.isShown)
+        val iq = info.children().filterIsInstance<TextView>().single { it.contentDescription == str(R.string.info_iq_capture) }
+        assertTrue("visible while the channel is watched", iq.isShown)
+        assertTrue("at least a 48 dp touch target", iq.width >= info.dpi(48f))
         assertTrue("below the DVR button", boxOf(iq)[1] >= boxOf(info.record)[3])
         fake.clearCalls()
 
@@ -359,7 +355,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         advance(300)
         layOut()
         assertEquals(5.0, fake.last("record")!!.args[0])
-        assertEquals("IQ\nCancel", iq.text.toString())
+        assertEquals(str(R.string.info_iq_cancel), iq.text.toString())
 
         tapOn(iq)
         assertEquals(0.0, fake.last("record")!!.args[0])
