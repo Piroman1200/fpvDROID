@@ -59,9 +59,10 @@ public:
   }
 
   // Retune/disable clears queued samples, but must not erase unreported overflow/recovery telemetry.
-  void clear() {
+  void clear(bool preserve_dropped = true) {
     std::lock_guard<std::mutex> lock(m_);
     head_ = size_ = 0;
+    if (!preserve_dropped) dropped_ = 0;
   }
 
 private:
