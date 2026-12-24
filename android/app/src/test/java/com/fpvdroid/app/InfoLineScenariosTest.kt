@@ -349,12 +349,15 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
 
         tapOn(recordButton(R.string.record))
         advance(300)
+        layOut()
         val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == "IQ\nCap." }
         assertTrue("shown below Record", iq.isShown)
+        assertTrue("below the DVR button", boxOf(iq)[1] >= boxOf(info.record)[3])
         fake.clearCalls()
 
         tapOn(iq)
         advance(300)
+        layOut()
         assertEquals(5.0, fake.last("record")!!.args[0])
         assertEquals("IQ\nCancel", iq.text.toString())
 
