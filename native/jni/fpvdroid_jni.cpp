@@ -456,7 +456,7 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setAudioEnabled(JNIEnv *, jc
   if (!on) invalidate_live_audio();
 }
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setDvrAudioEnabled(JNIEnv *, jclass, jboolean on) {
-  g_dvr_audio_pcm.clear(); g_dvr_audio_enabled.store(on, std::memory_order_relaxed);
+  g_dvr_audio_pcm.clear(false); g_dvr_audio_enabled.store(on, std::memory_order_relaxed);
   if (g_radio) g_radio->set_audio_enabled(on || g_live_audio_enabled.load(std::memory_order_relaxed));
 }
 JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readAudio(JNIEnv *e, jclass, jfloatArray a) {
