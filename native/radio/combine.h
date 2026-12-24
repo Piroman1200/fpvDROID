@@ -40,7 +40,7 @@
 #include <optional>
 
 #include "antenna_weights.h"
-#include "iq_block.h"
+#include "../dsp/iq_block.h"
 
 namespace kp {
 
