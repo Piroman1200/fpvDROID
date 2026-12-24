@@ -1,6 +1,6 @@
 # Analog audio reception pipeline
 
-**Status: native DSP, bounded JNI transport, foreground AudioTrack playback and DVR audio capture are implemented.** Signal → Audio controls live playback independently of DVR routing. DVR audio is a stereo AAC track: Device microphone is left, mono VTX audio is right; Both preserves the two sources in separate channels. Real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. Real-VTX validation, detailed queue/carrier diagnostics and on-device profiling remain outstanding.
+**Status: native DSP, bounded JNI transport, foreground AudioTrack playback and DVR audio capture are implemented.** Signal → Audio controls live playback independently of DVR routing. DVR audio is a stereo AAC track: Device microphone is left, mono analogue VTX audio is right; Both preserves the two sources in separate channels. HDZero has no VTX audio input, so VTX is omitted from HDZero clips (Both records Device only). Real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. Real-VTX validation, detailed queue/carrier diagnostics and on-device profiling remain outstanding.
 
 ## Goals
 
@@ -110,11 +110,11 @@ Start with the currently selected source (A or B).
 
 ## User-facing settings and DVR routing
 
-- **Signal → Audio:** On / Off. Controls live VTX audio playback; Off disables the audio DSP path.
+- **Signal → Audio:** On / Off. Controls live mono analogue VTX audio playback; Off disables the audio DSP path. Available on USB 3 at 20/40 MS/s; the folded USB 2 5 MS/s demodulator does not currently expose the audio tap.
 - **DVR → Audio recording:** Off / Device / VTX / Both.
   - **Device** means audio captured by the Android device's built-in microphone.
-  - **VTX** means audio recovered from the video transmitter.
-  - **Both** writes Device to the left channel and mono VTX to the right channel of one stereo AAC track; the sources remain separate.
+  - **VTX** means mono audio recovered from an analogue video transmitter; HDZero clips have no VTX audio.
+  - **Both** writes Device to the left channel and mono analogue VTX to the right channel of one stereo AAC track; on HDZero clips only Device is recorded.
 - Keep the label **Device**, not **Microphone**, in UI and documentation. The VTX feed may itself originate from an aircraft microphone, so the labels identify the capture path rather than the physical transducer.
 - Keep live playback and DVR source selection independent: disabling live VTX audio must not silently change which DVR sources are recorded.
 
