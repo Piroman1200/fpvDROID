@@ -1,11 +1,16 @@
-# The decoders by themselves (native/dsp: no submodule, no Nix, no Android) and their tests, on every pull request and push
-# to main: on x86-64, and on arm64, the only machine that builds and runs the code in 16-bit floats (native/dsp/half.h).
+# Native decoder build, tests and smoke tests. Run only when decoder sources or this workflow change.
 name: decoders
 
 on:
   push:
     branches: [main]
+    paths:
+      - "native/dsp/**"
+      - ".github/workflows/decoders.yml"
   pull_request:
+    paths:
+      - "native/dsp/**"
+      - ".github/workflows/decoders.yml"
 
 permissions:
   contents: read
