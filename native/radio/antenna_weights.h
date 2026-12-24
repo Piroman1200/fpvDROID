@@ -31,7 +31,7 @@
 #include <optional>
 #include <vector>
 
-#include "spectrum.h"
+#include "../dsp/spectrum.h"
 #include "vec.h"
 
 namespace kp {
