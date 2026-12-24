@@ -182,7 +182,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         ellipsize = TextUtils.TruncateAt.END
     }
     internal val statusLine = StatusLine(ctx) { on.onStatusAction() }
-    internal val infoLine = InfoLine(ctx) { on.onRecord() }
+    internal val infoLine = InfoLine(ctx, { on.onRecord() }, { on.onCapture(5.0, false) }, { on.onStopCapture() })
 
     // rail
     private val tabViews = ArrayList<TextView>()
