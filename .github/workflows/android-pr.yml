@@ -57,6 +57,7 @@ jobs:
               - 'native/tools/kp_replay.cpp'
               - 'native/CMakeLists.txt'
               - 'native/dsp/**'
+              - '.github/workflows/android-pr.yml'
 
   android:
     needs: changes
@@ -158,6 +159,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # kp_replay includes wifi-sdr's header-only pk48.h through wsdr_pk48.
+      # The radio library itself stays disabled for this host-only replay.
+      - name: Initialize replay header dependency
+        run: git submodule update --init third_party/wifi-sdr
 
       - name: Check replay harness syntax
         run: python3 -m py_compile native/tools/sparkle_sdfp_replay.py
