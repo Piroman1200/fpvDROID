@@ -13,8 +13,8 @@ class VtxAudioPlayerTest {
     }
 
     @Test fun integralCorrectionHasTheSameFeedbackDirection() {
-        assertTrue(audioRateCorrectionPpm(3_360, 2_880, 100.0) < 0f)
-        assertTrue(audioRateCorrectionPpm(2_400, 2_880, -100.0) > 0f)
+        assertTrue(audioRateCorrectionPpm(3_360, 2_880, 5.0) < 0f)
+        assertTrue(audioRateCorrectionPpm(2_400, 2_880, -5.0) > 0f)
     }
 
     @Test fun correctionIsBounded() {
