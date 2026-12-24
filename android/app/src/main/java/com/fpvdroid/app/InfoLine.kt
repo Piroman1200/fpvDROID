@@ -284,7 +284,7 @@ internal class InfoLine(ctx: Context, onRecord: () -> Unit, onIqCapture: () -> U
         val waiting = capture is CaptureState.Waiting
         val active = st.dev.capturing
         // The channel may be watched without decoder lock: IQ is useful precisely when no picture is available.
-        val iqVisibility = if ((developerOptionsVisible && st.info != null) || active) VISIBLE else GONE
+        val iqVisibility = if (developerOptionsVisible || active) VISIBLE else GONE
         if (iqCapture.visibility != iqVisibility) iqCapture.visibility = iqVisibility
         val label = when {
             waiting -> R.string.info_iq_cancel
