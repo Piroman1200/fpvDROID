@@ -361,6 +361,27 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertEquals(0.0, fake.last("record")!!.args[0])
     }
 
+    /** A fullscreen control can stop a repeating series while a capture is in progress. */
+    @Test
+    fun theFullscreenIqControlStopsARepeatingCaptureSeries() {
+        running()
+        showTab(R.string.tab_signal)
+        click(pill(R.string.dev_options))
+        click(control(R.string.dev_capture_again))
+        click(pill(R.string.dev_capture_button))
+        fake.recordingRuns(doneS = 0.5)
+        advance(300)
+        closeTheMenu()
+        advance(300)
+
+        val iq = info.children().filterIsInstance<TextView>().single { it.text.toString() == str(R.string.info_iq_stop) }
+        assertTrue("series stop remains available while the capture runs", iq.isEnabled)
+        tapOn(iq)
+        advance(300)
+        assertEquals(str(R.string.info_iq_busy), iq.text.toString())
+        assertFalse("the in-flight capture finishes, but no next capture can be started", iq.isEnabled)
+    }
+
     private fun InfoLine.children() = (0 until childCount).map(::getChildAt)
 
     /** A 16:9 picture leaves a phone 91 dp either side: the columns still fit, a figure on two lines where it must. */
