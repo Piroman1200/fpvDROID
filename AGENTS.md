@@ -26,7 +26,7 @@ A quick compile or targeted test during implementation is encouraged to catch st
 3. After each fix, rerun the failing check and relevant regressions. Then rerun the complete required matrix on the final exact commit.
 4. Continue the fix-and-rerun loop until all applicable checks pass. Do not stop at the first diagnosable and fixable error.
 5. If a check is blocked by a verified external issue (service, credentials, hardware or upstream dependency), finish all other work, retry when reasonable, capture exact evidence and state the blocker. Do not call the task fully validated.
-6. Never weaken, delete, skip or relax tests, compiler warnings, sanitizers or CI requirements merely to get a green result. Change a test only when its expectation is demonstrably wrong, and explain why.
+6. Never weaken, delete or relax a relevant test, compiler warning, sanitizer or CI requirement merely to get a green result. Tests outside the affected dependency area should not run for that PR; document and automate this selection with path filters or equivalent change detection. Change a test only when its expectation is demonstrably wrong, and explain why.
 7. Validate the final commit SHA, not an earlier head. Report which checks ran on that exact SHA.
 
 ## 3. Engineering priorities
