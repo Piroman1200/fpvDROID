@@ -161,7 +161,7 @@ Clips are MP4s in H.265, or in H.264 where the phone can't do that. An analog OS
 recorded. **Audio** chooses the clip's sound: Device (phone microphone duplicated to left and right), VTX (mono recovered from the analogue video signal duplicated to both channels), Both (Device left, VTX right), or Off. HDZero has no analogue VTX audio.
 
 If Android takes the microphone permission back (you allowed it "only this time", for example), the app says so when you
-open it and changes Device/Both to VTX/Off. If audio capture fails, the clip is still saved without the failed source and
+open it and changes Device to Off and Both to VTX. If audio capture fails, the clip is still saved without the failed source and
 the app says so. During a phone call, or with Android's microphone switch off, Device is silent.
 
 | Feed | 4:3 | 16:9 | Frame rate |
