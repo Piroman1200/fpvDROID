@@ -75,12 +75,22 @@ static void clear_does_not_erase_unreported_drop_telemetry() {
   CHECK(q.take_dropped() == 3);
 }
 
+static void recording_boundary_can_reset_dvr_drop_telemetry() {
+  PcmQueue q(false);
+  const auto input = sequence(PcmQueue::kCapacity + 5);
+  q.push(input.data(), input.size());
+  q.clear(false);
+  CHECK(q.queued() == 0);
+  CHECK(q.take_dropped() == 0);
+}
+
 int main() {
   live_queue_recovers_stale_backlog_to_sixty_ms();
   live_queue_does_not_recover_at_the_watermark();
   dvr_queue_preserves_backlog_above_live_watermark();
   queue_wraparound_preserves_order();
   clear_does_not_erase_unreported_drop_telemetry();
+  recording_boundary_can_reset_dvr_drop_telemetry();
   std::fprintf(stderr, "pcm_queue: %d checks, %d failures\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }
