@@ -348,7 +348,6 @@
     <string name="dvr_record_osd_detail">MSP overlay in the clips. Off: on screen only</string>
     <string name="dvr_audio">Audio</string>
     <string name="dvr_audio_detail">A single source is duplicated to both channels; Both keeps Device left and VTX right</string>
-    <string name="dvr_audio_title">Recording audio</string>
     <string name="dvr_audio_off">Off</string>
     <string name="dvr_audio_device">Device</string>
     <string name="dvr_audio_vtx">VTX</string>
