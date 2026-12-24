@@ -534,7 +534,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         running()
         assertTrue(savedSettings().dvrMic)
         showTab(R.string.tab_dvr)
-        assertEquals("Device", (control(R.string.dvr_audio) as TextView).text.toString())
+        assertEquals("Device", (shownRow(R.string.dvr_audio).control as TextView).text.toString())
         assertNull(micRequest())
     }
 
