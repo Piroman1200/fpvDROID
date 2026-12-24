@@ -109,6 +109,7 @@ after a bright one is not stretched. It learns from a clean signal only, so nois
 | Tune beside the channel | Keeps the adapter's blind spot out of the picture, where it would show as stripes at the left edge and ghost outlines. Needs 40 MS/s | On |
 | Blind spot repair | Clears those stripes and outlines on a strong signal, at 20 MS/s or when not tuned beside the channel | On |
 | Gain | Automatic keeps it high for a weak signal, and turns it down when a close transmitter overloads the adapter (for analog, only at 20 MS/s or when not tuned beside the channel). Manual holds the gain you set | Auto |
+| Audio | Plays recovered mono analogue VTX audio. Off stops the audio DSP path; it is available on USB 3 at 20/40 MS/s, not the folded USB 2 path | Off |
 
 The line of numbers under the settings gives the USB speed, processing load, dropped blocks, restarts and the picture's
 delay. `5% over 21 ms` there means that one part of the picture in twenty took longer than 21 ms.
@@ -140,7 +141,7 @@ clip. So does a nearly full phone: with less than 300 MB free a clip ends, and n
 |---|---|---|
 | Auto-record | Starts a clip after one second of stable video, and saves it when the picture has been lost for 10 seconds | Off |
 | HDZero: Record OSD | Records the flight controller's OSD in HDZero clips. Off, it is only on the screen. A clip under way keeps what it started with | On |
-| Audio | Off, Device, VTX or Both. Device records the built-in phone microphone on the left; mono VTX audio is on the right. Both keeps the sources separate in stereo. Android asks for microphone permission when Device is selected | Off |
+| Audio | Off, Device, VTX or Both. Device records the built-in phone microphone on the left; mono VTX audio is on the right. Both keeps the sources separate in stereo. VTX audio is analogue-only; on HDZero clips it is omitted (Both records Device only). Android asks for microphone permission when Device is selected | Off |
 | Quality | Low, Balanced, Best or a custom bitrate. The menu shows what each comes to in Mb/s for the feed you are watching | Balanced |
 | Keep recordings | The most space the clips may take: 1, 5 or 20 GB, or your own limit. After each clip is saved, the oldest are deleted until the rest fit. The newest is always kept | All |
 | Recordings | How many clips there are, their size and length, and the free space on the phone. Open shows the folder | |
