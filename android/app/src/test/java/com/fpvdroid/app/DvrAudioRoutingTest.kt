@@ -5,7 +5,7 @@ import org.junit.Test
 
 class DvrAudioRoutingTest {
     private val device = shortArrayOf(16384, -16384, 8192)
-    private val vtx = floatArrayOf(0.5f, -0.5f, 0.25f)
+    private val vtx = floatArrayOf(0.25f, -0.25f, 0.125f)
 
     private fun route(source: DvrAudioSource): ShortArray =
         ShortArray(6).also { interleaveDvrAudio(device, vtx, device.size, source, 1f, 1f, it) }
@@ -19,11 +19,11 @@ class DvrAudioRoutingTest {
     }
 
     @Test fun vtxSelectionDuplicatesMonoVtxToBothChannels() {
-        assertArrayEquals(shortArrayOf(16384, 16384, -16383, -16383, 8192, 8192), route(DvrAudioSource.VTX))
+        assertArrayEquals(shortArrayOf(8192, 8192, -8191, -8191, 4096, 4096), route(DvrAudioSource.VTX))
     }
 
     @Test fun bothSourcesRemainInSeparateStereoChannels() {
-        assertArrayEquals(shortArrayOf(16384, 16384, -16383, -16383, 8192, 8192), route(DvrAudioSource.BOTH))
+        assertArrayEquals(shortArrayOf(16384, 8192, -16383, -8191, 8192, 4096), route(DvrAudioSource.BOTH))
     }
 
     @Test fun missingDeviceSamplesAreSilenceInBothChannelsWhenDeviceIsSelected() {
