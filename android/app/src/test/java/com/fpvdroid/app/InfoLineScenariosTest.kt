@@ -1,6 +1,7 @@
 package com.fpvdroid.app
 
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
 import android.view.View
 import android.widget.TextView
@@ -448,6 +449,27 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertTrue(iq.isShown)
         assertEquals(str(R.string.dev_capture_not_written), iq.contentDescription.toString())
         assertTrue("a failed capture can be retried", iq.isEnabled)
+    }
+
+    /** The IQ control has the intended O-shaped ends and shares the DVR Record disc's exact outline. */
+    @Test
+    fun theFullscreenIqControlHasRoundedEndsAndMatchesRecordOutline() {
+        running()
+        showTab(R.string.tab_signal)
+        click(pill(R.string.dev_options))
+        fake.locked = false
+        advance(300)
+        closeTheMenu()
+        advance(300)
+        layOut()
+
+        val iq = info.children().filterIsInstance<TextView>()
+            .single { it.contentDescription == str(R.string.info_iq_capture) }
+        val background = iq.background as GradientDrawable
+        assertEquals(iq.dpi(24f).toFloat(), background.cornerRadius, 0.5f)
+        assertEquals(RecordButton.BACKGROUND_COLOR, background.color?.defaultColor)
+        assertEquals(RecordButton.OUTLINE_COLOR, background.getStrokeColor()?.defaultColor)
+        assertEquals(iq.dpi(1f), background.getStrokeWidth())
     }
 
     /** IQ capture remains available on a watched channel when the decoder has no lock. */
