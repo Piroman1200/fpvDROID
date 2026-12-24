@@ -215,15 +215,17 @@ static void sparkle_repair_works_with_comb_strips_and_carrier_follow() {
   const auto reference = watch(snowy_iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = true;
   const auto clean_with_repair = watch(snowy_iq, 0.0, DecoderOpts{}, p);
-  const double clean_repair_error = picture_error(clean_with_repair.pics, reference.pics);
-  CHECK(clean_repair_error < 0.01);
+  // At 5 dB the noise has clicks of its own, so both cases are measured against the noise-free picture.
+  p.sparkle_repair = false;
+  const auto truth = watch(on_a_carrier(signal, 100, 0.0), 0.0, DecoderOpts{}, p);
+  CHECK(picture_error(clean_with_repair.pics, truth.pics) <= picture_error(reference.pics, truth.pics));
 
   p.sparkle_repair = false;
   const auto without = watch(iq, 0.0, DecoderOpts{}, p);
   p.sparkle_repair = true;
   const auto with = watch(iq, 0.0, DecoderOpts{}, p);
-  const double unrepaired_error = picture_error(without.pics, reference.pics);
-  const double repaired_error = picture_error(with.pics, reference.pics);
+  const double unrepaired_error = picture_error(without.pics, truth.pics);
+  const double repaired_error = picture_error(with.pics, truth.pics);
   const bool improved = repaired_error < unrepaired_error;
   CHECK(injected >= 300);
   CHECK(without.widest > 0);
