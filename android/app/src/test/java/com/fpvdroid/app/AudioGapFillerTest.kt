@@ -52,6 +52,17 @@ class AudioGapFillerTest {
         assertTrue(tail.all { it == 0f })
     }
 
+    @Test fun resetDropsHistoryFromPreviousChannel() {
+        val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
+        filler.process(FloatArray(100) { 0.2f }, 100, enabled = true)
+        filler.reset()
+
+        val gap = FloatArray(100)
+        filler.process(gap, gap.size, enabled = true)
+
+        assertTrue(gap.all { it == 0f })
+    }
+
     @Test fun waitsUntilEnoughRealAudioHasBeenSeen() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
         filler.process(FloatArray(10) { 0.2f }, 10, enabled = true)
