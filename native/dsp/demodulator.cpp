@@ -56,10 +56,13 @@ constexpr float kHbEven[kHb / 2 + 1] = {0.0049797f, -0.0153659f, 0.0378224f,  -0
 
 // Detect the PlayRX-style FM click signature without changing discriminator samples. The envelope
 // reference follows slow gain changes; the signed phase area rejects ordinary low-amplitude noise.
-void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::vector<float> &slip, float &reference) {
+void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::vector<float> &slip, float &reference,
+                   float &dips, bool &heavy) {
   constexpr float kDip = 0.12f;
   constexpr size_t kWiden = 2;
-  constexpr size_t kMinDip = 3;
+  constexpr size_t kMinDip = 1;
+  // In heavy noise repair does more harm than good (smears): off above kOffDips, on again below kOnDips.
+  constexpr float kOffDips = 0.052f, kOnDips = 0.045f;  // about 0 and 1 dB carrier over noise.
   constexpr double kSlipTurns = 0.7;
   // Filter ringing at click edges cancels part of the signed phase sum; real test clicks measure about 0.42.
   constexpr double kMinCoherence = 0.35;
@@ -69,8 +72,17 @@ void mark_sparkles(Demodulated &out, const std::vector<float> &env, const std::v
   for (float e : env) if (e >= 0) mean += e, ++valid;
   if (!valid) { std::fill(out.bad.begin(), out.bad.end(), 0); return; }
   mean /= static_cast<double>(valid);
+  const bool fresh = reference <= 0;
   reference = reference <= 0 ? static_cast<float>(mean) : reference + 0.1f * (static_cast<float>(mean) - reference);
   const float threshold = kDip * reference;
+  // The share of samples in a deep dip rises with the noise, whatever the signal's level. Smoothed over some 20 ms.
+  size_t low = 0;
+  for (float e : env) low += e >= 0 && e < threshold;
+  const float share = static_cast<float>(static_cast<double>(low) / static_cast<double>(valid));
+  if (fresh) dips = share, heavy = false;
+  else dips += 0.01f * (share - dips);
+  heavy = dips > (heavy ? kOnDips : kOffDips);
+  if (heavy) { std::fill(out.bad.begin(), out.bad.end(), 0); return; }
   const size_t count = std::min({env.size(), slip.size(), out.bad.size()});
   const double turns_per_sample = 1e6 / kDecoderFs;
   std::fill(out.bad.begin(), out.bad.end(), 0);
@@ -143,7 +155,7 @@ public:
       mark(done, n, out);
       done += static_cast<size_t>(n);
     }
-    if (_repair) mark_sparkles(out, _env, _slip, _env_ref);
+    if (_repair) mark_sparkles(out, _env, _slip, _env_ref, _env_dips, _heavy);
   }
 
   void set_audio_sink(std::function<void(const float *, size_t)> sink, const AudioOpts &opts,
@@ -431,6 +443,8 @@ private:
   std::atomic<bool> *const _sparkle_repair;
   bool _repair = false;
   float _env_ref = 0;
+  float _env_dips = 0;
+  bool _heavy = false;
   std::vector<float> _env, _slip;
   // The mixer's table, I and Q of each entry: at 20 MS/s all of them, at 40 MS/s those at the even places and those at
   // the odd ones (at half their size). Twice over, for a chunk that starts anywhere in it.
@@ -474,7 +488,7 @@ public:
     if (repair && _env.size() == out.d.size() && !out.d.empty()) {
       out.bad.assign(out.d.size(), 0);
       _slip = out.d;
-      mark_sparkles(out, _env, _slip, _env_ref);
+      mark_sparkles(out, _env, _slip, _env_ref, _env_dips, _heavy);
     } else {
       out.bad.clear();
       _slip.clear();
@@ -491,6 +505,8 @@ private:
   const float _shift_mhz;
   std::atomic<bool> *const _sparkle_repair;
   float _env_ref = 0;
+  float _env_dips = 0;
+  bool _heavy = false;
   std::vector<float> _env, _slip;
   Unfolder _unfold;
 };

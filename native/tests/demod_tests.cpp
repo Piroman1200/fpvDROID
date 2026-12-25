@@ -599,6 +599,19 @@ static void sparkle_detector_marks_clicks() {
   incomplete_fe.demod(incomplete.data(), incomplete.size(), incomplete_out);
   CHECK(std::count(incomplete_out.bad.begin(), incomplete_out.bad.end(), uint8_t{1}) == 0);
 
+  // Heavy noise (3 dB under the noise): nothing is marked.
+  std::vector<cf> heavy(clean.begin(), clean.begin() + 65536);
+  uint64_t r = 0x2545f4914f6cdd1dull;
+  const auto uni = [&] { r ^= r << 13, r ^= r >> 7, r ^= r << 17; return static_cast<double>(r >> 11) / 9007199254740992.0; };
+  for (cf &v : heavy) {
+    const double a = 0.3 * std::sqrt(-2 * std::log(1 - uni())), ph = 2 * M_PI * uni();  // noise power 2 x carrier's
+    v += cf(static_cast<float>(a * std::cos(ph)), static_cast<float>(a * std::sin(ph)));
+  }
+  FrontEnd heavy_fe(fs, 7e6, [](const Frame &) {}, o, p);
+  Demodulated heavy_out;
+  heavy_fe.demod(heavy.data(), heavy.size(), heavy_out);
+  CHECK(std::count(heavy_out.bad.begin(), heavy_out.bad.end(), uint8_t{1}) == 0);
+
   p.sparkle_repair = false;
   floats.set_picture(p);
   Demodulated disabled;
