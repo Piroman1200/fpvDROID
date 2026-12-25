@@ -374,7 +374,8 @@ int main(int argc, char **argv) {
         // The decoder supplies RGBA-sized pixels with an unused fourth byte. ffmpeg's rgb0
         // input consumes those bytes without treating them as alpha. Keep ffmpeg external so
         // kp_replay remains independent of a particular encoder library.
-        const char *fps = fr.height >= 576 ? "25" : "30000/1001";
+        const char *fps = fr.height >= 576 ? (dec.fields ? "50" : "25")
+                                            : (dec.fields ? "60000/1001" : "30000/1001");
         std::string command = "ffmpeg -y -hide_banner -loglevel error -f rawvideo -pixel_format rgb0 -video_size " +
                               std::to_string(fr.width) + "x" + std::to_string(fr.height) +
                               " -framerate " + fps + " -i - -an -c:v libx264 -preset veryfast -crf 18 "
