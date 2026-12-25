@@ -385,9 +385,10 @@ internal class DvrAudioInput(
         private const val START_TIMEOUT_MS = 2_000L
         private const val EOS_TIMEOUT_MS = 5_000L
 
-        fun start(context: Context, engine: Engine, source: DvrAudioSource): DvrAudioInput? {
+        fun start(context: Context, engine: Engine, source: DvrAudioSource,
+                  deviceGain: Float = 1f, vtxGain: Float = 1f): DvrAudioInput? {
             if (source == DvrAudioSource.OFF) return null
-            val input = DvrAudioInput(context, engine, source)
+            val input = DvrAudioInput(context, engine, source, deviceGain.coerceIn(0f, 2f), vtxGain.coerceIn(0f, 2f))
             return try {
                 input.start()
                 input
