@@ -99,7 +99,11 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             .build()
         check(output.state == AudioTrack.STATE_INITIALIZED) { output.release(); "Cannot initialize audio output" }
         val capacityFrames = output.bufferCapacityInFrames
-        output.setBufferSizeInFrames(minOf(960, capacityFrames))
+        val requestedInitialFrames = minOf(960, capacityFrames)
+        val actualInitialFrames = output.setBufferSizeInFrames(requestedInitialFrames)
+        if (actualInitialFrames < 0 || actualInitialFrames < requestedInitialFrames) {
+            engine.log("VTX audio: initial buffer request $requestedInitialFrames frames returned $actualInitialFrames; active=${output.bufferSizeInFrames}, capacity=$capacityFrames")
+        }
         track = output
         engine.setAudioEnabled(true)
         running = true
