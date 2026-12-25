@@ -445,14 +445,15 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
      * preview takes the picture's own shape at the rail's width, and the tabs what that leaves: up to [TAB_DP] as on a
      * phone, or [tabScale] times that on a tablet, their words with them; and down to [TAB_MIN_DP]. Should that still
      * be too much, the preview gives way, down to [PREVIEW_MIN_DP]; then the tabs scroll. What lies over the preview is
-     * as much larger than on a phone as the preview is.
+     * as much larger than on a phone as the preview is. The initial preview placeholder uses [PREVIEW_MIN_DP]; once
+     * measured, [fitRail] keeps at least [PREVIEW_SHORT_MIN_DP] visible and lets the tab scroll when needed.
      */
     private fun fitRail(width: Int, height: Int) {
         rail.layoutParams.width = width
         val padding = rail.paddingLeft + rail.paddingRight
         val across = width - padding
-        // Keep enough of the picture visible even on a short phone; the tab ScrollView takes any overflow.
-        val least = dpi(max(PREVIEW_MIN_DP, PREVIEW_SHORT_MIN_DP))
+        // Keep at least PREVIEW_SHORT_MIN_DP of the picture visible; the tab ScrollView takes any overflow.
+        val least = dpi(PREVIEW_SHORT_MIN_DP)
         val shape = max(least, (across / s.aspect).roundToInt())
         val room = height - rail.paddingTop - rail.paddingBottom - dpi(PREVIEW_GAP_DP) -
             (tabViews.size - 1) * dpi(TAB_GAP_DP)   // the tabs' and the preview's
@@ -671,9 +672,13 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val p = page()
         p.addView(SettingRow(context, str(R.string.aspect_ratio), str(R.string.aspect_ratio_detail),
             Segmented(context, listOf("4:3", "16:9"), if (if (s.hdzero) s.hdzWide else s.wide) 1 else 0) { i ->
-                // Keep both camera preferences in sync: either signal system can become active later.
-                s.wide = i == 1
-                s.hdzWide = i == 1
+                // The setting belongs to the active video system; don't overwrite the other camera's preference.
+                if (s.hdzero) {
+                    s.hdzWide = i == 1
+                    s.hdzAspectOverride = true
+                } else {
+                    s.wide = i == 1
+                }
                 on.onView()
                 // The rail owns the preview's measured height; explicitly invalidate it as well as this menu.
                 rail.requestLayout()
