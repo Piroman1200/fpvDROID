@@ -56,9 +56,15 @@ internal class AudioGapFiller(
     private val maxGapSamples = sampleRate * maxGapMs / 1_000
     private val fadeSamples = sampleRate / 100 // 10 ms
 
+    fun reset() {
+        writeAt = 0
+        historyCount = 0
+        gapSamples = 0
+    }
+
     fun process(samples: FloatArray, count: Int, enabled: Boolean): Int {
         if (!enabled) {
-            gapSamples = 0
+            reset()
             return count
         }
         if (count <= 0) return count
@@ -203,6 +209,7 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                         playbackHeadBaseline = output.playbackHeadPosition.toLong() and 0xffff_ffffL
                         writtenFrames = 0L
                         output.play()
+                        gapFiller.reset() // never conceal a new channel with audio from the previous one
                         nativeAudioGeneration = currentAudioGeneration
                     }
                     val count = engine.readAudio(floats)
