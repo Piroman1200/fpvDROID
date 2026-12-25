@@ -11,7 +11,7 @@ import kotlin.math.roundToInt
  * queue above its target must receive a negative correction so it can drain.
  */
 internal fun audioRateCorrectionPpm(queued: Int, target: Int, integral: Double): Float =
-    (((target.toDouble() - queued.toDouble()) * 0.035 + integral).coerceIn(-500.0, 500.0)).toFloat()
+    (((target.toDouble() - queued.toDouble()) * 0.1 + integral).coerceIn(-500.0, 500.0)).toFloat()
 
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
@@ -74,7 +74,7 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                         output.flush()
                         output.play()
                         nativeAudioGeneration = currentAudioGeneration
-                        integral = 0.0
+                        // Preserve the learned clock-drift term across retunes; only the stale queue is reset.
                     }
                     val count = engine.readAudio(floats)
                     if (engine.audioGeneration() != nativeAudioGeneration) continue

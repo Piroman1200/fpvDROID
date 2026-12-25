@@ -120,7 +120,7 @@ internal class UsbCheck(private val context: Context, private val engine: Engine
             say("$msps MS/s")
             val t = now() - startedAt
             pendingPhoneReads++
-            offUi.run("USB check phone", { phone.text() }, { "$it" }) {
+            offUi.run("USB check phone", { phone.text() }, { "$it" }, deliverAfterClose = true) {
                 events += Event(t, "phone: $it")   // its heat and clocks
                 pendingPhoneReads--
                 if (pendingPhoneReads == 0) {
@@ -187,6 +187,8 @@ internal class UsbCheck(private val context: Context, private val engine: Engine
         private fun finish(until: Long = now()) {
             rates += rate.result(until)
             run = null
+            // Block another check immediately, including while outstanding phone snapshots are finishing.
+            state = UsbCheckState.Saving
             engine.log("usbtest: all done: " + rates.flatMap { it.parts }.joinToString(" | ") { it.json })
             // Snapshot the verdict now, but wait for the already-started phone reads before copying events into the report.
             val words = if (wasUp) UsbVerdict(context.resources, rates, hot, settings.diversity == Diversity.COMBINE, linkNow()).words()

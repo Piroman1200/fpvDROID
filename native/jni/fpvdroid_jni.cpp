@@ -173,7 +173,8 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_init(JNIEnv *env, jclass, js
                                       [](const float *p, size_t n) {
                                         if (g_live_audio_enabled.load(std::memory_order_relaxed)) g_audio_pcm.push(p, n);
                                         if (g_dvr_audio_enabled.load(std::memory_order_relaxed)) g_dvr_audio_pcm.push(p, n);
-                                      });
+                                      },
+                                      [] { invalidate_live_audio(); });
     // (after the radio, which its thread asks; no picture comes before the radio is opened)
     g_screen = std::make_unique<Screen>([] { return g_radio->usb_core(); });
   });
