@@ -56,16 +56,14 @@ class MainActivityScenariosTest : AppHarness() {
      * larger than in a phone's menu drawn to fill that screen ([tabScale]); the preview keeps the picture's shape.
      */
     @Test @Config(qualifiers = MenuScreenshotTest.TABLET)
-    fun aTabletsTabsFillTheRailAboveThePreview() {
+    fun aTabletsTabsKeepTheirSizeAboveThePreview() {
         launch()
         val tabs = Tab.entries.map { tab(it.title) }
-        fun bottom(v: View) = IntArray(2).also(v::getLocationOnScreen)[1] + v.height
-        /** From the last tab to the preview, less the least there is between them. */
-        fun spare() = bottom(preview()) - preview().height - bottom(tabs.last()) - menu.dpi(MenuView.PREVIEW_GAP_DP)
         showTab(R.string.tab_view)
         layOut(2560, 1600)
         assertEquals("4:3", preview().width * 3 / 4f, preview().height.toFloat(), 1f)
-        assertTrue("filled: ${spare()} px to spare", spare() in 0..tabs.size)
+        assertTrue("the tab rail can scroll rather than shrinking tab typography",
+            tabs[0].parent.parent is android.widget.ScrollView)
         val larger = tabs[0].height / (42f * 2f)
         assertTrue("$larger times a phone's", larger in 1.45f..768 / 470f)
         assertEquals("the words with them", 15f * 2f * larger, tabs[0].textSize, 0.3f)
@@ -75,7 +73,6 @@ class MainActivityScenariosTest : AppHarness() {
         assertEquals("16:9", preview().width * 9 / 16f, preview().height.toFloat(), 1f)
         for (t in tabs) assertEquals("the most a tab takes", 42f * 2f * 768 / 470, t.height.toFloat(), 1f)
         for (t in tabs) assertEquals("the words with it", 15f * 2f * 768 / 470, t.textSize, 0.3f)
-        assertTrue("${spare()} px to spare", spare() > 0)
     }
 
     /** ... and a phone nothing but its own sizes. */
