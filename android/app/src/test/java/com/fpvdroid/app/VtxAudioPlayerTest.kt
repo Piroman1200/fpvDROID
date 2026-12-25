@@ -1,5 +1,6 @@
 package com.fpvdroid.app
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,5 +26,26 @@ class VtxAudioPlayerTest {
     @Test fun correctionIsBounded() {
         assertTrue(audioRateCorrectionPpm(Int.MAX_VALUE, 2_880, -500.0) >= -500f)
         assertTrue(audioRateCorrectionPpm(Int.MIN_VALUE, 2_880, 500.0) <= 500f)
+    }
+
+    @Test fun pendingFramesUsePlaybackHeadDeltaFromFlushEpoch() {
+        assertEquals(480L, audioTrackPendingFrames(1_440L, 1_060, 100L))
+    }
+
+    @Test fun pendingFramesHandlePlaybackHeadWraparound() {
+        assertEquals(480L, audioTrackPendingFrames(1_000L, 0x20, 0xffff_ff50L))
+    }
+
+    @Test fun pendingFramesNeverBecomeNegativeWhenHeadAdvancesPastWrites() {
+        assertEquals(0L, audioTrackPendingFrames(100L, 250, 100L))
+    }
+
+    @Test fun underrunBufferGrowthAddsFiveMillisecondsWithinCapacity() {
+        assertEquals(1_200, nextAudioTrackBufferSize(960, 1_920))
+    }
+
+    @Test fun underrunBufferGrowthStopsAtAllocatedCapacity() {
+        assertEquals(1_920, nextAudioTrackBufferSize(1_800, 1_920))
+        assertEquals(1_920, nextAudioTrackBufferSize(1_920, 1_920))
     }
 }
