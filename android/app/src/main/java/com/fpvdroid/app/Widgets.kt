@@ -427,7 +427,9 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
                         select(i)
                         onSelect(i)
                     }
-                    performClick()
+                    // This is already a pointer selection. Notify the View without invoking the
+                    // accessibility/keyboard fallback that advances to the next segment.
+                    super.performClick()
                 }
                 pressed = -1
             }
