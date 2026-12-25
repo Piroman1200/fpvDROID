@@ -352,7 +352,7 @@
     <string name="dvr_audio_device">Device</string>
     <string name="dvr_audio_vtx">VTX</string>
     <string name="dvr_audio_both">Both</string>
-    <string name="dvr_mic_not_allowed">Device audio needs microphone permission. The DVR source was changed to VTX or Off; allow permission in Android app settings to select Device or Both</string>
+    <string name="dvr_mic_not_allowed">Device audio needs microphone permission. Device changed to Off and Both to VTX; allow permission in Android app settings to select Device or Both</string>
     <string name="dvr_quality">Quality</string>
     <string name="dvr_quality_detail">Recording bitrate</string>
     <string name="dvr_quality_low">Low</string>
