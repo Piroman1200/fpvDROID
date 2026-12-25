@@ -52,6 +52,7 @@
 //   --fade stays where it is. So give --cnr (or --fade): without either, the recording's own noise fades with its
 //   signal and the fades do next to nothing. The same fades every run, and the noise the same with them or without.
 //   From Play RX (its kp_replay --fades).
+//   --mp4 FILE: write decoded pictures to an H.264 MP4 (requires ffmpeg on PATH); uses 4:4:4 chroma to retain colour detail.
 //   --undc, --no-undc: with or without the adapter's DC filter undone ahead of the decoder (dc_restore.h), as the
 //   radio does it for the app. Without either: undone for one of the app's own recordings (its .json says "watch"),
 //   which went through the chip, where the app would (the carrier within 5 MHz of the stream's centre); not for
