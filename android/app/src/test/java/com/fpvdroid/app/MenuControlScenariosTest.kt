@@ -454,8 +454,8 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         while (parent != null && parent !is ScrollView) parent = parent.parent
         (parent as? ScrollView)?.scrollTo(0, row.top)
         layOut()
-        val labels = listOf(R.string.dvr_audio_off, R.string.dvr_audio_device,
-            R.string.dvr_audio_vtx, R.string.dvr_audio_both).map(::str)
+        val labels = listOf(R.string.dvr_audio_off, R.string.dvr_audio_vtx,
+            R.string.dvr_audio_device, R.string.dvr_audio_both).map(::str)
         val index = labels.indexOf(label)
         check(index >= 0) { "Unknown DVR audio option: $label" }
         pick(dvrAudioButton(), index, DvrAudioSource.entries.size)
@@ -500,6 +500,29 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
     }
 
     @Test
+    fun aDeniedDevicePermissionStillLetsAccessiblePickerReachVtx() {
+        running()
+        fake.locked = true
+        showTab(R.string.tab_dvr)
+        val picker = dvrAudioButton()
+
+        // Off -> VTX is the first non-pointer action and needs no microphone permission.
+        picker.performClick()
+        assertEquals(DvrAudioSource.VTX, savedSettings().dvrAudioSource)
+        assertNull(micRequest())
+
+        // Device still asks for permission. After denial returns to Off, the next action reaches VTX.
+        picker.performClick()
+        val deniedRequest = micRequest()
+        assertNotNull(deniedRequest)
+        answerMic(allowed = false)
+        assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
+        picker.performClick()
+        assertEquals(DvrAudioSource.VTX, savedSettings().dvrAudioSource)
+        assertEquals(deniedRequest.requestCode, micRequest().requestCode)
+    }
+
+    @Test
     fun aDeniedDevicePermissionKeepsVtxWhenBothWasSelected() {
         running()
         fake.locked = true
@@ -535,7 +558,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         running()
         assertTrue(savedSettings().dvrMic)
         showTab(R.string.tab_dvr)
-        assertEquals(DvrAudioSource.DEVICE.ordinal, (shownRow(R.string.dvr_audio).control as Segmented).selected)
+        assertEquals(2, (shownRow(R.string.dvr_audio).control as Segmented).selected)
         assertNull(micRequest())
     }
 
