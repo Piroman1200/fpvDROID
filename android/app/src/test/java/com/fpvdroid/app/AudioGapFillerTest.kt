@@ -57,18 +57,16 @@ class AudioGapFillerTest {
 
     @Test fun doesNotRetainMutedTailFromBlockThatStraddlesDropout() {
         val rate = 48_000
-        val filler = AudioGapFiller(sampleRate = rate, historyMs = 10, maxGapMs = 1_000)
-        val tone = FloatArray(480) { (0.2 * sin(2.0 * PI * 437.0 * it / rate)).toFloat() }
-        filler.process(tone, tone.size, enabled = true)
-        val straddling = FloatArray(480) { i ->
-            if (i < 240) (0.2 * sin(2.0 * PI * 437.0 * i / rate)).toFloat() else 0f
-        }
+        val filler = AudioGapFiller(sampleRate = rate, historyMs = 30, maxGapMs = 1_000)
+        filler.process(FloatArray(1_440) { 0.2f }, 1_440, enabled = true)
+        val straddling = FloatArray(480) { if (it < 240) 0.2f else 0f }
         filler.process(straddling, straddling.size, enabled = true)
 
-        val gap = FloatArray(480)
+        val period = 1_440 - rate / 100
+        val gap = FloatArray(period + rate / 200)
         filler.process(gap, gap.size, enabled = true)
-        val latterHalfRms = kotlin.math.sqrt(gap.drop(240).sumOf { it.toDouble() * it } / 240.0)
-        assertTrue("the retained loop must not contain a muted half-window: $latterHalfRms", latterHalfRms > 0.05)
+        assertTrue("muted tail must not enter the loop; sample at seam=${gap[period + 240]}",
+            gap[period + 240] > 0.15f)
     }
 
     @Test fun doesNotFillWhenDisabled() {
