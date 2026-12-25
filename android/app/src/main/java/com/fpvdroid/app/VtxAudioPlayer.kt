@@ -37,12 +37,84 @@ internal fun nextAudioTrackBufferSize(
 internal fun audioRateIntegralAfterDrop(integral: Double, droppedSamples: Long): Double =
     if (droppedSamples > 0L) 0.0 else integral
 
+/**
+ * Conceals a brief carrier-loss mute by looping a short window of the immediately preceding audio.
+ *
+ * Only near-digital-silence blocks qualify; ordinary low-level/static audio is passed through. The
+ * replacement is bounded to one second, fades at both ends, and is never fed back into the history.
+ * This is intentionally a playback-only operation: the DVR receives the original PCM.
+ */
+internal class AudioGapFiller(
+    private val sampleRate: Int = 48_000,
+    private val historyMs: Int = 120,
+    private val maxGapMs: Int = 1_000
+) {
+    private val history = FloatArray(sampleRate * historyMs / 1_000)
+    private var writeAt = 0
+    private var historyCount = 0
+    private var gapSamples = 0
+    private val maxGapSamples = sampleRate * maxGapMs / 1_000
+    private val fadeSamples = sampleRate / 100 // 10 ms
+
+    fun process(samples: FloatArray, count: Int, enabled: Boolean): Int {
+        if (!enabled) {
+            gapSamples = 0
+            return count
+        }
+        if (count <= 0) return count
+        var energy = 0.0
+        var peak = 0f
+        for (i in 0 until count) {
+            val value = samples[i]
+            energy += value.toDouble() * value
+            peak = maxOf(peak, kotlin.math.abs(value))
+        }
+        val rms = kotlin.math.sqrt(energy / count)
+        // The decoder mutes an unqualified carrier to zero. Requiring both low RMS and low peak
+        // avoids treating ordinary static/noisy audio as a dropout.
+        val isGap = rms < 0.0012 && peak < 0.006f
+        if (!isGap) {
+            for (i in 0 until count) {
+                history[writeAt] = samples[i]
+                writeAt = (writeAt + 1) % history.size
+                if (historyCount < history.size) historyCount++
+            }
+            gapSamples = 0
+            return count
+        }
+        if (historyCount < sampleRate / 50) return count // need at least 20 ms of real audio
+        val loopLength = historyCount
+        val loopStart = (writeAt - loopLength + history.size) % history.size
+        for (i in 0 until count) {
+            val elapsed = gapSamples++
+            if (elapsed >= maxGapSamples) {
+                samples[i] = 0f
+                continue
+            }
+            val loopAt = elapsed % loopLength
+            val first = history[(loopStart + loopAt) % history.size]
+            val value = if (loopAt >= loopLength - fadeSamples && loopLength > fadeSamples) {
+                val blend = (loopAt - (loopLength - fadeSamples)).toFloat() / fadeSamples
+                val next = history[(loopStart + (loopAt - (loopLength - fadeSamples))) % history.size]
+                first * (1f - blend) + next * blend
+            } else first
+            val fadeIn = (elapsed.toFloat() / fadeSamples).coerceIn(0f, 1f)
+            val fadeOut = ((maxGapSamples - elapsed).toFloat() / fadeSamples).coerceIn(0f, 1f)
+            samples[i] = value * minOf(fadeIn, fadeOut)
+        }
+        return count
+    }
+}
+
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
     @Volatile private var running = false
+    @Volatile private var fillGaps = false
     @Volatile private var generation = 0L
     private var worker: Thread? = null
     private var track: AudioTrack? = null
+
+    fun setFillGaps(on: Boolean) { fillGaps = on }
 
     @Synchronized fun setEnabled(on: Boolean) {
         if (on && worker?.isAlive == true) return
@@ -110,6 +182,7 @@ internal class VtxAudioPlayer(private val engine: Engine) {
         output.play()
         worker = thread(name = "VTX audio", isDaemon = true) {
             val floats = FloatArray(480)
+            val gapFiller = AudioGapFiller()
             val shorts = ShortArray(480)
             var integral = 0.0
             var nativeAudioGeneration = engine.audioGeneration()
@@ -135,6 +208,7 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                     val count = engine.readAudio(floats)
                     if (engine.audioGeneration() != nativeAudioGeneration) continue
                     if (count > 0) {
+                        gapFiller.process(floats, count, fillGaps)
                         for (i in 0 until count) shorts[i] = (floats[i].coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
                         var at = 0
                         while (at < count && running && generation == myGeneration) {
