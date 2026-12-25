@@ -378,8 +378,8 @@ int main(int argc, char **argv) {
                                             : (dec.fields ? "60000/1001" : "30000/1001");
         std::string command = "ffmpeg -y -hide_banner -loglevel error -f rawvideo -pixel_format rgb0 -video_size " +
                               std::to_string(fr.width) + "x" + std::to_string(fr.height) +
-                              " -framerate " + fps + " -i - -an -c:v libx264 -preset veryfast -crf 18 "
-                              "-pix_fmt yuv420p -movflags +faststart \"" + mp4_file + "\"";
+                              " -framerate " + fps + " -i - -an -c:v libx264 -preset medium -crf 16 "
+                              "-pix_fmt yuv444p -movflags +faststart \"" + mp4_file + "\"";
 #ifdef _WIN32
         mp4_pipe = _popen(command.c_str(), "wb");
 #else
