@@ -518,7 +518,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         picker.performClick()
         assertEquals(DvrAudioSource.VTX, savedSettings().dvrAudioSource)
-        assertEquals(deniedRequest.requestCode, micRequest().requestCode)
+        assertEquals(deniedRequest.requestCode, checkNotNull(micRequest()).requestCode)
     }
 
     @Test
