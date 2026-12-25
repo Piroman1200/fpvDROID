@@ -10,7 +10,7 @@ using kp::PcmQueue;
 static int g_checks = 0, g_failed = 0;
 #define CHECK(c) do { \
   ++g_checks; \
-  if (!(c)) { ++g_failed; std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #c); } \
+  if (!(c)) { ++g_failed; std::fprintf(stderr, "%s:%d: CHECK failed: %s\\n", __FILE__, __LINE__, #c); } \
 } while (0)
 
 static std::vector<float> sequence(size_t n, float first = 0.f) {
@@ -21,7 +21,7 @@ static std::vector<float> sequence(size_t n, float first = 0.f) {
   return values;
 }
 
-static void live_queue_recovers_stale_backlog_to_sixty_ms() {
+static void live_queue_recovers_stale_backlog_to_thirty_ms() {
   PcmQueue q(true);
   const auto input = sequence(PcmQueue::kStaleWatermark + 1);
   q.push(input.data(), input.size());
@@ -88,12 +88,12 @@ static void recording_boundary_can_reset_dvr_drop_telemetry() {
 }
 
 int main() {
-  live_queue_recovers_stale_backlog_to_sixty_ms();
+  live_queue_recovers_stale_backlog_to_thirty_ms();
   live_queue_does_not_recover_at_the_watermark();
   dvr_queue_preserves_backlog_above_live_watermark();
   queue_wraparound_preserves_order();
   clear_does_not_erase_unreported_drop_telemetry();
   recording_boundary_can_reset_dvr_drop_telemetry();
-  std::fprintf(stderr, "pcm_queue: %d checks, %d failures\n", g_checks, g_failed);
+  std::fprintf(stderr, "pcm_queue: %d checks, %d failures\\n", g_checks, g_failed);
   return g_failed ? 1 : 0;
 }
