@@ -333,7 +333,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * settings those are, and whether this is a change (Engine).
      */
     private fun syncAudioPlayback() {
-        if (::audioPlayer.isInitialized) audioPlayer.setEnabled(foreground && settings.audioEnabled)
+        if (::audioPlayer.isInitialized) {
+            audioPlayer.setFillGaps(settings.audioFillGaps)
+            audioPlayer.setEnabled(foreground && settings.audioEnabled)
+        }
     }
 
     private fun applySignal(): Boolean {
