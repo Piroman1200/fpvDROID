@@ -63,7 +63,7 @@ class AudioGapFillerTest {
         filler.process(straddling, straddling.size, enabled = true)
 
         val period = 1_440 - rate / 100
-        val gap = FloatArray(period + rate / 200)
+        val gap = FloatArray(period + rate / 200 + 1)
         filler.process(gap, gap.size, enabled = true)
         assertTrue("muted tail must not enter the loop; sample at seam=${gap[period + 240]}",
             gap[period + 240] > 0.15f)
