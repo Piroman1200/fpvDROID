@@ -13,8 +13,8 @@ namespace kp {
 class PcmQueue {
 public:
   static constexpr size_t kCapacity = 48000;
-  static constexpr size_t kStaleWatermark = 5760;  // 120 ms at 48 kHz
-  static constexpr size_t kRecoveryDepth = 2880;   // 60 ms at 48 kHz
+  static constexpr size_t kStaleWatermark = 2880;  // 60 ms at 48 kHz
+  static constexpr size_t kRecoveryDepth = 1440;   // 30 ms at 48 kHz
 
   explicit PcmQueue(bool recover_stale = false) : recover_stale_(recover_stale), data_(kCapacity, 0.f) {}
 

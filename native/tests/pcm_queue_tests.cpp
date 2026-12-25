@@ -21,7 +21,7 @@ static std::vector<float> sequence(size_t n, float first = 0.f) {
   return values;
 }
 
-static void live_queue_recovers_stale_backlog_to_sixty_ms() {
+static void live_queue_recovers_stale_backlog_to_thirty_ms() {
   PcmQueue q(true);
   const auto input = sequence(PcmQueue::kStaleWatermark + 1);
   q.push(input.data(), input.size());
@@ -30,6 +30,18 @@ static void live_queue_recovers_stale_backlog_to_sixty_ms() {
   CHECK(output.front() == input[input.size() - PcmQueue::kRecoveryDepth]);
   CHECK(q.queued() == 0);
   CHECK(q.take_dropped() == PcmQueue::kStaleWatermark + 1 - PcmQueue::kRecoveryDepth);
+}
+
+static void live_queue_recovers_large_stall_backlog_in_one_read() {
+  PcmQueue q(true);
+  const size_t backlog = 24000;  // 500 ms: the fast path must not wait for PI drift correction.
+  const auto input = sequence(backlog);
+  q.push(input.data(), input.size());
+  std::vector<float> output(PcmQueue::kRecoveryDepth);
+  CHECK(q.read(output.data(), output.size()) == static_cast<int>(output.size()));
+  CHECK(output.front() == input[backlog - PcmQueue::kRecoveryDepth]);
+  CHECK(q.queued() == 0);
+  CHECK(q.take_dropped() == backlog - PcmQueue::kRecoveryDepth);
 }
 
 static void live_queue_does_not_recover_at_the_watermark() {
@@ -88,7 +100,8 @@ static void recording_boundary_can_reset_dvr_drop_telemetry() {
 }
 
 int main() {
-  live_queue_recovers_stale_backlog_to_sixty_ms();
+  live_queue_recovers_stale_backlog_to_thirty_ms();
+  live_queue_recovers_large_stall_backlog_in_one_read();
   live_queue_does_not_recover_at_the_watermark();
   dvr_queue_preserves_backlog_above_live_watermark();
   queue_wraparound_preserves_order();
