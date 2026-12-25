@@ -451,17 +451,20 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         rail.layoutParams.width = width
         val padding = rail.paddingLeft + rail.paddingRight
         val across = width - padding
-        val least = dpi(PREVIEW_MIN_DP)
+        // Keep enough of the picture visible even on a short phone; the tab ScrollView takes any overflow.
+        val least = dpi(max(PREVIEW_MIN_DP, PREVIEW_SHORT_MIN_DP))
         val shape = max(least, (across / s.aspect).roundToInt())
         val room = height - rail.paddingTop - rail.paddingBottom - dpi(PREVIEW_GAP_DP) -
             (tabViews.size - 1) * dpi(TAB_GAP_DP)   // the tabs' and the preview's
         val screen = resources.configuration
         val most = dpi(TAB_DP * tabScale(screen) / uiScale(screen))   // (dp are uiScale times larger already)
-        // Tablets keep their full-size tabs and scroll the rail. On phones, give the preview its full camera shape
-        // first and let tabs shrink only as far as the finger-friendly minimum when the screen is short.
-        val tab = if (MenuShape.of(screen) == MenuShape.TABLET) most
+        // Tablets keep their full-size tabs and scroll the rail. On phones, shrink tabs only when necessary;
+        // the preview keeps its camera shape when possible and at least PREVIEW_SHORT_MIN_DP otherwise.
+        val tablet = MenuShape.of(screen) == MenuShape.TABLET
+        val tab = if (tablet) most
             else ((room - shape) / tabViews.size).coerceIn(dpi(TAB_MIN_DP), most)
-        val tile = (room - tabViews.size * tab).coerceIn(least, shape)
+        val tile = if (tablet) (room - tabViews.size * dpi(TAB_MIN_DP)).coerceIn(least, shape)
+            else (room - tabViews.size * tab).coerceIn(least, shape)
         val words = TAB_SP * max(1f, tab.toFloat() / dpi(TAB_DP))
         for (t in tabViews) {
             t.layoutParams.height = tab
@@ -867,6 +870,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         const val TAB_GAP_DP = 2f
         /** The preview is no lower than this (dp), and sits at least this far below the tabs. */
         const val PREVIEW_MIN_DP = 64f
+        const val PREVIEW_SHORT_MIN_DP = 100f
         const val PREVIEW_GAP_DP = 8f
         /** Along the top, the whole width: one line of the status's words, with a gap under it (dp), in from either end
          * as far as the tabs' and the card's words are. */
