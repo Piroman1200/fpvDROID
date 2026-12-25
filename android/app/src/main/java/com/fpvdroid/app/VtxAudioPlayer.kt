@@ -68,6 +68,13 @@ internal class AudioGapFiller(
         resumeFadeRemaining = 0
     }
 
+    /** Drop the decoder's carrier-loss fade from the end of history before starting a concealment loop. */
+    private fun trimHistoryTail(samples: Int) {
+        val removed = minOf(historyCount, samples.coerceAtLeast(0))
+        writeAt = (writeAt - removed + history.size) % history.size
+        historyCount -= removed
+    }
+
     private fun appendUsableHistory(samples: FloatArray, count: Int) {
         var offset = 0
         while (offset < count) {
@@ -110,6 +117,11 @@ internal class AudioGapFiller(
         // AudioDemod ramps its output gain down on carrier loss; use a much tighter threshold than
         // ordinary quiet audio so speech pauses are less likely to be mistaken for a dropout.
         val isGap = rms < 1e-5 && peak < 1e-5f
+        if (isGap && gapSamples == 0) {
+            // AudioDemod fades its output over 10 ms before emitting digital silence. That fade is not
+            // representative audio and must not become the tail of the repeated concealment loop.
+            trimHistoryTail(fadeSamples)
+        }
         if (!isGap) {
             val wasFilling = gapSamples > 0
             if (wasFilling) {
