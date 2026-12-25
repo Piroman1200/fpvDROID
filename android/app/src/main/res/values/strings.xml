@@ -22,6 +22,7 @@
     <string name="tab_view">View</string>
     <string name="tab_picture">Picture</string>
     <string name="tab_signal">Signal</string>
+    <string name="tab_audio">Audio</string>
     <string name="tab_dvr">DVR</string>
 
     <!-- the button over the picture, after a tap on it with the menu closed -->
@@ -177,6 +178,8 @@
     <!-- ======================================================================== Signal tab -->
     <string name="audio_enabled">Audio</string>
     <string name="audio_enabled_detail">Play analogue VTX audio recovered from the received video signal (6.0/6.5 MHz subcarrier).</string>
+    <string name="audio_fill_gaps">Fill gaps</string>
+    <string name="audio_fill_gaps_detail">Fill near-silent audio dropouts for up to one second using a short loop of the recent audio. May repeat sound during pauses.</string>
     <string name="sample_rate">SDR sample rate MS/s</string>
     <string name="sample_rate_detail">40 captures more data and can improve signal slightly. 20 is easier on the USB link. Auto runs at 40 and falls back to 20 if 40 keeps dropping out</string>
     <string name="sample_rate_40" translatable="false">40</string>

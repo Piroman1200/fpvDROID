@@ -102,7 +102,8 @@ class Settings(private val prefs: SharedPreferences) {
     var hdzero by pref("channel_hdz", false)                 // the channel is watched as HDZero (else analog)
     // view
     var wide by pref("wide", false)                          // an analog camera's shape: false 4:3, true 16:9
-    var hdzWide by pref("hdz_wide", false)                   // an HDZero picture's, as its VTX last said it
+    var hdzWide by pref("hdz_wide", false)                   // an HDZero picture's, as its VTX last said
+    var hdzAspectOverride by pref("hdz_aspect_override", false) // manual aspect choice for the selected HDZero channel
     var fit by pref("fit", FIT)
     var scale by pref("scale", 1f)                           // SCALE_MIN..SCALE_MAX
     var goggles by pref("goggles", false)
@@ -139,6 +140,7 @@ class Settings(private val prefs: SharedPreferences) {
     var gainAuto by pref("gain_auto", true)                  // the gain left to the radio (native/radio/gain_control.h)
     var gainDb by pref("gain_db", 30f)                       // when it is not: 0..GAIN_MAX
     var audioEnabled by pref("audio_enabled", false)        // live analogue VTX audio playback
+    var audioFillGaps by pref("audio_fill_gaps", false)     // conceal brief near-silent VTX audio dropouts with recent audio
     // spectrum: whose channels it marks (Plans)
     var spectrumSystem by pref("spectrum_marks", ChannelSystem.ANALOG)
     var djiModel by pref("dji_model", 0)                     // Plans.djiModels
@@ -147,7 +149,9 @@ class Settings(private val prefs: SharedPreferences) {
 
     /** The channel picked is [ch]; on none, the frequency [mhz] itself (a transmitter off every channel); as HDZero or not. */
     fun choose(ch: Channel?, mhz: Double, hdz: Boolean) {
-        channelMhz = ch?.mhz ?: mhz.roundToInt()
+        val nextMhz = ch?.mhz ?: mhz.roundToInt()
+        if (channelMhz != nextMhz || hdzero != hdz) hdzAspectOverride = false
+        channelMhz = nextMhz
         if (ch != null) band = ch.band
         hdzero = hdz
     }

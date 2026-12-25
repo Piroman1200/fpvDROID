@@ -29,7 +29,7 @@ enum class Tone { IDLE, BUSY, LIVE, WARN, ERROR }
 /** The menu's tabs, in the rail's order. [title]: its name (a string resource). */
 enum class Tab(val title: Int) {
     CHANNEL(R.string.tab_channel), SPECTRUM(R.string.tab_spectrum), VIEW(R.string.tab_view),
-    PICTURE(R.string.tab_picture), SIGNAL(R.string.tab_signal), DVR(R.string.tab_dvr)
+    PICTURE(R.string.tab_picture), SIGNAL(R.string.tab_signal), AUDIO(R.string.tab_audio), DVR(R.string.tab_dvr)
 }
 
 /** A signal a scan found: analog, or HDZero ([hdz], on its channel). */
@@ -106,6 +106,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         fun onPicture()
         /** A signal setting changed. */
         fun onSignal()
+        /** A live audio setting changed; no radio retune is needed. */
+        fun onAudio() {}
         /**
          * A view slider is being dragged ([on]) or was let go: while it is, the menu steps aside (all but that
          * slider) so the picture can be seen changing, and the picture should be shown full size.
@@ -247,6 +249,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             Tab.VIEW -> buildViewPage()
             Tab.PICTURE -> page().also { picturePage = PicturePage(it, s, on::onPicture) }
             Tab.SIGNAL -> buildSignalPage()
+            Tab.AUDIO -> buildAudioPage()
             Tab.DVR -> page().also { dvrPage = DvrPage(it, s, on::onDvrCount, on::onDvrMic) { state.record.std } }
         })
         for (p in pages) card.addView(p, LayoutParams(-1, -1))
@@ -442,20 +445,27 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
      * preview takes the picture's own shape at the rail's width, and the tabs what that leaves: up to [TAB_DP] as on a
      * phone, or [tabScale] times that on a tablet, their words with them; and down to [TAB_MIN_DP]. Should that still
      * be too much, the preview gives way, down to [PREVIEW_MIN_DP]; then the tabs scroll. What lies over the preview is
-     * as much larger than on a phone as the preview is.
+     * as much larger than on a phone as the preview is. The initial preview placeholder uses [PREVIEW_MIN_DP]; once
+     * measured, [fitRail] keeps at least [PREVIEW_SHORT_MIN_DP] visible and lets the tab scroll when needed.
      */
     private fun fitRail(width: Int, height: Int) {
         rail.layoutParams.width = width
         val padding = rail.paddingLeft + rail.paddingRight
         val across = width - padding
-        val least = dpi(PREVIEW_MIN_DP)
+        // Keep at least PREVIEW_SHORT_MIN_DP of the picture visible; the tab ScrollView takes any overflow.
+        val least = dpi(PREVIEW_SHORT_MIN_DP)
         val shape = max(least, (across / s.aspect).roundToInt())
         val room = height - rail.paddingTop - rail.paddingBottom - dpi(PREVIEW_GAP_DP) -
             (tabViews.size - 1) * dpi(TAB_GAP_DP)   // the tabs' and the preview's
         val screen = resources.configuration
         val most = dpi(TAB_DP * tabScale(screen) / uiScale(screen))   // (dp are uiScale times larger already)
-        val tab = ((room - shape) / tabViews.size).coerceIn(dpi(TAB_MIN_DP), most)
-        val tile = (room - tabViews.size * tab).coerceIn(least, shape)
+        // Tablets keep their full-size tabs and scroll the rail. On phones, shrink tabs only when necessary;
+        // the preview keeps its camera shape when possible and at least PREVIEW_SHORT_MIN_DP otherwise.
+        val tablet = MenuShape.of(screen) == MenuShape.TABLET
+        val tab = if (tablet) most
+            else ((room - shape) / tabViews.size).coerceIn(dpi(TAB_MIN_DP), most)
+        val tile = if (tablet) (room - tabViews.size * dpi(TAB_MIN_DP)).coerceIn(least, shape)
+            else (room - tabViews.size * tab).coerceIn(least, shape)
         val words = TAB_SP * max(1f, tab.toFloat() / dpi(TAB_DP))
         for (t in tabViews) {
             t.layoutParams.height = tab
@@ -579,6 +589,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         // band picker offers HDZero's two bands, HdzBand, and the tiles their channels)
         val systems = listOf(str(R.string.system_analog), str(R.string.system_hdzero))
         systemPicker = Segmented(context, systems, if (s.hdzero) 1 else 0) { i ->
+            if (s.hdzero != (i == 1)) s.hdzAspectOverride = false
             s.hdzero = i == 1
             syncChannel()
             if (s.channelMhz > 0) on.onTune()
@@ -597,6 +608,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
                 val tile = tiles[r * TILES_PER_ROW + c]
                 tile.setOnClickListener {
                     val ch = tile.channel ?: return@setOnClickListener
+                    if (s.channelMhz != ch.mhz || s.band != ch.band) s.hdzAspectOverride = false
                     s.channelMhz = ch.mhz
                     s.band = ch.band
                     syncChannel()
@@ -661,10 +673,19 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private fun buildViewPage(): View {
         val p = page()
         p.addView(SettingRow(context, str(R.string.aspect_ratio), str(R.string.aspect_ratio_detail),
-            Segmented(context, listOf("4:3", "16:9"), if (s.wide) 1 else 0) { i ->
-                s.wide = i == 1
-                requestLayout()   // the preview takes the picture's shape
+            Segmented(context, listOf("4:3", "16:9"), if (if (s.hdzero) s.hdzWide else s.wide) 1 else 0) { i ->
+                // The setting belongs to the active video system; don't overwrite the other camera's preference.
+                if (s.hdzero) {
+                    s.hdzWide = i == 1
+                    s.hdzAspectOverride = true
+                } else {
+                    s.wide = i == 1
+                }
                 on.onView()
+                // The rail owns the preview's measured height; explicitly invalidate it as well as this menu.
+                rail.requestLayout()
+                previewBox.requestLayout()
+                requestLayout()
             }
                 .sized(dpi(150f))))
         p.addView(divider(context))
@@ -760,12 +781,20 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     /** The screen's refresh rate for the Picture tab ([PicturePage.showScreenHz]). */
     fun showScreenHz(now: Float, flying: Float) = picturePage.showScreenHz(now, flying)
 
+    // ------------------------------------------------------------------------------------------ audio
+    private fun buildAudioPage(): View {
+        val p = page()
+        p.addView(SettingRow(context, str(R.string.audio_enabled), str(R.string.audio_enabled_detail),
+            Toggle(context, s.audioEnabled) { enabled -> s.audioEnabled = enabled; on.onAudio() }))
+        p.addView(divider(context))
+        p.addView(SettingRow(context, str(R.string.audio_fill_gaps), str(R.string.audio_fill_gaps_detail),
+            Toggle(context, s.audioFillGaps) { enabled -> s.audioFillGaps = enabled; on.onAudio() }))
+        return p
+    }
+
     // ------------------------------------------------------------------------------------------ signal
     private fun buildSignalPage(): View {
         val p = page()
-        p.addView(SettingRow(context, str(R.string.audio_enabled), str(R.string.audio_enabled_detail),
-            Toggle(context, s.audioEnabled) { enabled -> s.audioEnabled = enabled; on.onSignal() }))
-        p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]
@@ -851,8 +880,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         const val TAB_SP = 15f
         const val TAB_MIN_DP = 30f
         const val TAB_GAP_DP = 2f
-        /** The preview is no lower than this (dp), and sits at least this far below the tabs. */
+        /** Initial preview placeholder height (dp), before fitRail assigns the measured tile height. */
         const val PREVIEW_MIN_DP = 64f
+        /** Minimum visible preview height (dp) after fitRail has measured the rail. */
+        const val PREVIEW_SHORT_MIN_DP = 100f
         const val PREVIEW_GAP_DP = 8f
         /** Along the top, the whole width: one line of the status's words, with a gap under it (dp), in from either end
          * as far as the tabs' and the card's words are. */

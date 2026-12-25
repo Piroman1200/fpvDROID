@@ -52,20 +52,17 @@ class MainActivityScenariosTest : AppHarness() {
     }
 
     /**
-     * On a tablet the rail's tabs take what the preview leaves them of its height, their words with them, but are no
-     * larger than in a phone's menu drawn to fill that screen ([tabScale]); the preview keeps the picture's shape.
+     * On a tablet the tabs keep their full scaled size, scrolling if needed, while the preview keeps the picture's shape.
      */
     @Test @Config(qualifiers = MenuScreenshotTest.TABLET)
-    fun aTabletsTabsFillTheRailAboveThePreview() {
+    fun aTabletsTabsKeepTheirSizeAboveThePreview() {
         launch()
         val tabs = Tab.entries.map { tab(it.title) }
-        fun bottom(v: View) = IntArray(2).also(v::getLocationOnScreen)[1] + v.height
-        /** From the last tab to the preview, less the least there is between them. */
-        fun spare() = bottom(preview()) - preview().height - bottom(tabs.last()) - menu.dpi(MenuView.PREVIEW_GAP_DP)
         showTab(R.string.tab_view)
         layOut(2560, 1600)
         assertEquals("4:3", preview().width * 3 / 4f, preview().height.toFloat(), 1f)
-        assertTrue("filled: ${spare()} px to spare", spare() in 0..tabs.size)
+        assertTrue("the tab rail can scroll rather than shrinking tab typography",
+            tabs[0].parent.parent is android.widget.ScrollView)
         val larger = tabs[0].height / (42f * 2f)
         assertTrue("$larger times a phone's", larger in 1.45f..768 / 470f)
         assertEquals("the words with them", 15f * 2f * larger, tabs[0].textSize, 0.3f)
@@ -73,9 +70,36 @@ class MainActivityScenariosTest : AppHarness() {
         pick(control(R.string.aspect_ratio) as Segmented, 1, 2)
         layOut(2560, 1600)
         assertEquals("16:9", preview().width * 9 / 16f, preview().height.toFloat(), 1f)
+        assertTrue("changing analog aspect must not overwrite the HDZero preference", !savedSettings().hdzWide)
         for (t in tabs) assertEquals("the most a tab takes", 42f * 2f * 768 / 470, t.height.toFloat(), 1f)
         for (t in tabs) assertEquals("the words with it", 15f * 2f * 768 / 470, t.textSize, 0.3f)
-        assertTrue("${spare()} px to spare", spare() > 0)
+
+        // On a short tablet viewport the rail must scroll, but the preview itself must remain reachable/visible.
+        layOut(2560, 900)
+        val previewBounds = android.graphics.Rect()
+        assertTrue("preview has visible screen bounds", preview().getGlobalVisibleRect(previewBounds))
+        assertTrue("preview remains a useful size on a short screen", previewBounds.height() >= 100 * 2)
+        val scroll = tabs[0].parent.parent as android.widget.ScrollView
+        assertTrue("short tablet rail scrolls instead of shrinking the tabs", scroll.canScrollVertically(1) ||
+            scroll.canScrollVertically(-1))
+    }
+
+    @Test
+    fun manualHdzeroAspectOverridePersistsUntilTheSelectedChannelChanges() {
+        val settings = savedSettings()
+        val first = Channels.of('R')[0]
+        val second = Channels.of('R')[1]
+        settings.channelMhz = first.mhz
+        settings.hdzero = true
+        settings.hdzWide = true
+        settings.hdzAspectOverride = true
+
+        settings.choose(first, first.mhz.toDouble(), hdz = true)
+        assertTrue("re-adopting the same HDZero channel keeps the manual aspect", settings.hdzAspectOverride)
+        assertTrue(settings.hdzWide)
+
+        settings.choose(second, second.mhz.toDouble(), hdz = true)
+        assertFalse("a different HDZero channel returns to VTX-reported aspect", settings.hdzAspectOverride)
     }
 
     /** ... and a phone nothing but its own sizes. */

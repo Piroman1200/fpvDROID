@@ -384,9 +384,9 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         assertEquals(0.0, fake.last("record")!!.args[0])
     }
 
-    /** The idle shortcut follows the selected Signal tab, not a stale expanded Developer options state. */
+    /** The IQ shortcut remains available whenever Developer options are expanded, regardless of selected tab. */
     @Test
-    fun theFullscreenIqControlTracksTheSignalTab() {
+    fun theFullscreenIqControlRemainsAvailableWhileDeveloperOptionsAreVisible() {
         running()
         showTab(R.string.tab_signal)
         click(pill(R.string.dev_options))
@@ -399,15 +399,7 @@ class InfoLineScenariosTest : MenuScenarioSteps() {
         val iq = info.children().filterIsInstance<TextView>().single {
             it.contentDescription == str(R.string.info_iq_capture)
         }
-        assertFalse("hidden after leaving the Signal tab", iq.isShown)
-
-        activity.onBackPressed()
-        fades()
-        menu.showTab(Tab.SIGNAL, animate = false)
-        closeTheMenu()
-        advance(300)
-        layOut()
-        assertTrue("visible again when Signal is selected and Developer options remain expanded", iq.isShown)
+        assertTrue("still visible after leaving Signal while Developer options remain expanded", iq.isShown)
     }
 
     /** A fullscreen control can stop a repeating series while a capture is in progress. */

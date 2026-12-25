@@ -333,7 +333,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * settings those are, and whether this is a change (Engine).
      */
     private fun syncAudioPlayback() {
-        if (::audioPlayer.isInitialized) audioPlayer.setEnabled(foreground && settings.audioEnabled)
+        if (::audioPlayer.isInitialized) {
+            audioPlayer.setFillGaps(settings.audioFillGaps)
+            audioPlayer.setEnabled(foreground && settings.audioEnabled)
+        }
     }
 
     private fun applySignal(): Boolean {
@@ -560,6 +563,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (applySignal()) retune()
     }
 
+    override fun onAudio() = syncAudioPlayback()
+
     /** A view slider is being dragged, or was let go: while it is, the picture fills the screen, so the change can be judged. */
     override fun onPeek(on: Boolean) = showPicture()
 
@@ -703,8 +708,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             displayFor = v
             matchDisplay()
             noVideoFound = false   // there is a picture after all: what the scan missed no longer matters
-            // an HDZero VTX says what shape its picture is: kept for its next watch too, and the view follows (refresh)
-            v?.wide?.let { if (it != settings.hdzWide) settings.hdzWide = it }
+            // Use the VTX-reported shape unless the user chose an aspect manually for this HDZero channel.
+            if (!settings.hdzAspectOverride) {
+                v?.wide?.let { if (it != settings.hdzWide) settings.hdzWide = it }
+            }
         }
 
         val now = android.os.SystemClock.elapsedRealtime()

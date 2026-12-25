@@ -9,6 +9,7 @@ What the settings do, what the figures on the screen mean, and the finer points 
 - [View tab](#view-tab)
 - [Picture tab](#picture-tab)
 - [Signal tab](#signal-tab)
+- [Audio tab](#audio-tab)
 - [DVR tab](#dvr-tab)
 - [HDZero in detail](#hdzero-in-detail)
 - [How the app looks after the adapter](#how-the-app-looks-after-the-adapter)
@@ -109,7 +110,6 @@ after a bright one is not stretched. It learns from a clean signal only, so nois
 | Tune beside the channel | Keeps the adapter's blind spot out of the picture, where it would show as stripes at the left edge and ghost outlines. Needs 40 MS/s | On |
 | Blind spot repair | Clears those stripes and outlines on a strong signal, at 20 MS/s or when not tuned beside the channel | On |
 | Gain | Automatic keeps it high for a weak signal, and turns it down when a close transmitter overloads the adapter (for analog, only at 20 MS/s or when not tuned beside the channel). Manual holds the gain you set | Auto |
-| Audio | Plays recovered mono analogue VTX audio. Off stops the audio DSP path; it is available on USB 3 at 20/40 MS/s, not the folded USB 2 path | Off |
 
 The line of numbers under the settings gives the USB speed, processing load, dropped blocks, restarts and the picture's
 delay. `5% over 21 ms` there means that one part of the picture in twenty took longer than 21 ms.
@@ -128,6 +128,13 @@ These save things worth sending with a bug report, to **Download/fpvDROID**:
   logs. They are big: about 100 to 200 MB a second at 40 MS/s.
 - **Repeat captures**: one capture after another until you press Stop. Each starts 2 seconds after the last one is
   saved.
+
+## Audio tab
+
+| Setting | What it does | Default |
+|---|---|---|
+| Audio | Plays recovered mono analogue VTX audio. Off stops the audio DSP path; it is available on USB 3 at 20/40 MS/s, not the folded USB 2 path | Off |
+| Fill gaps | During a near-silent audio dropout, repeats a short recent audio segment for up to one second, with fades at the start and end. It does not alter DVR recordings. Speech pauses may also be mistaken for dropouts | Off |
 
 ## DVR tab
 
