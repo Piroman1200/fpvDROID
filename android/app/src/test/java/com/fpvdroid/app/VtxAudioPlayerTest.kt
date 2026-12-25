@@ -44,6 +44,19 @@ class VtxAudioPlayerTest {
         assertEquals(1_200, nextAudioTrackBufferSize(960, 1_920))
     }
 
+    @Test fun underrunBufferGrowthAccountsForEveryMissedUnderrun() {
+        assertEquals(1_680, nextAudioTrackBufferSize(960, 1_920, 3))
+    }
+
+    @Test fun underrunBufferGrowthCannotOverflowForLargeUnderrunDelta() {
+        assertEquals(1_920, nextAudioTrackBufferSize(960, 1_920, Int.MAX_VALUE))
+    }
+
+    @Test fun underrunBufferGrowthIgnoresNonPositiveUnderrunDelta() {
+        assertEquals(960, nextAudioTrackBufferSize(960, 1_920, 0))
+        assertEquals(960, nextAudioTrackBufferSize(960, 1_920, -2))
+    }
+
     @Test fun underrunBufferGrowthStopsAtAllocatedCapacity() {
         assertEquals(1_920, nextAudioTrackBufferSize(1_800, 1_920))
         assertEquals(1_920, nextAudioTrackBufferSize(1_920, 1_920))
