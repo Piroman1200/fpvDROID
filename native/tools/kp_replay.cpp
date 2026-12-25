@@ -253,7 +253,8 @@ int main(int argc, char **argv) {
                            "       [--filter-in] [--no-filter-colour] [--grid FILE] [-v]\n"
                            "       [--loop N] [--fade T:DB,T:DB,...] [--fade-every S] [--drop T:N,T:N,...] [--seq REC.seq] [--joined]\n"
                            "       [--fades N] [--fade-ms MS] [--fade-db DB]\n"
-                           "       [--undc | --no-undc] [--undc-us US] [--undc-fixed] [--holes N [--hole-zeros] | --lose-banks N]\n");
+                           "       [--undc | --no-undc] [--undc-us US] [--undc-fixed] [--holes N [--hole-zeros] | --lose-banks N]\n"
+                           "       [--mp4 OUT.mp4] (requires ffmpeg on PATH)\n");
       return 2;
     }
   }
@@ -384,14 +385,14 @@ int main(int argc, char **argv) {
         mp4_pipe = popen(command.c_str(), "w");
 #endif
         if (!mp4_pipe) {
-          std::fprintf(stderr, "cannot start ffmpeg; install it and make sure it is on PATH\\n");
+          std::fprintf(stderr, "cannot start ffmpeg; install it and make sure it is on PATH\n");
           mp4_failed = true;
         } else {
-          std::fprintf(stderr, "writing MP4: %s (%dx%d at %s fps)\\n", mp4_file.c_str(), fr.width, fr.height, fps);
+          std::fprintf(stderr, "writing MP4: %s (%dx%d at %s fps)\n", mp4_file.c_str(), fr.width, fr.height, fps);
         }
       }
       if (mp4_pipe && std::fwrite(fr.data, 1, frame_bytes, mp4_pipe) != frame_bytes) {
-        std::fprintf(stderr, "ffmpeg stopped accepting video frames\\n");
+        std::fprintf(stderr, "ffmpeg stopped accepting video frames\n");
         mp4_failed = true;
       }
     }
@@ -584,7 +585,7 @@ int main(int argc, char **argv) {
     if (mp4_status != 0) mp4_failed = true;
   }
   if (!mp4_file.empty() && (mp4_failed || fw == 0)) {
-    std::fprintf(stderr, "MP4 export failed%s\\n", fw == 0 ? ": no decoded frames" : "");
+    std::fprintf(stderr, "MP4 export failed%s\n", fw == 0 ? ": no decoded frames" : "");
     return 1;
   }
   const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
