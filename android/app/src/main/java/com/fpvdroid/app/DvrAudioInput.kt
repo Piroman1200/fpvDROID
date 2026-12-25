@@ -36,7 +36,8 @@ internal fun interleaveDvrAudio(
         val left = when (source) {
             DvrAudioSource.DEVICE -> deviceSample
             DvrAudioSource.VTX -> vtxSample
-            DvrAudioSource.BOTH, DvrAudioSource.OFF -> deviceSample
+            DvrAudioSource.BOTH -> deviceSample
+            DvrAudioSource.OFF -> 0f
         }
         val right = when (source) {
             DvrAudioSource.DEVICE -> deviceSample
