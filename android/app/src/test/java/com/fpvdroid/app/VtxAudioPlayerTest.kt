@@ -33,7 +33,7 @@ class VtxAudioPlayerTest {
     }
 
     @Test fun pendingFramesHandlePlaybackHeadWraparound() {
-        assertEquals(480L, audioTrackPendingFrames(1_000L, 0x20, 0xffff_ff50L))
+        assertEquals(480L, audioTrackPendingFrames(944L, 0x120, 0xffff_ff50L))
     }
 
     @Test fun pendingFramesNeverBecomeNegativeWhenHeadAdvancesPastWrites() {
