@@ -23,6 +23,14 @@ class VtxAudioPlayerTest {
         assertTrue("the 0.1 gain should command a 48 ppm correction", correction <= -47.9f && correction >= -48.1f)
     }
 
+    @Test fun staleQueueRecoveryResetsPiWindup() {
+        assertEquals(0.0, audioRateIntegralAfterDrop(-175.0, 1L), 0.0)
+    }
+
+    @Test fun noDropPreservesPiIntegral() {
+        assertEquals(-175.0, audioRateIntegralAfterDrop(-175.0, 0L), 0.0)
+    }
+
     @Test fun correctionIsBounded() {
         assertTrue(audioRateCorrectionPpm(Int.MAX_VALUE, 2_880, -500.0) >= -500f)
         assertTrue(audioRateCorrectionPpm(Int.MIN_VALUE, 2_880, 500.0) <= 500f)
