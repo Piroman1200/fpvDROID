@@ -106,6 +106,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         fun onPicture()
         /** A signal setting changed. */
         fun onSignal()
+        /** A live audio setting changed; no radio retune is needed. */
+        fun onAudio() {}
         /**
          * A view slider is being dragged ([on]) or was let go: while it is, the menu steps aside (all but that
          * slider) so the picture can be seen changing, and the picture should be shown full size.
@@ -765,10 +767,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private fun buildAudioPage(): View {
         val p = page()
         p.addView(SettingRow(context, str(R.string.audio_enabled), str(R.string.audio_enabled_detail),
-            Toggle(context, s.audioEnabled) { enabled -> s.audioEnabled = enabled; on.onSignal() }))
+            Toggle(context, s.audioEnabled) { enabled -> s.audioEnabled = enabled; on.onAudio() }))
         p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.audio_fill_gaps), str(R.string.audio_fill_gaps_detail),
-            Toggle(context, s.audioFillGaps) { enabled -> s.audioFillGaps = enabled; on.onSignal() }))
+            Toggle(context, s.audioFillGaps) { enabled -> s.audioFillGaps = enabled; on.onAudio() }))
         return p
     }
 
