@@ -22,8 +22,16 @@ internal fun audioTrackPendingFrames(written: Long, playbackHead: Int, baseline:
 }
 
 /** Grow the active buffer by 5 ms, never beyond AudioTrack's allocated capacity. */
-internal fun nextAudioTrackBufferSize(currentFrames: Int, capacityFrames: Int): Int =
-    minOf(capacityFrames, currentFrames + 240).coerceAtLeast(currentFrames)
+internal fun nextAudioTrackBufferSize(
+    currentFrames: Int,
+    capacityFrames: Int,
+    newlyObservedUnderruns: Int = 1
+): Int {
+    if (newlyObservedUnderruns <= 0 || currentFrames >= capacityFrames) return currentFrames
+    // Use Long arithmetic: a delayed worker may observe many underruns in one poll.
+    val requested = currentFrames.toLong() + newlyObservedUnderruns.toLong() * 240L
+    return minOf(capacityFrames.toLong(), requested).toInt().coerceAtLeast(currentFrames)
+}
 
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
@@ -43,13 +51,21 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             running = false
             engine.setAudioEnabled(false)
             engine.setAudioRatePpm(0f)
-            worker?.interrupt()
-            worker?.join(1000)
-            worker = null
-            track?.let {
+            val stoppingWorker = worker
+            val stoppingTrack = track
+            // Stop the blocking AudioTrack writer before joining it. Releasing a track while
+            // WRITE_BLOCKING is still in flight can race the worker and crash native audio code.
+            stoppingTrack?.let {
                 try { it.pause(); it.flush(); it.stop() } catch (_: IllegalStateException) {}
-                it.release()
             }
+            stoppingWorker?.interrupt()
+            stoppingWorker?.join(2_000)
+            if (stoppingWorker?.isAlive == true) {
+                engine.log("VTX audio: worker did not stop within 2 s; retaining AudioTrack until it exits")
+                return
+            }
+            worker = null
+            stoppingTrack?.release()
             track = null
             return
         }
@@ -134,12 +150,18 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                     val nowUnderruns = output.underrunCount
                     if (nowUnderruns > underruns) {
                         val currentFrames = output.bufferSizeInFrames
-                        val requestedFrames = nextAudioTrackBufferSize(currentFrames, capacityFrames)
+                        val newlyObserved = nowUnderruns - underruns
+                        val requestedFrames = nextAudioTrackBufferSize(
+                            currentFrames, capacityFrames, newlyObserved
+                        )
                         if (requestedFrames > currentFrames) {
                             val actualFrames = output.setBufferSizeInFrames(requestedFrames)
-                            if (actualFrames < requestedFrames) {
+                            if (actualFrames < 0) {
+                                engine.log("VTX audio: buffer growth failed (error=$actualFrames, requested=$requestedFrames frames)")
+                            } else if (actualFrames < requestedFrames) {
                                 engine.log("VTX audio: buffer growth clamped to $actualFrames/$requestedFrames frames")
                             }
+                            if (actualFrames >= capacityFrames) bufferAtCapacityLogged = true
                         } else if (!bufferAtCapacityLogged) {
                             engine.log("VTX audio: underrun recovery reached buffer capacity ($capacityFrames frames)")
                             bufferAtCapacityLogged = true
