@@ -457,7 +457,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             (tabViews.size - 1) * dpi(TAB_GAP_DP)   // the tabs' and the preview's
         val screen = resources.configuration
         val most = dpi(TAB_DP * tabScale(screen) / uiScale(screen))   // (dp are uiScale times larger already)
-        val tab = ((room - shape) / tabViews.size).coerceIn(dpi(TAB_MIN_DP), most)
+        // Preserve the tab size down to the minimum preview size; once both cannot fit, the tab rail scrolls.
+        val tab = ((room - least) / tabViews.size).coerceIn(dpi(TAB_MIN_DP), most)
         val tile = (room - tabViews.size * tab).coerceIn(least, shape)
         val words = TAB_SP * max(1f, tab.toFloat() / dpi(TAB_DP))
         for (t in tabViews) {
