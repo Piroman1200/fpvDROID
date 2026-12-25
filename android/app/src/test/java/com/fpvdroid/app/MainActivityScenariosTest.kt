@@ -70,8 +70,18 @@ class MainActivityScenariosTest : AppHarness() {
         pick(control(R.string.aspect_ratio) as Segmented, 1, 2)
         layOut(2560, 1600)
         assertEquals("16:9", preview().width * 9 / 16f, preview().height.toFloat(), 1f)
+        assertTrue("changing analog aspect must not overwrite the HDZero preference", !savedSettings().hdzWide)
         for (t in tabs) assertEquals("the most a tab takes", 42f * 2f * 768 / 470, t.height.toFloat(), 1f)
         for (t in tabs) assertEquals("the words with it", 15f * 2f * 768 / 470, t.textSize, 0.3f)
+
+        // On a short tablet viewport the rail must scroll, but the preview itself must remain reachable/visible.
+        layOut(2560, 900)
+        val previewBounds = android.graphics.Rect()
+        assertTrue("preview has visible screen bounds", preview().getGlobalVisibleRect(previewBounds))
+        assertTrue("preview remains a useful size on a short screen", previewBounds.height() >= 100 * 2)
+        val scroll = tabs[0].parent.parent as android.widget.ScrollView
+        assertTrue("short tablet rail scrolls instead of shrinking the tabs", scroll.canScrollVertically(1) ||
+            scroll.canScrollVertically(-1))
     }
 
     /** ... and a phone nothing but its own sizes. */
