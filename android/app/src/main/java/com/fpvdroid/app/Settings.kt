@@ -139,6 +139,7 @@ class Settings(private val prefs: SharedPreferences) {
     var gainAuto by pref("gain_auto", true)                  // the gain left to the radio (native/radio/gain_control.h)
     var gainDb by pref("gain_db", 30f)                       // when it is not: 0..GAIN_MAX
     var audioEnabled by pref("audio_enabled", false)        // live analogue VTX audio playback
+    var audioFillGaps by pref("audio_fill_gaps", false)     // conceal brief near-silent VTX audio dropouts with recent audio
     // spectrum: whose channels it marks (Plans)
     var spectrumSystem by pref("spectrum_marks", ChannelSystem.ANALOG)
     var djiModel by pref("dji_model", 0)                     // Plans.djiModels
