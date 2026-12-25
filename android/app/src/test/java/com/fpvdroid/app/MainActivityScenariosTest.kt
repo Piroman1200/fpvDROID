@@ -84,6 +84,24 @@ class MainActivityScenariosTest : AppHarness() {
             scroll.canScrollVertically(-1))
     }
 
+    @Test
+    fun manualHdzeroAspectOverridePersistsUntilTheSelectedChannelChanges() {
+        val settings = savedSettings()
+        val first = Channels.of('R')[0]
+        val second = Channels.of('R')[1]
+        settings.channelMhz = first.mhz
+        settings.hdzero = true
+        settings.hdzWide = true
+        settings.hdzAspectOverride = true
+
+        settings.choose(first, first.mhz.toDouble(), hdz = true)
+        assertTrue("re-adopting the same HDZero channel keeps the manual aspect", settings.hdzAspectOverride)
+        assertTrue(settings.hdzWide)
+
+        settings.choose(second, second.mhz.toDouble(), hdz = true)
+        assertFalse("a different HDZero channel returns to VTX-reported aspect", settings.hdzAspectOverride)
+    }
+
     /** ... and a phone nothing but its own sizes. */
     @Test
     fun aPhoneKeepsItsOwnDensity() {
