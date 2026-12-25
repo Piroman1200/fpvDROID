@@ -708,8 +708,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             displayFor = v
             matchDisplay()
             noVideoFound = false   // there is a picture after all: what the scan missed no longer matters
-            // an HDZero VTX says what shape its picture is: kept for its next watch too, and the view follows (refresh)
-            v?.wide?.let { if (it != settings.hdzWide) settings.hdzWide = it }
+            // Use the VTX-reported shape unless the user chose an aspect manually for this HDZero channel.
+            if (!settings.hdzAspectOverride) {
+                v?.wide?.let { if (it != settings.hdzWide) settings.hdzWide = it }
+            }
         }
 
         val now = android.os.SystemClock.elapsedRealtime()
