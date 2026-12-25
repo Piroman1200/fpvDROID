@@ -52,8 +52,7 @@ class MainActivityScenariosTest : AppHarness() {
     }
 
     /**
-     * On a tablet the rail's tabs take what the preview leaves them of its height, their words with them, but are no
-     * larger than in a phone's menu drawn to fill that screen ([tabScale]); the preview keeps the picture's shape.
+     * On a tablet the tabs keep their full scaled size, scrolling if needed, while the preview keeps the picture's shape.
      */
     @Test @Config(qualifiers = MenuScreenshotTest.TABLET)
     fun aTabletsTabsKeepTheirSizeAboveThePreview() {
