@@ -3,7 +3,7 @@
 //
 //   kp_replay REC.cs16 [--offset HZ] [--start S] [--seconds S] [--cnr DB] [--fs HZ] [--mix HZ] [--flash MHZ]
 //             [--as20] [--frames] [--woven] [--comb] [--smooth] [--hold-torn] [--auto-levels] [--noise-filter]
-//             [--follow]
+//             [--follow] [--sparkle-repair]
 //             [--no-levels] [--no-flywheel] [--no-hold] [--no-coast] [--coast-s S] [--no-filter] [--grid FILE] [-v]
 //             [--filter-in] [--no-filter-colour] [--demod-float]
 //             [--loop N] [--fade T:DB,T:DB,...] [--fade-every S] [--drop T:N,T:N,...] [--seq REC.seq] [--joined]
@@ -240,12 +240,13 @@ int main(int argc, char **argv) {
     else if (k == "--hold-torn") pic.hold_torn = true;
     else if (k == "--noise-filter") pic.noise_filter = true;
     else if (k == "--follow") pic.follow_carrier = true;
+    else if (k == "--sparkle-repair") pic.sparkle_repair = true;
     else if (k == "-v") set_log_debug(true);
     else if (k[0] != '-') file = k;
     else {
       std::fprintf(stderr, "usage: kp_replay REC.cs16 [--offset HZ] [--start S] [--seconds S] [--cnr DB] [--fs HZ] [--mix HZ] [--flash MHZ]\n"
                            "       [--as20] [--frames] [--woven] [--comb] [--smooth] [--hold-torn] [--auto-levels] [--noise-filter]\n"
-                           "       [--follow]\n"
+                           "       [--follow] [--sparkle-repair]\n"
                            "       [--no-levels] [--no-flywheel] [--no-hold] [--no-coast] [--coast-s S] [--no-filter]\n"
                            "       [--filter-in] [--no-filter-colour] [--grid FILE] [-v]\n"
                            "       [--loop N] [--fade T:DB,T:DB,...] [--fade-every S] [--drop T:N,T:N,...] [--seq REC.seq] [--joined]\n"
