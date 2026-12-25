@@ -1,7 +1,7 @@
 package com.fpvdroid.app
 
+import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioTrack
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
@@ -12,6 +12,18 @@ import kotlin.math.roundToInt
  */
 internal fun audioRateCorrectionPpm(queued: Int, target: Int, integral: Double): Float =
     (((target.toDouble() - queued.toDouble()) * 0.1 + integral).coerceIn(-500.0, 500.0)).toFloat()
+
+/** Frames submitted but not yet consumed, accounting for the playback-head epoch and 32-bit wrap. */
+internal fun audioTrackPendingFrames(written: Long, playbackHead: Int, baseline: Long): Long {
+    val mask = 0xffff_ffffL
+    val current = playbackHead.toLong() and mask
+    val played = (current - (baseline and mask)) and mask
+    return (written - played).coerceAtLeast(0L)
+}
+
+/** Grow the active buffer by 5 ms, never beyond AudioTrack's allocated capacity. */
+internal fun nextAudioTrackBufferSize(currentFrames: Int, capacityFrames: Int): Int =
+    minOf(capacityFrames, currentFrames + 240).coerceAtLeast(currentFrames)
 
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
@@ -51,9 +63,23 @@ internal class VtxAudioPlayer(private val engine: Engine) {
         val myGeneration = generation
         val minimum = AudioTrack.getMinBufferSize(48_000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0) { "48 kHz mono playback is not supported" }
-        val output = AudioTrack(AudioManager.STREAM_MUSIC, 48_000, AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 4, 8192), AudioTrack.MODE_STREAM)
+        val output = AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build())
+            .setAudioFormat(AudioFormat.Builder()
+                .setSampleRate(48_000)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build())
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .setBufferSizeInBytes(maxOf(minimum, 3840))
+            .build()
         check(output.state == AudioTrack.STATE_INITIALIZED) { output.release(); "Cannot initialize audio output" }
+        val capacityFrames = output.bufferCapacityInFrames
+        output.setBufferSizeInFrames(minOf(960, capacityFrames))
         track = output
         engine.setAudioEnabled(true)
         running = true
@@ -65,16 +91,22 @@ internal class VtxAudioPlayer(private val engine: Engine) {
             var nativeAudioGeneration = engine.audioGeneration()
             var droppedSinceLog = 0L
             var lastDropLogNs = System.nanoTime()
+            var writtenFrames = 0L
+            var playbackHeadBaseline = output.playbackHeadPosition.toLong() and 0xffff_ffffL
+            var underruns = 0
+            var lastStatsNs = System.nanoTime()
+            var bufferAtCapacityLogged = false
             try {
                 while (running && generation == myGeneration) {
                     val currentAudioGeneration = engine.audioGeneration()
                     if (currentAudioGeneration != nativeAudioGeneration) {
-                        // A retune/mode change invalidates native queued PCM and anything already buffered by AudioTrack.
+                        // Pause before flushing so no old-channel samples remain queued for playback.
                         output.pause()
                         output.flush()
+                        playbackHeadBaseline = output.playbackHeadPosition.toLong() and 0xffff_ffffL
+                        writtenFrames = 0L
                         output.play()
                         nativeAudioGeneration = currentAudioGeneration
-                        // Preserve the learned clock-drift term across retunes; only the stale queue is reset.
                     }
                     val count = engine.readAudio(floats)
                     if (engine.audioGeneration() != nativeAudioGeneration) continue
@@ -88,17 +120,47 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                                 break
                             }
                             at += n
+                            writtenFrames += n
                         }
                     } else Thread.sleep(3)
+
                     // PI feedback: excess queued PCM slows production; a low queue speeds it up.
                     val queued = engine.audioQueued()
-                    val error = (2880 - queued).toDouble()
+                    val error = (1440 - queued).toDouble()
                     integral = (integral + error * 0.000002).coerceIn(-250.0, 250.0)
-                    engine.setAudioRatePpm(audioRateCorrectionPpm(queued, 2880, integral))
+                    engine.setAudioRatePpm(audioRateCorrectionPpm(queued, 1440, integral))
+
+                    // AudioTrack can clamp the active buffer; grow only within the allocated capacity.
+                    val nowUnderruns = output.underrunCount
+                    if (nowUnderruns > underruns) {
+                        val currentFrames = output.bufferSizeInFrames
+                        val requestedFrames = nextAudioTrackBufferSize(currentFrames, capacityFrames)
+                        if (requestedFrames > currentFrames) {
+                            val actualFrames = output.setBufferSizeInFrames(requestedFrames)
+                            if (actualFrames < requestedFrames) {
+                                engine.log("VTX audio: buffer growth clamped to $actualFrames/$requestedFrames frames")
+                            }
+                        } else if (!bufferAtCapacityLogged) {
+                            engine.log("VTX audio: underrun recovery reached buffer capacity ($capacityFrames frames)")
+                            bufferAtCapacityLogged = true
+                        }
+                        underruns = nowUnderruns
+                    }
+
+                    val nowNs = System.nanoTime()
+                    if (nowNs - lastStatsNs >= 5_000_000_000L) {
+                        val pending = audioTrackPendingFrames(
+                            writtenFrames, output.playbackHeadPosition, playbackHeadBaseline
+                        )
+                        engine.log("VTX audio: queue=${queued / 48} ms, track=${pending / 48} ms, " +
+                            "buffer=${output.bufferSizeInFrames / 48} ms, capacity=${capacityFrames / 48} ms, " +
+                            "underruns=$underruns, " +
+                            "lowLatency=${output.performanceMode == AudioTrack.PERFORMANCE_MODE_LOW_LATENCY}")
+                        lastStatsNs = nowNs
+                    }
 
                     // Report queue recovery/overflow at a low rate, not on every audio batch.
                     droppedSinceLog += engine.readAudioDropped()
-                    val nowNs = System.nanoTime()
                     if (droppedSinceLog > 0L && nowNs - lastDropLogNs >= 5_000_000_000L) {
                         engine.log("VTX audio: discarded $droppedSinceLog stale/overflow samples; queue=$queued samples")
                         droppedSinceLog = 0L
