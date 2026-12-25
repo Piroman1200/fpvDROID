@@ -1,6 +1,6 @@
 # Analog audio reception pipeline
 
-**Status: native DSP, bounded JNI transport, foreground AudioTrack playback and DVR audio capture are implemented.** Signal → Audio controls live playback independently of DVR routing. DVR audio is a stereo AAC track: Device microphone is left, mono analogue VTX audio is right; Both preserves the two sources in separate channels. HDZero has no VTX audio input, so VTX is omitted from HDZero clips (Both records Device only). Real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. Real-VTX validation, detailed queue/carrier diagnostics and on-device profiling remain outstanding.
+**Status: native DSP, bounded JNI transport, foreground AudioTrack playback and DVR audio capture are implemented.** Audio → Audio controls live playback independently of DVR routing; Audio → Fill gaps optionally conceals near-silent live-playback dropouts for up to one second using a bounded loop of recent PCM. The concealment runs only in the Android live-playback worker and never changes DVR samples. DVR audio is a stereo AAC track: Device microphone is left, mono analogue VTX audio is right; Both preserves the two sources in separate channels. HDZero has no VTX audio input, so VTX is omitted from HDZero clips (Both records Device only). Real-VTX characterization and on-device profiling remain outstanding. `native/dsp/audio.h` and `audio.cpp` implement a composite FM discriminator, 6.0/6.5 MHz subcarrier selection, decimation, subcarrier demodulation, carrier qualification, de-emphasis and 48 kHz mono output. `FrontEnd::set_audio_sink()` enables the branch and delivers PCM on the demodulation thread. The tap is implemented for the 32-bit path and the ARM64 16-bit halfband path. Real-VTX validation, detailed queue/carrier diagnostics and on-device profiling remain outstanding.
 
 ## Goals
 
@@ -110,7 +110,8 @@ Start with the currently selected source (A or B).
 
 ## User-facing settings and DVR routing
 
-- **Signal → Audio:** On / Off. Controls live mono analogue VTX audio playback; Off disables the audio DSP path. Available on USB 3 at 20/40 MS/s; the folded USB 2 5 MS/s demodulator does not currently expose the audio tap.
+- **Audio → Audio:** On / Off. Controls live mono analogue VTX audio playback; Off disables the audio DSP path. Available on USB 3 at 20/40 MS/s; the folded USB 2 5 MS/s demodulator does not currently expose the audio tap.
+- **Audio → Fill gaps:** Off by default. When enabled, near-silent live PCM blocks are replaced for at most one second by a loop of the immediately preceding 120 ms of real audio. The loop fades at its boundaries, is not fed back into its own history, and does not affect DVR recording. Because PCM alone cannot distinguish a carrier-loss mute from a genuine pause in speech, a quiet pause may also be filled; keep the option off if that is undesirable.
 - **DVR → Audio recording:** Off / Device / VTX / Both.
   - **Device** means audio captured by the Android device's built-in microphone.
   - **VTX** means mono audio recovered from an analogue video transmitter; HDZero clips have no VTX audio.
