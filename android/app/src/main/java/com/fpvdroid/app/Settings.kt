@@ -102,7 +102,8 @@ class Settings(private val prefs: SharedPreferences) {
     var hdzero by pref("channel_hdz", false)                 // the channel is watched as HDZero (else analog)
     // view
     var wide by pref("wide", false)                          // an analog camera's shape: false 4:3, true 16:9
-    var hdzWide by pref("hdz_wide", false)                   // an HDZero picture's, as its VTX last said it
+    var hdzWide by pref("hdz_wide", false)                   // an HDZero picture's, as its VTX last said
+    var hdzAspectOverride by pref("hdz_aspect_override", false) // manual aspect choice for the currently selected HDZero channel it
     var fit by pref("fit", FIT)
     var scale by pref("scale", 1f)                           // SCALE_MIN..SCALE_MAX
     var goggles by pref("goggles", false)
@@ -148,7 +149,9 @@ class Settings(private val prefs: SharedPreferences) {
 
     /** The channel picked is [ch]; on none, the frequency [mhz] itself (a transmitter off every channel); as HDZero or not. */
     fun choose(ch: Channel?, mhz: Double, hdz: Boolean) {
-        channelMhz = ch?.mhz ?: mhz.roundToInt()
+        val nextMhz = ch?.mhz ?: mhz.roundToInt()
+        if (channelMhz != nextMhz || hdzero != hdz) hdzAspectOverride = false
+        channelMhz = nextMhz
         if (ch != null) band = ch.band
         hdzero = hdz
     }
