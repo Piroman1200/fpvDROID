@@ -55,6 +55,20 @@ class AudioGapFillerTest {
         assertTrue(nextGap.any { abs(it) > 0.01f })
     }
 
+    @Test fun trimsDecoderCarrierLossFadeBeforeBuildingTheLoop() {
+        val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 30, maxGapMs = 1_000)
+        filler.process(FloatArray(30) { 0.2f }, 30, enabled = true)
+
+        // AudioDemod's 10 ms gain ramp at carrier loss must not be replayed as part of the loop.
+        val fadedTail = FloatArray(10) { 0.2f * (1f - (it + 1) / 10f) }
+        filler.process(fadedTail, fadedTail.size, enabled = true)
+
+        val gap = FloatArray(50)
+        filler.process(gap, gap.size, enabled = true)
+        assertTrue("the loop after its 10 ms fade-in should contain only steady history",
+            gap.drop(10).all { abs(it - 0.2f) < 0.01f })
+    }
+
     @Test fun doesNotRetainMutedTailFromBlockThatStraddlesDropout() {
         val rate = 48_000
         val filler = AudioGapFiller(sampleRate = rate, historyMs = 30, maxGapMs = 1_000)
