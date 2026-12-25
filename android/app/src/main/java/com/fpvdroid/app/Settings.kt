@@ -103,7 +103,7 @@ class Settings(private val prefs: SharedPreferences) {
     // view
     var wide by pref("wide", false)                          // an analog camera's shape: false 4:3, true 16:9
     var hdzWide by pref("hdz_wide", false)                   // an HDZero picture's, as its VTX last said
-    var hdzAspectOverride by pref("hdz_aspect_override", false) // manual aspect choice for the currently selected HDZero channel it
+    var hdzAspectOverride by pref("hdz_aspect_override", false) // manual aspect choice for the selected HDZero channel
     var fit by pref("fit", FIT)
     var scale by pref("scale", 1f)                           // SCALE_MIN..SCALE_MAX
     var goggles by pref("goggles", false)
