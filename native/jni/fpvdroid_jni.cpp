@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "dvr.h"
+#include "pcm_queue.h"
 #include "log.h"
 #include "radio.h"
 #include "screen.h"
@@ -53,35 +54,15 @@ void file_sink(LogLevel l, const char *line) {
 std::unique_ptr<Screen> g_screen;
 std::unique_ptr<Radio> g_radio;
 
-class PcmQueue {
-public:
-  static constexpr size_t kCapacity = 48000;
-  void push(const float *p, size_t n) {
-    std::lock_guard<std::mutex> l(m);
-    for (size_t i = 0; i < n; ++i) {
-      if (size == kCapacity) { head = (head + 1) % kCapacity; --size; ++dropped; }
-      data[(head + size) % kCapacity] = std::clamp(p[i], -1.f, 1.f);
-      ++size;
-    }
-  }
-  int read(float *p, size_t n) {
-    std::lock_guard<std::mutex> l(m);
-    const size_t take = std::min(n, size);
-    for (size_t i = 0; i < take; ++i) p[i] = data[(head + i) % kCapacity];
-    head = (head + take) % kCapacity; size -= take;
-    return static_cast<int>(take);
-  }
-  int queued() { std::lock_guard<std::mutex> l(m); return static_cast<int>(size); }
-  uint64_t take_dropped() { std::lock_guard<std::mutex> l(m); auto n=dropped; dropped=0; return n; }
-  void clear() { std::lock_guard<std::mutex> l(m); head=size=0; dropped=0; }
-private:
-  std::mutex m;
-  std::vector<float> data = std::vector<float>(kCapacity, 0.f);
-  size_t head=0, size=0;
-  uint64_t dropped=0;
-};
-PcmQueue g_audio_pcm, g_dvr_audio_pcm;
+PcmQueue g_audio_pcm{true}, g_dvr_audio_pcm{false};
 std::atomic<bool> g_live_audio_enabled{false}, g_dvr_audio_enabled{false};
+std::atomic<uint64_t> g_audio_generation{0};
+
+// A new watch or a mode that does not carry live audio invalidates both queued PCM and AudioTrack's pending timeline.
+void invalidate_live_audio() {
+  g_audio_pcm.clear();
+  g_audio_generation.fetch_add(1, std::memory_order_relaxed);
+}
 // Keeps an open and a close from overlapping. Only the worker that opens and closes takes it: the mode calls (scan,
 // watch, idle, streamTest) come from the main thread, which must never wait out a radio bring-up, and they need
 // no more than the radio's own lock (each only sets the mode, the radio ignores them while it is not open, and
@@ -192,7 +173,8 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_init(JNIEnv *env, jclass, js
                                       [](const float *p, size_t n) {
                                         if (g_live_audio_enabled.load(std::memory_order_relaxed)) g_audio_pcm.push(p, n);
                                         if (g_dvr_audio_enabled.load(std::memory_order_relaxed)) g_dvr_audio_pcm.push(p, n);
-                                      });
+                                      },
+                                      [] { invalidate_live_audio(); });
     // (after the radio, which its thread asks; no picture comes before the radio is opened)
     g_screen = std::make_unique<Screen>([] { return g_radio->usb_core(); });
   });
@@ -211,9 +193,12 @@ JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_usb3Switch(JNIEnv *env, j
 JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_open(JNIEnv *env, jclass, jint fd) {
   std::lock_guard<std::mutex> l(g_api);
   try {
+    invalidate_live_audio();
     g_radio->close();  // open() would; before the environment changes, so that none of its threads is reading it
     apply_env();
     g_radio->open(fd);
+    // open() may have allowed a final callback from the previous DSP lifetime.
+    invalidate_live_audio();
     return env->NewStringUTF("");
   } catch (const std::exception &e) {
     KP_LOGE("open failed: %s", e.what());
@@ -226,6 +211,7 @@ JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_open(JNIEnv *env, jclass,
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_close(JNIEnv *, jclass) {
   std::lock_guard<std::mutex> l(g_api);
   end_dvr_clip();
+  invalidate_live_audio();
   if (g_radio) g_radio->close();
   if (g_screen) g_screen->clear();
 }
@@ -237,7 +223,11 @@ JNIEXPORT jboolean JNICALL Java_com_fpvdroid_app_Native_superspeed(JNIEnv *, jcl
 // hdzero: what a frequency is watched as (HDZero, else analog)
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_scan(JNIEnv *, jclass, jdouble prefer_hz, jboolean hdzero) {
   end_dvr_clip();
+  invalidate_live_audio();
   if (g_radio) g_radio->scan(prefer_hz, hdzero ? Kind::Hdz : Kind::Analog);
+  // Mode changes are asynchronous with respect to the DSP callback; clear once more
+  // after the radio has accepted the transition to catch an in-flight old block.
+  invalidate_live_audio();
   if (g_screen) g_screen->clear();
 }
 
@@ -245,20 +235,26 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_scan(JNIEnv *, jclass, jdoub
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_watch(JNIEnv *, jclass, jdouble hz, jboolean fresh,
                                                           jboolean hdzero) {
   if (fresh) end_dvr_clip();
+  invalidate_live_audio();
   if (g_radio) g_radio->watch(hz, hdzero ? Kind::Hdz : Kind::Analog);
+  invalidate_live_audio();
   if (fresh && g_screen) g_screen->clear();
 }
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_idle(JNIEnv *, jclass) {
   end_dvr_clip();
+  invalidate_live_audio();
   if (g_radio) g_radio->idle();
+  invalidate_live_audio();
 }
 
 // The Spectrum tab: no picture while it sweeps, so the preview shows the channel's card (as in a scan), not a
 // frame that looks live.
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_sweep(JNIEnv *, jclass, jdouble lo_hz, jdouble hi_hz) {
   end_dvr_clip();
+  invalidate_live_audio();
   if (g_radio) g_radio->sweep(lo_hz, hi_hz);
+  invalidate_live_audio();
   if (g_screen) g_screen->clear();
 }
 
@@ -269,7 +265,9 @@ JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_spectrum(JNIEnv *env, jcl
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_streamTest(JNIEnv *, jclass, jint rate_sel, jdouble seconds) {
   end_dvr_clip();
+  invalidate_live_audio();
   if (g_radio) g_radio->stream_test(rate_sel, seconds);
+  invalidate_live_audio();
 }
 
 // The setters that return a jboolean: true when the radio says a watch must be started again to have the change.
@@ -454,11 +452,12 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setDebugEnv(JNIEnv *env, jcl
 
 
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setAudioEnabled(JNIEnv *, jclass, jboolean on) {
-  g_audio_pcm.clear(); g_live_audio_enabled.store(on, std::memory_order_relaxed);
+  invalidate_live_audio(); g_live_audio_enabled.store(on, std::memory_order_relaxed);
   if (g_radio) g_radio->set_audio_enabled(on || g_dvr_audio_enabled.load(std::memory_order_relaxed));
+  if (!on) invalidate_live_audio();
 }
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setDvrAudioEnabled(JNIEnv *, jclass, jboolean on) {
-  g_dvr_audio_pcm.clear(); g_dvr_audio_enabled.store(on, std::memory_order_relaxed);
+  g_dvr_audio_pcm.clear(false); g_dvr_audio_enabled.store(on, std::memory_order_relaxed);
   if (g_radio) g_radio->set_audio_enabled(on || g_live_audio_enabled.load(std::memory_order_relaxed));
 }
 JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readAudio(JNIEnv *e, jclass, jfloatArray a) {
@@ -466,6 +465,12 @@ JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_readAudio(JNIEnv *e, jclass,
   int n=g_audio_pcm.read(p, static_cast<size_t>(e->GetArrayLength(a))); e->ReleaseFloatArrayElements(a,p,0); return n;
 }
 JNIEXPORT jint JNICALL Java_com_fpvdroid_app_Native_audioQueued(JNIEnv *, jclass) { return g_audio_pcm.queued(); }
+JNIEXPORT jlong JNICALL Java_com_fpvdroid_app_Native_readAudioDropped(JNIEnv *, jclass) {
+  return static_cast<jlong>(g_audio_pcm.take_dropped());
+}
+JNIEXPORT jlong JNICALL Java_com_fpvdroid_app_Native_audioGeneration(JNIEnv *, jclass) {
+  return static_cast<jlong>(g_audio_generation.load(std::memory_order_relaxed));
+}
 JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_setAudioRatePpm(JNIEnv *, jclass, jfloat ppm) {
   if (g_radio) g_radio->set_audio_rate_ppm(ppm);
 }

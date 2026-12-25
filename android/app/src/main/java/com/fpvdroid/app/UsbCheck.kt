@@ -102,6 +102,9 @@ internal class UsbCheck(private val context: Context, private val engine: Engine
         private var wasUp = false                    // there has been a radio
         private var hot = false                      // Android called the phone hot meanwhile
         private var trouble: Pair<UsbLink.State, String>? = null   // what was last wrong with the link, and in words
+        // Phone snapshots run off the UI thread. Do not freeze the report's event list until they have all returned.
+        private var pendingPhoneReads = 0
+        private var finishAfterPhoneReads: (() -> Unit)? = null
 
         fun begin() {
             beginRate()
@@ -116,7 +119,14 @@ internal class UsbCheck(private val context: Context, private val engine: Engine
             rate = RateRun(sel, msps, now())
             say("$msps MS/s")
             val t = now() - startedAt
-            offUi.run("USB check phone", { phone.text() }, { "$it" }) { events += Event(t, "phone: $it") }   // its heat and clocks
+            pendingPhoneReads++
+            offUi.run("USB check phone", { phone.text() }, { "$it" }, deliverAfterClose = true) {
+                events += Event(t, "phone: $it")   // its heat and clocks
+                pendingPhoneReads--
+                if (pendingPhoneReads == 0) {
+                    finishAfterPhoneReads?.also { finishAfterPhoneReads = null }?.invoke()
+                }
+            }
         }
 
         fun radioUp() {
@@ -177,10 +187,21 @@ internal class UsbCheck(private val context: Context, private val engine: Engine
         private fun finish(until: Long = now()) {
             rates += rate.result(until)
             run = null
+            // Block another check immediately, including while outstanding phone snapshots are finishing.
+            state = UsbCheckState.Saving
             engine.log("usbtest: all done: " + rates.flatMap { it.parts }.joinToString(" | ") { it.json })
-            if (wasUp) save(UsbVerdict(context.resources, rates, hot, settings.diversity == Diversity.COMBINE, linkNow()).words(), rates)
-            else save(withoutRadio(), emptyList())
-            over()
+            // Snapshot the verdict now, but wait for the already-started phone reads before copying events into the report.
+            val words = if (wasUp) UsbVerdict(context.resources, rates, hot, settings.diversity == Diversity.COMBINE, linkNow()).words()
+                        else withoutRadio()
+            // With no radio session there are no measured rate figures to report; keep the link diagnosis/events only.
+            val completedRates = if (wasUp) rates.toList() else emptyList()
+            val finishSave = {
+                save(words, completedRates)
+                // The report must still be written after activity teardown, but its UI/radio callback must not run then.
+                if (!offUi.closed) over()
+            }
+            if (pendingPhoneReads == 0) finishSave()
+            else finishAfterPhoneReads = finishSave
         }
 
         /** What is wrong with the link as the check ends, if anything is. */

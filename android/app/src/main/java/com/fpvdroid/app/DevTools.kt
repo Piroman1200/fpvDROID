@@ -335,7 +335,7 @@ internal class DevTools(
     }
 
     /** Whether there is anything of this install's in [DevFolder.PATH], asked off the UI thread; [then] on it. */
-    fun anySaved(then: (Boolean) -> Unit) = offUi.run("Developer files", { shelf.count() > 0 }, { false }, then)
+    fun anySaved(then: (Boolean) -> Unit) = offUi.run("Developer files", { shelf.count() > 0 }, { false }, then = then)
 
     /** The activity has gone: nothing more is said of what comes back. */
     fun close() = offUi.close()

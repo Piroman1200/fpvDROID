@@ -12,10 +12,11 @@ internal class OffUi(private val ui: Handler) {
         private set
 
     /** [work] on a thread named [name]; [then] its answer on the UI thread ([failed]'s, if it threw). */
-    fun <T> run(name: String, work: () -> T, failed: (Exception) -> T, then: (T) -> Unit) {
+    fun <T> run(name: String, work: () -> T, failed: (Exception) -> T, deliverAfterClose: Boolean = false,
+                then: (T) -> Unit) {
         Thread({
             val answer = try { work() } catch (e: Exception) { failed(e) }
-            ui.post { if (!closed) then(answer) }
+            ui.post { if (!closed || deliverAfterClose) then(answer) }
         }, name).start()
     }
 
