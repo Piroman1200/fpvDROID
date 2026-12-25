@@ -122,7 +122,7 @@ internal class AudioGapFiller(
             if (resumeFadeRemaining > 0) {
                 for (i in 0 until count) {
                     if (resumeFadeRemaining <= 0) break
-                    val blend = (fadeSamples - resumeFadeRemaining + 1).toFloat() / fadeSamples
+                    val blend = (fadeSamples - resumeFadeRemaining).toFloat() / (fadeSamples - 1).coerceAtLeast(1)
                     samples[i] = resumeFrom * (1f - blend) + samples[i] * blend
                     resumeFadeRemaining--
                 }
