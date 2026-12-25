@@ -52,6 +52,7 @@ internal class AudioGapFiller(
     private var writeAt = 0
     private var historyCount = 0
     private var gapSamples = 0
+    private var gapStarted = false
     private var lastFillSample = 0f
     private var resumeFrom = 0f
     private var resumeFadeRemaining = 0
@@ -63,6 +64,7 @@ internal class AudioGapFiller(
         writeAt = 0
         historyCount = 0
         gapSamples = 0
+        gapStarted = false
         lastFillSample = 0f
         resumeFrom = 0f
         resumeFadeRemaining = 0
@@ -117,13 +119,15 @@ internal class AudioGapFiller(
         // AudioDemod ramps its output gain down on carrier loss; use a much tighter threshold than
         // ordinary quiet audio so speech pauses are less likely to be mistaken for a dropout.
         val isGap = rms < 1e-5 && peak < 1e-5f
-        if (isGap && gapSamples == 0) {
+        if (isGap && !gapStarted) {
+            gapStarted = true
             // AudioDemod fades its output over 10 ms before emitting digital silence. That fade is not
             // representative audio and must not become the tail of the repeated concealment loop.
             trimHistoryTail(fadeSamples)
         }
         if (!isGap) {
             val wasFilling = gapSamples > 0
+            gapStarted = false
             if (wasFilling) {
                 resumeFrom = lastFillSample
                 resumeFadeRemaining = fadeSamples
