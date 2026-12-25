@@ -69,6 +69,21 @@ class AudioGapFillerTest {
             gap.drop(10).all { abs(it - 0.2f) < 0.01f })
     }
 
+    @Test fun trimsHistoryOnlyOnceWhileWaitingForEnoughAudio() {
+        val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 30, maxGapMs = 1_000)
+        filler.process(FloatArray(25) { 0.2f }, 25, enabled = true)
+
+        // The first gap leaves only 15 ms, below the 20 ms minimum; another silent block must not trim again.
+        filler.process(FloatArray(100), 100, enabled = true)
+        filler.process(FloatArray(100), 100, enabled = true)
+        filler.process(FloatArray(20) { 0.2f }, 20, enabled = true)
+
+        val nextGap = FloatArray(100)
+        filler.process(nextGap, nextGap.size, enabled = true)
+        assertTrue("the 20 ms history available after recovery is sufficient to fill",
+            nextGap.drop(10).any { abs(it) > 0.01f })
+    }
+
     @Test fun doesNotRetainMutedTailFromBlockThatStraddlesDropout() {
         val rate = 48_000
         val filler = AudioGapFiller(sampleRate = rate, historyMs = 30, maxGapMs = 1_000)
