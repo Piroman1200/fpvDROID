@@ -513,8 +513,7 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
 
         // Device still asks for permission. After denial returns to Off, the next action reaches VTX.
         picker.performClick()
-        val deniedRequest = micRequest()
-        assertNotNull(deniedRequest)
+        val deniedRequest = checkNotNull(micRequest())
         answerMic(allowed = false)
         assertEquals(DvrAudioSource.OFF, savedSettings().dvrAudioSource)
         picker.performClick()
