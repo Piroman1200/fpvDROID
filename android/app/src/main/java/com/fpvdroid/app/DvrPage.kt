@@ -23,16 +23,16 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
     private val audioPicker = Segmented(ctx, audioChoices.map(::audioLabel),
         audioChoices.indexOf(s.dvrAudioSource)) { index -> chooseAudio(index) }
         .apply { layoutParams = LinearLayout.LayoutParams(page.dpi(240f), page.dpi(38f)) }
-    private val deviceGainRow = SettingRow(ctx, ctx.getString(R.string.dvr_device_gain),
-        gainWords(s.dvrDeviceGain), Slider(ctx, 0f, 2f, s.dvrDeviceGain, 1f) { value, _ ->
+    private val deviceGainRow: SettingRow = SettingRow(ctx, ctx.getString(R.string.dvr_device_gain),
+        gainDetail(s.dvrDeviceGain), Slider(ctx, 0f, 2f, s.dvrDeviceGain, 1f) { value, _ ->
             s.dvrDeviceGain = value.coerceIn(0f, 2f)
-            deviceGainRow.detailView.text = gainWords(s.dvrDeviceGain)
+            deviceGainRow.detailView.text = gainDetail(s.dvrDeviceGain)
         })
     private val deviceGainDivider = divider(ctx)
-    private val vtxGainRow = SettingRow(ctx, ctx.getString(R.string.dvr_vtx_gain),
-        gainWords(s.dvrVtxGain), Slider(ctx, 0f, 2f, s.dvrVtxGain, 1f) { value, _ ->
+    private val vtxGainRow: SettingRow = SettingRow(ctx, ctx.getString(R.string.dvr_vtx_gain),
+        gainDetail(s.dvrVtxGain), Slider(ctx, 0f, 2f, s.dvrVtxGain, 1f) { value, _ ->
             s.dvrVtxGain = value.coerceIn(0f, 2f)
-            vtxGainRow.detailView.text = gainWords(s.dvrVtxGain)
+            vtxGainRow.detailView.text = gainDetail(s.dvrVtxGain)
         })
     private val vtxGainDivider = divider(ctx)
     /** The hardware encoders by picture format, once the app has asked the phone (null: not yet). */
@@ -55,6 +55,8 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
             Toggle(ctx, s.dvrOsd) { s.dvrOsd = it }))
         page.addView(divider(ctx))
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_audio), ctx.getString(R.string.dvr_audio_detail), audioPicker))
+        (deviceGainRow.control as Slider).spoken = ::gainWords
+        (vtxGainRow.control as Slider).spoken = ::gainWords
         page.addView(deviceGainDivider)
         page.addView(deviceGainRow)
         page.addView(vtxGainDivider)
@@ -129,8 +131,9 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
         deviceGainRow.detailView.text = gainWords(s.dvrDeviceGain)
         (vtxGainRow.control as Slider).set(s.dvrVtxGain)
         vtxGainRow.detailView.text = gainWords(s.dvrVtxGain)
-        val usesDevice = s.dvrAudioSource.usesDevice
-        val usesVtx = s.dvrAudioSource.usesVtx
+        val effectiveSource = effectiveDvrAudioSource(s.dvrAudioSource, standard()?.hdzero ?: s.hdzero)
+        val usesDevice = effectiveSource.usesDevice
+        val usesVtx = effectiveSource.usesVtx
         deviceGainDivider.visibility = if (usesDevice) android.view.View.VISIBLE else android.view.View.GONE
         deviceGainRow.visibility = if (usesDevice) android.view.View.VISIBLE else android.view.View.GONE
         vtxGainDivider.visibility = if (usesVtx) android.view.View.VISIBLE else android.view.View.GONE
@@ -139,6 +142,7 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
     }
 
     private fun gainWords(gain: Float) = ctx.getString(R.string.percent, (gain * 100f).roundToInt())
+    private fun gainDetail(gain: Float) = ctx.getString(R.string.dvr_gain_detail, gainWords(gain))
 
     private fun audioLabel(source: DvrAudioSource): String = ctx.getString(when (source) {
         DvrAudioSource.OFF -> R.string.dvr_audio_off

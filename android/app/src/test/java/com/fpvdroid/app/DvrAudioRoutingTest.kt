@@ -50,7 +50,7 @@ class DvrAudioRoutingTest {
         assertArrayEquals(shortArrayOf(4096, 4096, -4096, -4096, 2048, 2048), output)
     }
 
-    @Test fun gainIsClampedToPreventPcmOverflow() {
+    @Test fun gainAmplificationClipsPcmOutput() {
         val output = ShortArray(6)
         interleaveDvrAudio(device, vtx, device.size, DvrAudioSource.DEVICE, 4f, 1f, output)
         assertArrayEquals(shortArrayOf(32767, 32767, -32767, -32767, 32767, 32767), output)
