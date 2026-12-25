@@ -671,11 +671,14 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val p = page()
         p.addView(SettingRow(context, str(R.string.aspect_ratio), str(R.string.aspect_ratio_detail),
             Segmented(context, listOf("4:3", "16:9"), if (if (s.hdzero) s.hdzWide else s.wide) 1 else 0) { i ->
-                // Keep the analog preference in sync, and update the HDZero camera aspect when HDZero is active.
+                // Keep both camera preferences in sync: either signal system can become active later.
                 s.wide = i == 1
-                if (s.hdzero) s.hdzWide = i == 1
-                requestLayout()   // the preview takes the picture's shape
+                s.hdzWide = i == 1
                 on.onView()
+                // The rail owns the preview's measured height; explicitly invalidate it as well as this menu.
+                rail.requestLayout()
+                previewBox.requestLayout()
+                requestLayout()
             }
                 .sized(dpi(150f))))
         p.addView(divider(context))
