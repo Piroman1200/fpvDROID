@@ -38,11 +38,10 @@ internal fun audioRateIntegralAfterDrop(integral: Double, droppedSamples: Long):
     if (droppedSamples > 0L) 0.0 else integral
 
 /**
- * Conceals a brief carrier-loss mute by looping a short window of the immediately preceding audio.
+ * Conceals a digital-mute interval in live playback by looping recent real PCM.
  *
- * Only near-digital-silence blocks qualify; ordinary low-level/static audio is passed through. The
- * replacement is bounded to one second, fades at both ends, and is never fed back into the history.
- * This is intentionally a playback-only operation: the DVR receives the original PCM.
+ * The detector deliberately requires near-digital silence. A native carrier flag would be preferable,
+ * but it is not currently carried alongside PCM through the bounded queue.
  */
 internal class AudioGapFiller(
     private val sampleRate: Int = 48_000,
@@ -53,13 +52,44 @@ internal class AudioGapFiller(
     private var writeAt = 0
     private var historyCount = 0
     private var gapSamples = 0
+    private var lastFillSample = 0f
+    private var resumeFrom = 0f
+    private var resumeFadeRemaining = 0
     private val maxGapSamples = sampleRate * maxGapMs / 1_000
-    private val fadeSamples = sampleRate / 100 // 10 ms
+    private val fadeSamples = maxOf(1, sampleRate / 100) // 10 ms
+    private val historyWindowSamples = maxOf(1, sampleRate / 1_000) // reject muted tails in 1 ms windows
 
     fun reset() {
         writeAt = 0
         historyCount = 0
         gapSamples = 0
+        lastFillSample = 0f
+        resumeFrom = 0f
+        resumeFadeRemaining = 0
+    }
+
+    private fun appendUsableHistory(samples: FloatArray, count: Int) {
+        var offset = 0
+        while (offset < count) {
+            val end = minOf(count, offset + historyWindowSamples)
+            var energy = 0.0
+            var peak = 0f
+            for (i in offset until end) {
+                val value = samples[i]
+                energy += value.toDouble() * value
+                peak = maxOf(peak, kotlin.math.abs(value))
+            }
+            val rms = kotlin.math.sqrt(energy / (end - offset))
+            // Do not retain near-muted windows from a block straddling the carrier-loss boundary.
+            if (rms >= 1e-5 || peak >= 1e-4f) {
+                for (i in offset until end) {
+                    history[writeAt] = samples[i]
+                    writeAt = (writeAt + 1) % history.size
+                    if (historyCount < history.size) historyCount++
+                }
+            }
+            offset = end
+        }
     }
 
     fun process(samples: FloatArray, count: Int, enabled: Boolean): Int {
@@ -68,6 +98,7 @@ internal class AudioGapFiller(
             return count
         }
         if (count <= 0) return count
+
         var energy = 0.0
         var peak = 0f
         for (i in 0 until count) {
@@ -76,37 +107,61 @@ internal class AudioGapFiller(
             peak = maxOf(peak, kotlin.math.abs(value))
         }
         val rms = kotlin.math.sqrt(energy / count)
-        // The decoder mutes an unqualified carrier to zero. Requiring both low RMS and low peak
-        // avoids treating ordinary static/noisy audio as a dropout.
-        val isGap = rms < 0.0012 && peak < 0.006f
+        // AudioDemod ramps its output gain down on carrier loss; use a much tighter threshold than
+        // ordinary quiet audio so speech pauses are less likely to be mistaken for a dropout.
+        val isGap = rms < 1e-5 && peak < 1e-5f
         if (!isGap) {
-            for (i in 0 until count) {
-                history[writeAt] = samples[i]
-                writeAt = (writeAt + 1) % history.size
-                if (historyCount < history.size) historyCount++
+            val wasFilling = gapSamples > 0
+            if (wasFilling) {
+                resumeFrom = lastFillSample
+                resumeFadeRemaining = fadeSamples
             }
+            appendUsableHistory(samples, count)
             gapSamples = 0
+            // Stop the loop as soon as real PCM returns, then crossfade to it over 10 ms to avoid a click.
+            if (resumeFadeRemaining > 0) {
+                for (i in 0 until count) {
+                    if (resumeFadeRemaining <= 0) break
+                    val blend = (fadeSamples - resumeFadeRemaining + 1).toFloat() / fadeSamples
+                    samples[i] = resumeFrom * (1f - blend) + samples[i] * blend
+                    resumeFadeRemaining--
+                }
+            }
             return count
         }
+
         if (historyCount < sampleRate / 50) return count // need at least 20 ms of real audio
+        if (gapSamples >= maxGapSamples) {
+            samples.fill(0f, 0, count)
+            lastFillSample = 0f
+            gapSamples = maxGapSamples
+            return count
+        }
+
         val loopLength = historyCount
         val loopStart = (writeAt - loopLength + history.size) % history.size
+        val period = maxOf(1, loopLength - minOf(fadeSamples, loopLength - 1))
         for (i in 0 until count) {
-            val elapsed = gapSamples++
-            if (elapsed >= maxGapSamples) {
+            if (gapSamples >= maxGapSamples) {
                 samples[i] = 0f
+                lastFillSample = 0f
                 continue
             }
-            val loopAt = elapsed % loopLength
-            val first = history[(loopStart + loopAt) % history.size]
-            val value = if (loopAt >= loopLength - fadeSamples && loopLength > fadeSamples) {
-                val blend = (loopAt - (loopLength - fadeSamples)).toFloat() / fadeSamples
-                val next = history[(loopStart + (loopAt - (loopLength - fadeSamples))) % history.size]
-                first * (1f - blend) + next * blend
-            } else first
+            val elapsed = gapSamples
+            gapSamples = minOf(maxGapSamples, gapSamples + 1)
+            val loopAt = elapsed % period
+            val value = if (loopAt < fadeSamples && loopLength > fadeSamples) {
+                val blend = loopAt.toFloat() / fadeSamples
+                val tail = history[(loopStart + period + loopAt) % history.size]
+                val head = history[(loopStart + loopAt) % history.size]
+                tail * (1f - blend) + head * blend
+            } else {
+                history[(loopStart + loopAt) % history.size]
+            }
             val fadeIn = (elapsed.toFloat() / fadeSamples).coerceIn(0f, 1f)
             val fadeOut = ((maxGapSamples - elapsed).toFloat() / fadeSamples).coerceIn(0f, 1f)
-            samples[i] = value * minOf(fadeIn, fadeOut)
+            lastFillSample = value * minOf(fadeIn, fadeOut)
+            samples[i] = lastFillSample
         }
         return count
     }
