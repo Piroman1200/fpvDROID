@@ -563,6 +563,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (applySignal()) retune()
     }
 
+    override fun onAudio() = syncAudioPlayback()
+
     /** A view slider is being dragged, or was let go: while it is, the picture fills the screen, so the change can be judged. */
     override fun onPeek(on: Boolean) = showPicture()
 
