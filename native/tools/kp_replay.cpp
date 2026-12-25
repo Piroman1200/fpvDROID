@@ -183,6 +183,7 @@ private:
 int main(int argc, char **argv) {
   std::string file;
   double offset = NAN, start = 0, seconds = 0, cnr = 0, fs_asked = 40e6, mix = 0, flash = 0, fade_every = 0;
+  std::string mp4_file;
   size_t loop = 0;
   std::vector<std::pair<double, double>> fade, drops;  // (seconds, dB), (seconds, samples)
   size_t holes_every = 0, lose_every = 0;
@@ -234,6 +235,7 @@ int main(int argc, char **argv) {
     else if (k == "--undc-fixed") undc_fixed = true;
     else if (k == "--as20") as20 = true;
     else if (k == "--frames") frames = true;
+    else if (k == "--mp4") mp4_file = v();
     else if (k == "--woven") dec.fields = false;
     else if (k == "--comb") pic.comb = true;
     else if (k == "--smooth") pic.smooth_lines = true;
@@ -251,7 +253,8 @@ int main(int argc, char **argv) {
                            "       [--filter-in] [--no-filter-colour] [--grid FILE] [-v]\n"
                            "       [--loop N] [--fade T:DB,T:DB,...] [--fade-every S] [--drop T:N,T:N,...] [--seq REC.seq] [--joined]\n"
                            "       [--fades N] [--fade-ms MS] [--fade-db DB]\n"
-                           "       [--undc | --no-undc] [--undc-us US] [--undc-fixed] [--holes N [--hole-zeros] | --lose-banks N]\n");
+                           "       [--undc | --no-undc] [--undc-us US] [--undc-fixed] [--holes N [--hole-zeros] | --lose-banks N]\n"
+                           "       [--mp4 OUT.mp4] (requires ffmpeg on PATH)\n");
       return 2;
     }
   }
@@ -359,10 +362,41 @@ int main(int argc, char **argv) {
   // ---- decode ----
   Adapter20 adapter20;
   int fw = 0, fh = 0;
+  FILE *mp4_pipe = nullptr;
+  bool mp4_failed = false;
   FrontEnd fe(fs_dec, offset, [&](const Frame &fr) {
     fw = fr.width;
     fh = fr.height;
-    if (frames) std::fwrite(fr.data, 1, static_cast<size_t>(fr.width) * fr.height * 4, stdout);
+    const size_t frame_bytes = static_cast<size_t>(fr.width) * fr.height * 4;
+    if (frames) std::fwrite(fr.data, 1, frame_bytes, stdout);
+    if (!mp4_file.empty() && !mp4_failed) {
+      if (!mp4_pipe) {
+        // The decoder supplies RGBA-sized pixels with an unused fourth byte. ffmpeg's rgb0
+        // input consumes those bytes without treating them as alpha. Keep ffmpeg external so
+        // kp_replay remains independent of a particular encoder library.
+        const char *fps = fr.height >= 576 ? (dec.fields ? "50" : "25")
+                                            : (dec.fields ? "60000/1001" : "30000/1001");
+        std::string command = "ffmpeg -y -hide_banner -loglevel error -f rawvideo -pixel_format rgb0 -video_size " +
+                              std::to_string(fr.width) + "x" + std::to_string(fr.height) +
+                              " -framerate " + fps + " -i - -an -c:v libx264 -preset veryfast -crf 18 "
+                              "-pix_fmt yuv420p -movflags +faststart \"" + mp4_file + "\"";
+#ifdef _WIN32
+        mp4_pipe = _popen(command.c_str(), "wb");
+#else
+        mp4_pipe = popen(command.c_str(), "w");
+#endif
+        if (!mp4_pipe) {
+          std::fprintf(stderr, "cannot start ffmpeg; install it and make sure it is on PATH\n");
+          mp4_failed = true;
+        } else {
+          std::fprintf(stderr, "writing MP4: %s (%dx%d at %s fps)\n", mp4_file.c_str(), fr.width, fr.height, fps);
+        }
+      }
+      if (mp4_pipe && std::fwrite(fr.data, 1, frame_bytes, mp4_pipe) != frame_bytes) {
+        std::fprintf(stderr, "ffmpeg stopped accepting video frames\n");
+        mp4_failed = true;
+      }
+    }
   }, dec, pic);
   std::mt19937 rng(1);
   std::normal_distribution<float> nd(0.f, 1.f);
@@ -540,6 +574,20 @@ int main(int argc, char **argv) {
                    s.levels_drawn.white, s.camera_range.black, s.camera_range.white);
       last_frames = s.frames;
     }
+  }
+  int mp4_status = 0;
+  if (mp4_pipe) {
+#ifdef _WIN32
+    mp4_status = _pclose(mp4_pipe);
+#else
+    mp4_status = pclose(mp4_pipe);
+#endif
+    mp4_pipe = nullptr;
+    if (mp4_status != 0) mp4_failed = true;
+  }
+  if (!mp4_file.empty() && (mp4_failed || fw == 0)) {
+    std::fprintf(stderr, "MP4 export failed%s\n", fw == 0 ? ": no decoded frames" : "");
+    return 1;
   }
   const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   const auto s = fe.stats();
