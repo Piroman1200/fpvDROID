@@ -29,7 +29,7 @@ enum class Tone { IDLE, BUSY, LIVE, WARN, ERROR }
 /** The menu's tabs, in the rail's order. [title]: its name (a string resource). */
 enum class Tab(val title: Int) {
     CHANNEL(R.string.tab_channel), SPECTRUM(R.string.tab_spectrum), VIEW(R.string.tab_view),
-    PICTURE(R.string.tab_picture), SIGNAL(R.string.tab_signal), DVR(R.string.tab_dvr)
+    PICTURE(R.string.tab_picture), SIGNAL(R.string.tab_signal), AUDIO(R.string.tab_audio), DVR(R.string.tab_dvr)
 }
 
 /** A signal a scan found: analog, or HDZero ([hdz], on its channel). */
@@ -247,6 +247,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             Tab.VIEW -> buildViewPage()
             Tab.PICTURE -> page().also { picturePage = PicturePage(it, s, on::onPicture) }
             Tab.SIGNAL -> buildSignalPage()
+            Tab.AUDIO -> buildAudioPage()
             Tab.DVR -> page().also { dvrPage = DvrPage(it, s, on::onDvrCount, on::onDvrMic) { state.record.std } }
         })
         for (p in pages) card.addView(p, LayoutParams(-1, -1))
@@ -760,12 +761,20 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     /** The screen's refresh rate for the Picture tab ([PicturePage.showScreenHz]). */
     fun showScreenHz(now: Float, flying: Float) = picturePage.showScreenHz(now, flying)
 
-    // ------------------------------------------------------------------------------------------ signal
-    private fun buildSignalPage(): View {
+    // ------------------------------------------------------------------------------------------ audio
+    private fun buildAudioPage(): View {
         val p = page()
         p.addView(SettingRow(context, str(R.string.audio_enabled), str(R.string.audio_enabled_detail),
             Toggle(context, s.audioEnabled) { enabled -> s.audioEnabled = enabled; on.onSignal() }))
         p.addView(divider(context))
+        p.addView(SettingRow(context, str(R.string.audio_fill_gaps), str(R.string.audio_fill_gaps_detail),
+            Toggle(context, s.audioFillGaps) { enabled -> s.audioFillGaps = enabled; on.onSignal() }))
+        return p
+    }
+
+    // ------------------------------------------------------------------------------------------ signal
+    private fun buildSignalPage(): View {
+        val p = page()
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]
