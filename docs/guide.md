@@ -141,7 +141,7 @@ clip. So does a nearly full phone: with less than 300 MB free a clip ends, and n
 |---|---|---|
 | Auto-record | Starts a clip after one second of stable video, and saves it when the picture has been lost for 10 seconds | Off |
 | HDZero: Record OSD | Records the flight controller's OSD in HDZero clips. Off, it is only on the screen. A clip under way keeps what it started with | On |
-| Audio | Off, Device, VTX or Both. Device records the built-in phone microphone on both channels; VTX records mono VTX audio on both channels. Both keeps Device on the left and VTX on the right. VTX audio is analogue-only; on HDZero clips it is omitted (Both records Device on both channels). Android asks for microphone permission when Device is selected | Off |
+| Audio | Off, VTX, Device or Both. Device records the built-in phone microphone on both channels; VTX records mono VTX audio on both channels. Both keeps Device on the left and VTX on the right. VTX audio is analogue-only; on HDZero clips it is omitted (Both records Device on both channels). Android asks for microphone permission when Device is selected | Off |
 | Quality | Low, Balanced, Best or a custom bitrate. The menu shows what each comes to in Mb/s for the feed you are watching | Balanced |
 | Keep recordings | The most space the clips may take: 1, 5 or 20 GB, or your own limit. After each clip is saved, the oldest are deleted until the rest fit. The newest is always kept | All |
 | Recordings | How many clips there are, their size and length, and the free space on the phone. Open shows the folder | |
