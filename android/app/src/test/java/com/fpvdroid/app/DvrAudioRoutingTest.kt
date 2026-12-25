@@ -37,4 +37,22 @@ class DvrAudioRoutingTest {
         interleaveDvrAudio(device, vtx, 1, DvrAudioSource.BOTH, 1f, 1f, output)
         assertArrayEquals(shortArrayOf(16384, 8192, 0, -8192, 0, 4096), output)
     }
+
+    @Test fun deviceAndVtxGainsAreAppliedIndependently() {
+        val output = ShortArray(6)
+        interleaveDvrAudio(device, vtx, device.size, DvrAudioSource.BOTH, 0.5f, 2f, output)
+        assertArrayEquals(shortArrayOf(8192, 16384, -8192, -16383, 4096, 8192), output)
+    }
+
+    @Test fun selectedMonoSourceUsesItsOwnGainWhenDuplicated() {
+        val output = ShortArray(6)
+        interleaveDvrAudio(device, vtx, device.size, DvrAudioSource.VTX, 0.25f, 0.5f, output)
+        assertArrayEquals(shortArrayOf(4096, 4096, -4096, -4096, 2048, 2048), output)
+    }
+
+    @Test fun gainIsClampedToPreventPcmOverflow() {
+        val output = ShortArray(6)
+        interleaveDvrAudio(device, vtx, device.size, DvrAudioSource.DEVICE, 4f, 1f, output)
+        assertArrayEquals(shortArrayOf(32767, 32767, -32767, -32767, 32767, 32767), output)
+    }
 }

@@ -22,6 +22,10 @@ interface Recorder {
      * (saved, or what failed). Throws when no clip could be started.
      */
     fun start(std: VideoStd, wide: Boolean, osd: Boolean, audio: DvrAudioSource, bitrate: DvrBitrate, done: (String) -> Unit): Clip
+    /** Gain-aware overload; existing stand-ins retain their original contract. */
+    fun start(std: VideoStd, wide: Boolean, osd: Boolean, audio: DvrAudioSource, bitrate: DvrBitrate,
+              deviceGain: Float, vtxGain: Float, done: (String) -> Unit): Clip =
+        start(std, wide, osd, audio, bitrate, done)
 
     companion object {
         @Volatile var standIn: Recorder? = null
@@ -48,5 +52,9 @@ private class PhoneRecorder(private val context: Context) : Recorder {
     override fun free() = DvrFolder.free(context)
     override fun start(std: VideoStd, wide: Boolean, osd: Boolean, audio: DvrAudioSource, bitrate: DvrBitrate,
                        done: (String) -> Unit): Clip =
-        DvrClip(context, std, wide, osd, audio, bitrate).also { it.start(done) }
+        start(std, wide, osd, audio, bitrate, 1f, 1f, done)
+
+    override fun start(std: VideoStd, wide: Boolean, osd: Boolean, audio: DvrAudioSource, bitrate: DvrBitrate,
+                       deviceGain: Float, vtxGain: Float, done: (String) -> Unit): Clip =
+        DvrClip(context, std, wide, osd, audio, bitrate, deviceGain, vtxGain).also { it.start(done) }
 }

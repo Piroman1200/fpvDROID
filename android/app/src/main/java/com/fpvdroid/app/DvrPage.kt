@@ -48,6 +48,7 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_keep), ctx.getString(R.string.dvr_keep_detail), keepButton))
         page.addView(divider(ctx))
         page.addView(folderRow)
+        sync()
     }
 
     /** The clips in the folder as the app has counted them, and the bytes [free] on the phone (null: not known). */

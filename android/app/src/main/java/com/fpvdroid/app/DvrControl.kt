@@ -154,7 +154,7 @@ internal class DvrControl(
                 if (settings.dvrAudioSource.usesDevice) DvrAudioSource.DEVICE else DvrAudioSource.OFF
             } else settings.dvrAudioSource
             making = Making(recorder.start(s, settings.wideFor(s), settings.dvrOsd, audio,
-                settings.recordingBitrate) { result ->
+                settings.recordingBitrate, settings.dvrDeviceGain, settings.dvrVtxGain) { result ->
                 making = null
                 engine.log(result)
                 if (!offUi.closed) {

@@ -78,7 +78,8 @@ internal fun <T : Any> startDvrCandidate(candidates: List<DvrCandidate>, start: 
  * the encoder keep returning output even during a slow swap.
  */
 internal class DvrClip(private val context: Context, private val std: VideoStd, private val wide: Boolean,
-                       private val osd: Boolean, private val audio: DvrAudioSource, private val policy: DvrBitrate) : Clip {
+                       private val osd: Boolean, private val audio: DvrAudioSource, private val policy: DvrBitrate,
+                       private val deviceGain: Float = 1f, private val vtxGain: Float = 1f) : Clip {
     @Volatile private var abandoned = false   // the encoder failed or the file could not be written: no end of stream
     @Volatile private var inputError: Exception? = null
     @Volatile private var eosAt = 0L
@@ -120,7 +121,7 @@ internal class DvrClip(private val context: Context, private val std: VideoStd, 
     private fun saveClip(): String {
         checkRoom()
         val name = "fpvDROID-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS")) + ".mp4"
-        val sound = DvrAudioInput.start(context, Engine.get(), audio)   // capture starts before the first picture
+        val sound = DvrAudioInput.start(context, Engine.get(), audio, deviceGain, vtxGain)   // capture starts before the first picture
         val cut = try {
             DvrFolder.shared.put(context, name, "video/mp4") { uri ->
                 checkNotNull(context.contentResolver.openFileDescriptor(uri, "rw")).use { encode(it.fileDescriptor, sound?.takeIf { it.ready() }) }
