@@ -33,6 +33,10 @@ internal fun nextAudioTrackBufferSize(
     return minOf(capacityFrames.toLong(), requested).toInt().coerceAtLeast(currentFrames)
 }
 
+/** A stale-sample discard is a discontinuity; don't carry PI windup across the queue reset. */
+internal fun audioRateIntegralAfterDrop(integral: Double, droppedSamples: Long): Double =
+    if (droppedSamples > 0L) 0.0 else integral
+
 /** Bounded native PCM queue -> batched AudioTrack writes. This worker never runs on a video/DSP thread. */
 internal class VtxAudioPlayer(private val engine: Engine) {
     @Volatile private var running = false
@@ -140,7 +144,14 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                         }
                     } else Thread.sleep(3)
 
-                    // PI feedback: excess queued PCM slows production; a low queue speeds it up.
+                    // A fast stale-backlog trim is a discontinuity. Clear accumulated PI windup
+                    // before applying the slow clock-drift controller to the recovered queue.
+                    val droppedNow = engine.readAudioDropped()
+                    droppedSinceLog += droppedNow
+                    integral = audioRateIntegralAfterDrop(integral, droppedNow)
+
+                    // PI feedback is only for steady-state clock drift; the native live queue
+                    // independently trims a >60 ms stall backlog to 30 ms on its next read.
                     val queued = engine.audioQueued()
                     val error = (1440 - queued).toDouble()
                     integral = (integral + error * 0.000002).coerceIn(-250.0, 250.0)
@@ -182,7 +193,6 @@ internal class VtxAudioPlayer(private val engine: Engine) {
                     }
 
                     // Report queue recovery/overflow at a low rate, not on every audio batch.
-                    droppedSinceLog += engine.readAudioDropped()
                     if (droppedSinceLog > 0L && nowNs - lastDropLogNs >= 5_000_000_000L) {
                         engine.log("VTX audio: discarded $droppedSinceLog stale/overflow samples; queue=$queued samples")
                         droppedSinceLog = 0L
