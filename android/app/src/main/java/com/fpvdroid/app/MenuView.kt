@@ -878,8 +878,9 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         const val TAB_SP = 15f
         const val TAB_MIN_DP = 30f
         const val TAB_GAP_DP = 2f
-        /** The preview is no lower than this (dp), and sits at least this far below the tabs. */
+        /** Initial preview placeholder height (dp), before fitRail assigns the measured tile height. */
         const val PREVIEW_MIN_DP = 64f
+        /** Minimum visible preview height (dp) after fitRail has measured the rail. */
         const val PREVIEW_SHORT_MIN_DP = 100f
         const val PREVIEW_GAP_DP = 8f
         /** Along the top, the whole width: one line of the status's words, with a gap under it (dp), in from either end
