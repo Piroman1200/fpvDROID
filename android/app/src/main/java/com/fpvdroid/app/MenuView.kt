@@ -589,6 +589,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         // band picker offers HDZero's two bands, HdzBand, and the tiles their channels)
         val systems = listOf(str(R.string.system_analog), str(R.string.system_hdzero))
         systemPicker = Segmented(context, systems, if (s.hdzero) 1 else 0) { i ->
+            if (s.hdzero != (i == 1)) s.hdzAspectOverride = false
             s.hdzero = i == 1
             syncChannel()
             if (s.channelMhz > 0) on.onTune()
@@ -607,6 +608,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
                 val tile = tiles[r * TILES_PER_ROW + c]
                 tile.setOnClickListener {
                     val ch = tile.channel ?: return@setOnClickListener
+                    if (s.channelMhz != ch.mhz || s.band != ch.band) s.hdzAspectOverride = false
                     s.channelMhz = ch.mhz
                     s.band = ch.band
                     syncChannel()
