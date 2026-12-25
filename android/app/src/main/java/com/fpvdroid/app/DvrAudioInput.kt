@@ -18,7 +18,7 @@ import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
-/** The clip's stereo audio routing: Device is left; mono VTX audio is right. */
+/** The clip's stereo audio selection: a single mono source is centred; Both keeps Device left and VTX right. */
 enum class DvrAudioSource(val usesDevice: Boolean, val usesVtx: Boolean) {
     OFF(false, false), DEVICE(true, false), VTX(false, true), BOTH(true, true)
 }
@@ -30,14 +30,27 @@ internal fun interleaveDvrAudio(
 ) {
     require(output.size >= minOf(device.size, vtx.size) * 2)
     for (i in 0 until minOf(device.size, vtx.size)) {
-        val left = if (source.usesDevice && i < deviceCount) device[i] / 32768f * deviceGain else 0f
-        val right = if (source.usesVtx) vtx[i] * vtxGain else 0f
+        val deviceSample = if (source.usesDevice && i < deviceCount) device[i] / 32768f * deviceGain else 0f
+        val vtxSample = if (source.usesVtx) vtx[i] * vtxGain else 0f
+        // A single selected source is centred by duplicating its mono signal to L/R. Both preserves separation.
+        val left = when (source) {
+            DvrAudioSource.DEVICE -> deviceSample
+            DvrAudioSource.VTX -> vtxSample
+            DvrAudioSource.BOTH -> deviceSample
+            DvrAudioSource.OFF -> 0f
+        }
+        val right = when (source) {
+            DvrAudioSource.DEVICE -> deviceSample
+            DvrAudioSource.VTX -> vtxSample
+            DvrAudioSource.BOTH -> vtxSample
+            DvrAudioSource.OFF -> 0f
+        }
         output[i * 2] = (left.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
         output[i * 2 + 1] = (right.coerceIn(-1f, 1f) * 32767f).roundToInt().toShort()
     }
 }
 
-/** One 48 kHz stereo AAC track. Device is mono on the left; mono VTX audio is on the right. */
+/** One 48 kHz stereo AAC track. A single selected source is duplicated to L/R; Both keeps Device left and VTX right. */
 internal class DvrAudioInput(
     private val context: Context,
     private val engine: Engine,

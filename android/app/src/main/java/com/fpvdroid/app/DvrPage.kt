@@ -17,8 +17,11 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
                        private val micOn: () -> Unit, private val standard: () -> VideoStd?) {
     private val ctx = page.context
     private val bitrateButton = PillButton(ctx, ctx.getString(s.dvrQuality.title)).apply { setOnClickListener { chooseQuality() } }
-    // Off is the page's own to do; on waits for Android's permission, and shows as on while that is asked for
-    private val audioButton = PillButton(ctx, audioLabel(s.dvrAudioSource)).apply { setOnClickListener { chooseAudio() } }
+    // Put VTX before Device so keyboard and screen-reader users can reach it without microphone permission.
+    private val audioChoices = listOf(DvrAudioSource.OFF, DvrAudioSource.VTX, DvrAudioSource.DEVICE, DvrAudioSource.BOTH)
+    private val audioPicker = Segmented(ctx, audioChoices.map(::audioLabel),
+        audioChoices.indexOf(s.dvrAudioSource)) { index -> chooseAudio(index) }
+        .apply { layoutParams = LinearLayout.LayoutParams(page.dpi(240f), page.dpi(38f)) }
     /** The hardware encoders by picture format, once the app has asked the phone (null: not yet). */
     var formats: Map<DvrFormat, List<DvrEncoder>>? = null
         set(value) {
@@ -38,7 +41,7 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_record_osd), ctx.getString(R.string.dvr_record_osd_detail),
             Toggle(ctx, s.dvrOsd) { s.dvrOsd = it }))
         page.addView(divider(ctx))
-        page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_audio), ctx.getString(R.string.dvr_audio_detail), audioButton))
+        page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_audio), ctx.getString(R.string.dvr_audio_detail), audioPicker))
         page.addView(divider(ctx))
         page.addView(SettingRow(ctx, ctx.getString(R.string.dvr_quality), ctx.getString(R.string.dvr_quality_detail), bitrateButton))
         page.addView(divider(ctx))
@@ -103,7 +106,7 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
 
     /** The selected audio source and bitrate, for the standard now. */
     fun sync() {
-        audioButton.text = audioLabel(s.dvrAudioSource)
+        audioPicker.select(audioChoices.indexOf(s.dvrAudioSource), animate = false)
         bitrateButton.text = bitrateLabel(s.recordingBitrate)
     }
 
@@ -114,15 +117,10 @@ internal class DvrPage(page: LinearLayout, private val s: Settings, private val 
         DvrAudioSource.BOTH -> R.string.dvr_audio_both
     })
 
-    private fun chooseAudio() {
-        val choices = DvrAudioSource.entries
-        val labels = choices.map(::audioLabel)
-        choose(R.string.dvr_audio_title, labels, choices.indexOf(s.dvrAudioSource)) { index ->
-            val selected = choices[index]
-            s.dvrAudioSource = selected
-            audioButton.text = audioLabel(selected)
-            if (selected.usesDevice && !s.dvrMic) micOn()
-        }
+    private fun chooseAudio(index: Int) {
+        val selected = audioChoices[index]
+        s.dvrAudioSource = selected
+        if (selected.usesDevice && !s.dvrMic) micOn()
     }
 
     private fun saveQuality(quality: DvrQuality, custom: Int = s.dvrBitrate) {
