@@ -197,7 +197,8 @@ internal class UsbCheck(private val context: Context, private val engine: Engine
             val completedRates = if (wasUp) rates.toList() else emptyList()
             val finishSave = {
                 save(words, completedRates)
-                over()
+                // The report must still be written after activity teardown, but its UI/radio callback must not run then.
+                if (!offUi.closed) over()
             }
             if (pendingPhoneReads == 0) finishSave()
             else finishAfterPhoneReads = finishSave
