@@ -174,30 +174,40 @@ jobs:
       - name: Build production IQ decoder
         run: cmake --build build/sparkle --target kp_replay -j "$(nproc)"
 
-      - name: Download recorded dual-receiver diagnostic
+      - name: Check recorded-IQ access
+        id: capture
         env:
           SDR_FPV_READ_TOKEN: ${{ secrets.SDR_FPV_READ_TOKEN }}
         run: |
-          if [ -z "$SDR_FPV_READ_TOKEN" ]; then
-            echo "::error::Missing repository secret SDR_FPV_READ_TOKEN. Add a fine-grained PAT with Contents: read access to Piroman1200/Analog-SDR-FPV."
-            exit 1
+          if [ -n "$SDR_FPV_READ_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Recorded-IQ replay skipped: configure SDR_FPV_READ_TOKEN in Piroman1200/fpvDROID to enable the private Analog-SDR-FPV fixture."
           fi
-          curl --fail --location --retry 3 \
-            -H "Authorization: Bearer $SDR_FPV_READ_TOKEN" \
-            -H "Accept: application/vnd.github.raw" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/Piroman1200/Analog-SDR-FPV/contents/diagnostics/SDR-FPV-diagnostic-24MiB-20261218-214616.zip?ref=fc2fedde18cb71e7e0e54c5efd3cc8f44ac0af1a" \
+
+      - name: Download recorded dual-receiver diagnostic
+        if: steps.capture.outputs.available == 'true'
+        env:
+          SDR_FPV_READ_TOKEN: ${{ secrets.SDR_FPV_READ_TOKEN }}
+        run: |
+          curl --fail --location --retry 3 \\
+            -H "Authorization: Bearer $SDR_FPV_READ_TOKEN" \\
+            -H "Accept: application/vnd.github.raw" \\
+            -H "X-GitHub-Api-Version: 2022-11-28" \\
+            "https://api.github.com/repos/Piroman1200/Analog-SDR-FPV/contents/diagnostics/SDR-FPV-diagnostic-24MiB-20261218-214616.zip?ref=fc2fedde18cb71e7e0e54c5efd3cc8f44ac0af1a" \\
             --output build/sparkle/diagnostic.zip
           file build/sparkle/diagnostic.zip
           unzip -t build/sparkle/diagnostic.zip
 
       - name: Replay both receivers with injected IQ noise and Sparkle Repair
+        if: steps.capture.outputs.available == 'true'
         run: |
-          python3 native/tools/sparkle_sdfp_replay.py \
-            --archive build/sparkle/diagnostic.zip \
-            --kp-replay build/sparkle/kp_replay \
-            --lane both \
-            --cnr 11,9,7,5 \
+          python3 native/tools/sparkle_sdfp_replay.py \\
+            --archive build/sparkle/diagnostic.zip \\
+            --kp-replay build/sparkle/kp_replay \\
+            --lane both \\
+            --cnr 11,9,7,5 \\
             --output-dir build/sparkle/frames
 
       - name: Upload noisy sparkle replay frames
