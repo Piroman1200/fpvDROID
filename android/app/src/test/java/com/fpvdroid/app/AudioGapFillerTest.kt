@@ -3,91 +3,116 @@ package com.fpvdroid.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 class AudioGapFillerTest {
     @Test fun fillsNearSilentGapFromRecentAudio() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
-        val history = FloatArray(100) { if (it % 2 == 0) 0.2f else -0.2f }
-        filler.process(history, history.size, enabled = true)
+        filler.process(FloatArray(100) { if (it % 2 == 0) 0.2f else -0.2f }, 100, enabled = true)
 
         val gap = FloatArray(100)
         filler.process(gap, gap.size, enabled = true)
 
-        assertTrue(gap.any { kotlin.math.abs(it) > 0.01f })
+        assertTrue(gap.any { abs(it) > 0.01f })
     }
 
-    @Test fun stopsFillingImmediatelyWhenRealAudioReturns() {
+    @Test fun loopHasNoLargeStepAtRepeatedSeamsForSineWave() {
+        val rate = 48_000
+        val filler = AudioGapFiller(sampleRate = rate, historyMs = 120, maxGapMs = 1_000)
+        val history = FloatArray(rate * 120 / 1_000) {
+            (0.2 * sin(2.0 * PI * 437.0 * it / rate)).toFloat()
+        }
+        filler.process(history, history.size, enabled = true)
+
+        val period = history.size - rate / 100
+        val gap = FloatArray(period * 2 + 2)
+        filler.process(gap, gap.size, enabled = true)
+
+        assertTrue("first loop seam: ${abs(gap[period] - gap[period - 1])}",
+            abs(gap[period] - gap[period - 1]) < 0.02f)
+        val second = period * 2
+        assertTrue("second loop seam: ${abs(gap[second] - gap[second - 1])}",
+            abs(gap[second] - gap[second - 1]) < 0.02f)
+    }
+
+    @Test fun crossfadesToRealAudioAsSoonAsItReturns() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
         filler.process(FloatArray(100) { 0.2f }, 100, enabled = true)
-
         val gap = FloatArray(100)
         filler.process(gap, gap.size, enabled = true)
-        assertTrue(gap.any { kotlin.math.abs(it) > 0.01f })
+        val lastSynthetic = gap.last()
 
-        val resumedAudio = FloatArray(100) { if (it % 2 == 0) 0.15f else -0.15f }
-        filler.process(resumedAudio, resumedAudio.size, enabled = true)
-        assertEquals(0.15f, resumedAudio[0], 0.0001f)
-        assertEquals(-0.15f, resumedAudio[1], 0.0001f)
+        val resumed = FloatArray(100) { 0.15f }
+        filler.process(resumed, resumed.size, enabled = true)
+        assertEquals(lastSynthetic, resumed[0], 0.0001f)
+        assertEquals(0.15f, resumed[9], 0.0001f)
+        assertEquals(0.15f, resumed[10], 0.0001f)
 
         val nextGap = FloatArray(100)
         filler.process(nextGap, nextGap.size, enabled = true)
-        assertTrue(nextGap.any { kotlin.math.abs(it) > 0.01f })
+        assertTrue(nextGap.any { abs(it) > 0.01f })
+    }
+
+    @Test fun doesNotRetainMutedTailFromBlockThatStraddlesDropout() {
+        val rate = 48_000
+        val filler = AudioGapFiller(sampleRate = rate, historyMs = 10, maxGapMs = 1_000)
+        val tone = FloatArray(480) { (0.2 * sin(2.0 * PI * 437.0 * it / rate)).toFloat() }
+        filler.process(tone, tone.size, enabled = true)
+        val straddling = FloatArray(480) { i ->
+            if (i < 240) (0.2 * sin(2.0 * PI * 437.0 * i / rate)).toFloat() else 0f
+        }
+        filler.process(straddling, straddling.size, enabled = true)
+
+        val gap = FloatArray(480)
+        filler.process(gap, gap.size, enabled = true)
+        val latterHalfRms = kotlin.math.sqrt(gap.drop(240).sumOf { it.toDouble() * it } / 240.0)
+        assertTrue("the retained loop must not contain a muted half-window: $latterHalfRms", latterHalfRms > 0.05)
     }
 
     @Test fun doesNotFillWhenDisabled() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
-        val history = FloatArray(100) { 0.2f }
-        filler.process(history, history.size, enabled = true)
-
+        filler.process(FloatArray(100) { 0.2f }, 100, enabled = true)
         val gap = FloatArray(100)
         filler.process(gap, gap.size, enabled = false)
-
         assertTrue(gap.all { it == 0f })
     }
 
     @Test fun passesStaticNoiseInsteadOfLoopingIt() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
-        val noise = FloatArray(100) { if (it % 2 == 0) 0.03f else -0.03f }
-        filler.process(noise, noise.size, enabled = true)
-
+        filler.process(FloatArray(100) { if (it % 2 == 0) 0.03f else -0.03f }, 100, enabled = true)
         val next = FloatArray(100) { if (it % 2 == 0) 0.02f else -0.02f }
         filler.process(next, next.size, enabled = true)
-
         assertEquals(0.02f, next[0], 0.0001f)
         assertEquals(-0.02f, next[1], 0.0001f)
     }
 
-    @Test fun stopsFillingAfterOneSecond() {
-        val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
-        val history = FloatArray(100) { 0.2f }
-        filler.process(history, history.size, enabled = true)
-
-        val gap = FloatArray(1_000)
-        filler.process(gap, gap.size, enabled = true)
-        val tail = FloatArray(100)
-        filler.process(tail, tail.size, enabled = true)
-
-        assertTrue(tail.all { it == 0f })
+    @Test fun stopsFillingAfterOneSecondWithoutCounterOverflow() {
+        val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 100)
+        filler.process(FloatArray(100) { 0.2f }, 100, enabled = true)
+        val longGap = FloatArray(20_000)
+        filler.process(longGap, longGap.size, enabled = true)
+        assertTrue(longGap.drop(100).all { it == 0f })
+        val furtherGap = FloatArray(20_000)
+        filler.process(furtherGap, furtherGap.size, enabled = true)
+        assertTrue(furtherGap.all { it == 0f })
     }
 
     @Test fun resetDropsHistoryFromPreviousChannel() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
         filler.process(FloatArray(100) { 0.2f }, 100, enabled = true)
         filler.reset()
-
         val gap = FloatArray(100)
         filler.process(gap, gap.size, enabled = true)
-
         assertTrue(gap.all { it == 0f })
     }
 
     @Test fun waitsUntilEnoughRealAudioHasBeenSeen() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
         filler.process(FloatArray(10) { 0.2f }, 10, enabled = true)
-
         val gap = FloatArray(20)
         filler.process(gap, gap.size, enabled = true)
-
         assertTrue(gap.all { it == 0f })
     }
 }
