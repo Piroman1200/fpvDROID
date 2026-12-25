@@ -16,6 +16,24 @@ class AudioGapFillerTest {
         assertTrue(gap.any { kotlin.math.abs(it) > 0.01f })
     }
 
+    @Test fun stopsFillingImmediatelyWhenRealAudioReturns() {
+        val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
+        filler.process(FloatArray(100) { 0.2f }, 100, enabled = true)
+
+        val gap = FloatArray(100)
+        filler.process(gap, gap.size, enabled = true)
+        assertTrue(gap.any { kotlin.math.abs(it) > 0.01f })
+
+        val resumedAudio = FloatArray(100) { if (it % 2 == 0) 0.15f else -0.15f }
+        filler.process(resumedAudio, resumedAudio.size, enabled = true)
+        assertEquals(0.15f, resumedAudio[0], 0.0001f)
+        assertEquals(-0.15f, resumedAudio[1], 0.0001f)
+
+        val nextGap = FloatArray(100)
+        filler.process(nextGap, nextGap.size, enabled = true)
+        assertTrue(nextGap.any { kotlin.math.abs(it) > 0.01f })
+    }
+
     @Test fun doesNotFillWhenDisabled() {
         val filler = AudioGapFiller(sampleRate = 1_000, historyMs = 100, maxGapMs = 1_000)
         val history = FloatArray(100) { 0.2f }
