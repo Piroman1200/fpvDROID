@@ -7,7 +7,7 @@ This document tracks the corrective work following merged PR #46 (`d7e38dd`). Th
 ### Implemented in this follow-up
 - Add a 2 ms consecutive-bad qualification before native carrier squelch closes. This rejects isolated discriminator impulses while retaining a short response to sustained carrier loss.
 - Add a native regression test for an isolated IQ impulse while a valid carrier is present.
-- Compact active settings-page text and vertical row padding when the page exceeds the available card height. The title/detail text bottoms out at 12 sp / 10 sp; controls retain their original dimensions and touch targets. Existing vertical scrolling handles any remaining overflow.
+- Compact active settings-page text and vertical row padding when the page exceeds the available card height. The title/detail text bottoms out at 14 sp / 12 sp; controls retain their original dimensions and touch targets. Existing vertical scrolling handles any remaining overflow.
 
 ### Remaining audio work
 1. Carry carrier state and discontinuity metadata alongside PCM. Distinguish carrier mute, producer underrun, queue overflow/stale trim, and explicit IQ gaps. Do not infer carrier state from PCM amplitude.
@@ -25,7 +25,7 @@ This is not a calibrated RF CNR threshold change. The existing spread and level 
 
 ## UI sizing behavior
 
-When a settings page is taller than the visible card, the active page is measured at its available width. Setting title/detail text and row vertical padding are reduced proportionally, down to 12 sp / 10 sp. Controls and their touch targets are not scaled. If the content still does not fit at the minimum text size, the existing vertical ScrollView remains responsible for overflow. Switching tabs re-evaluates the active page.
+When a settings page is taller than the visible card, the active page is measured at its available width. Setting title/detail text and row vertical padding are reduced proportionally, down to 14 sp / 12 sp. Controls and their touch targets are not scaled. If the content still does not fit at the minimum text size, the existing vertical ScrollView remains responsible for overflow. Switching tabs re-evaluates the active page.
 
 ## Validation still required
 
