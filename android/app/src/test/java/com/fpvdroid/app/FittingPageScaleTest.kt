@@ -22,7 +22,7 @@ class FittingPageScaleTest {
 
     @Test fun remeasuresForWidthChangesBeforeChoosingScale() {
         val scale = fittingPageScale(800) { factor -> (900 - (1f - factor) * 500).toInt() }
-        assertTrue((900 - (1f - scale) * 500) * scale <= 800)
+        assertTrue((900 - (1f - scale) * 500).toInt() * scale <= 800)
         assertTrue(scale > MIN_MENU_PAGE_SCALE)
     }
 }
