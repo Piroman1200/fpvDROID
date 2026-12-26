@@ -173,11 +173,17 @@ void AudioDemod::mid(float i, float q, std::vector<float> &pcm) {
     return;
   }
   constexpr float kAlpha = 1.f / 1250;
-  if (_m1 == 0) _m1 = p, _m2 = p * p;
-  _m1 += (p - _m1) * kAlpha;
-  _m2 += (p * p - _m2) * kAlpha;
-  const float spread = _m2 / (_m1 * _m1 + 1e-30f), least = _o.min_level_mhz * _o.min_level_mhz / 4;
-  const bool burst = p > 6 * _m1;
+  const float least = _o.min_level_mhz * _o.min_level_mhz / 4;
+  // Detect an impulse against the pre-existing robust power estimate. Never let the impulse
+  // contaminate either moment: doing so raises the burst threshold and can freeze the FM hold.
+  const bool burst = _m1 > 0.f && p > 6.f * _m1;
+  const float estimator_p = burst ? _m1 : p;
+  if (_m1 == 0.f) _m1 = estimator_p, _m2 = estimator_p * estimator_p;
+  else {
+    _m1 += (estimator_p - _m1) * kAlpha;
+    _m2 += (estimator_p * estimator_p - _m2) * kAlpha;
+  }
+  const float spread = _m2 / (_m1 * _m1 + 1e-30f);
   const bool bad = burst || spread > 1.5f || _m1 < least / 2;
   if (_open) {
     // The 10 ms output delay gives this short qualification time to reject isolated discriminator
@@ -204,7 +210,7 @@ void AudioDemod::mid(float i, float q, std::vector<float> &pcm) {
     _settle = 500;
     return;
   }
-  if (p > 0.1f * _m1)
+  if (!burst && p > 0.1f * _m1)
     _held = std::clamp(static_cast<float>(std::atan2(im, re) * kMidRate / (2 * M_PI) / _o.deviation_hz), -2.f, 2.f);
   _dc += (_held - _dc) * 0.00075f;
   const float ac = _held - _dc;
@@ -215,10 +221,15 @@ void AudioDemod::mid(float i, float q, std::vector<float> &pcm) {
   else
     _deem = y;
   const float late = _delay[_at];
+  const bool late_bad = _delay_bad[_at] != 0;
   _delay[_at] = _deem;
+  _delay_bad[_at] = bad ? 1 : 0;
   _at = (_at + 1) % kDelay;
   _gain = std::clamp(_gain + (_open ? 1.f : -1.f) / 500, 0.f, 1.f);
-  const float out = std::clamp(late * _gain, -1.f, 1.f);
+  // The 10 ms delay lets the transient flag travel with its corresponding PCM. Attenuate only
+  // the marked interval, with a 1 ms attack/release, instead of passing a click or closing squelch.
+  _transient_gain = std::clamp(_transient_gain + (late_bad ? -1.f : 1.f) / 250.f, 0.f, 1.f);
+  const float out = std::clamp(late * _gain * _transient_gain, -1.f, 1.f);
   for (; _pos < 1; _pos += _step) pcm.push_back(_last + (out - _last) * static_cast<float>(_pos));
   _pos -= 1;
   _last = out;
