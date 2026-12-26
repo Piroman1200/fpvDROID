@@ -101,14 +101,6 @@ class MenuScreenshotTest {
         format = "NTSC", snrA = 9.0, snrB = 13.0, using = 1, reception = Reception.Lock(71), usb = 93,
         rateMsps = 20, fellBack = true, gainDb = 36, load = 96, phone = PhoneReading(15, 39.2)))
 
-    /** A bare activity that draws larger on a tablet, as [MainActivity] does. */
-    class MenuActivity : Activity() {
-        override fun attachBaseContext(base: Context) {
-            super.attachBaseContext(base)
-            drawLargerOnATablet()
-        }
-    }
-
     private fun shoot(name: String, tab: Tab, state: MenuState, w: Int, h: Int, setup: Settings.() -> Unit = {},
                       then: (MenuView) -> Unit = {}) {
         val activity = Robolectric.buildActivity(MenuActivity::class.java).setup().get()
@@ -545,26 +537,25 @@ class MenuScreenshotTest {
     @Test @Config(qualifiers = SMALL_TABLET)
     fun smallTabletWidePicture() = shoot("small_tablet_wide_picture", Tab.PICTURE, live, 1920, 1200, tuned)
 
-    /** A phone draws at the sizes given; a tablet a little larger, and the rail's tabs as much as they have room for. */
+    /** Rail tab sizing remains screen-aware; settings-page scale is now measured from its own content. */
     @Test
-    fun scaleOfEachScreen() {
-        fun check(what: String, w: Int, h: Int, ui: Float, tabs: Float) {
+    fun tabScaleOfEachScreen() {
+        fun check(what: String, w: Int, h: Int, tabs: Float) {
             val screen = Configuration().apply {
                 screenWidthDp = w
                 screenHeightDp = h
                 smallestScreenWidthDp = minOf(w, h)
             }
-            assertEquals(what, ui, uiScale(screen), 1e-4f)
-            assertEquals("$what: its tabs", tabs, tabScale(screen), 1e-4f)
+            assertEquals(what, tabs, tabScale(screen), 1e-4f)
         }
-        check("a small phone", 800, 360, 1f, 1f)
-        check("a large one", 997, 448, 1f, 1f)
-        check("the smallest tablet", 960, 600, 1f, 568f / 470f)
-        check("one in between", 1080, 675, 1.125f, 643f / 470f)
-        check("a tablet: the tabs by its height", 1280, 800, 1.2f, 768f / 470f)
-        check("a 4:3 tablet: by its width", 1024, 768, 1.2f, 1024f / 760f)
-        check("a foldable, nearly square: by its width", 883, 851, 1.2f, 883f / 760f)
-        check("a television: no more than twice", 1920, 1080, 1.2f, 2f)
+        check("a small phone", 800, 360, 1f)
+        check("a large one", 997, 448, 1f)
+        check("the smallest tablet", 960, 600, 568f / 470f)
+        check("one in between", 1080, 675, 643f / 470f)
+        check("a tablet: the tabs by its height", 1280, 800, 768f / 470f)
+        check("a 4:3 tablet: by its width", 1024, 768, 1024f / 760f)
+        check("a foldable, nearly square: by its width", 883, 851, 883f / 760f)
+        check("a television: no more than twice", 1920, 1080, 2f)
     }
 
     /** But for the hole, which shows what is under it, the rail's panel is drawn as the card's ([rounded]) is. */
