@@ -167,3 +167,7 @@ A code search of the accessible Piroman1200/Analog-SDR-FPV repository for audio 
 - Video output and lock remain stable with audio enabled.
 - DSP/playback handoff has bounded memory use and no steady-state allocations.
 - Diagnostics expose carrier lock/quality, profile, output level, buffer occupancy, resampler correction, underruns/overruns and latency.
+
+## Native squelch transient handling
+
+An open carrier is not closed on the first bad mid-rate sample. The decoder requires 500 consecutive bad samples (2 ms at 250 kS/s) before closing squelch; reopening still requires 5000 consecutive good samples (20 ms). Burst detection is evaluated against the pre-existing subcarrier-power estimate, and burst samples are excluded from the power-moment and FM-hold updates so a transient cannot inflate its own detection threshold or become a delayed DC step. A transient marker follows the existing 10 ms delayed audio timeline; the corresponding PCM is attenuated with a smoothed 1 ms attack/release envelope. This is a first-stage impulse rejection measure, not a complete solution for missing PCM, queue underruns, or IQ discontinuities. Real-VTX validation remains required.
