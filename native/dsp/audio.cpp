@@ -117,6 +117,8 @@ void AudioDemod::gap(std::vector<float> &pcm, uint64_t lost_samples) {
 
   for (Fir *f : {&_i1, &_q1, &_i2, &_q2, &_audio}) f->reset();
   std::fill(_delay.begin(), _delay.end(), 0.f);
+  std::fill(_delay_bad.begin(), _delay_bad.end(), 0);
+  _transient_gain = 1.f;
   std::fill_n(_prev_r, 4, 1.f), std::fill_n(_prev_q, 4, 0.f), _zi = _zq = 0;
   _held = _dc = _deem = _gain = _last = 0;
   _settle = 500;
