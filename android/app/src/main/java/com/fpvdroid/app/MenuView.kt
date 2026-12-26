@@ -310,7 +310,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         placeInfo(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
         val inside = lp.width - group.paddingLeft - group.paddingRight
         val cardHeight = lp.height - group.paddingTop - group.paddingBottom - dpi(STATUS_ROW_DP)
-        fitRail(max(dpi(RAIL_DP), (inside * shape.railShare).roundToInt()), cardHeight)
+        val railWidth = max(dpi(RAIL_DP), (inside * shape.railShare).roundToInt())
+        fitRail(railWidth, cardHeight)
         // two rows, or three for HDZero's Raceband (lower, down to TILE_MIN_DP, so that the scan row still fits)
         val rows = tileRows.count { it.visibility == View.VISIBLE }
         val tileHeight = ((cardHeight - dpi(CHANNEL_PAGE_REST) - (rows - 1) * dpi(TILE_GAP_DP)) / rows)
@@ -319,6 +320,20 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         for (page in pageBodies) for (i in 0 until page.childCount) {
             val row = page.getChildAt(i) as? SettingRow ?: continue
             (row.layoutParams as LinearLayout.LayoutParams).weight = shape.rowWeight
+        }
+        // Fit setting text into the available card height before relying on the page ScrollView.
+        // Controls keep their original touch targets; at 0.8x (12 sp title / 10 sp detail) scrolling takes over.
+        if (tab.ordinal < pageBodies.size) {
+            val activePage = pageBodies[tab.ordinal]
+            val pageWidth = (inside - railWidth - dpi(12f)).coerceAtLeast(0)
+            activePage.measure(
+                MeasureSpec.makeMeasureSpec(pageWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            )
+            val fit = if (activePage.measuredHeight <= cardHeight || activePage.measuredHeight <= 0) 1f
+                else (cardHeight.toFloat() / activePage.measuredHeight).coerceIn(SettingRow.MIN_TEXT_SCALE, 1f)
+            for (i in 0 until activePage.childCount)
+                (activePage.getChildAt(i) as? SettingRow)?.setCompactScale(fit)
         }
         super.onMeasure(w, h)
     }
