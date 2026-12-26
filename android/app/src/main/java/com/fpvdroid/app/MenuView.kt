@@ -320,6 +320,20 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             val row = page.getChildAt(i) as? SettingRow ?: continue
             (row.layoutParams as LinearLayout.LayoutParams).weight = shape.rowWeight
         }
+        // Fit setting text into the available card height before relying on the page ScrollView.
+        // Controls keep their original touch targets; at 0.8x (12 sp title / 10 sp detail) scrolling takes over.
+        if (tab.ordinal < pageBodies.size) {
+            val activePage = pageBodies[tab.ordinal]
+            val pageWidth = (inside - rail.width - dpi(12f)).coerceAtLeast(0)
+            activePage.measure(
+                MeasureSpec.makeMeasureSpec(pageWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            )
+            val fit = if (activePage.measuredHeight <= cardHeight || activePage.measuredHeight <= 0) 1f
+                else (cardHeight.toFloat() / activePage.measuredHeight).coerceIn(SettingRow.MIN_TEXT_SCALE, 1f)
+            for (i in 0 until activePage.childCount)
+                (activePage.getChildAt(i) as? SettingRow)?.setCompactScale(fit)
+        }
         super.onMeasure(w, h)
     }
 
