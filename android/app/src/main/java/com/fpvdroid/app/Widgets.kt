@@ -92,13 +92,20 @@ internal class FittingPage(ctx: Context, private val content: View) : FrameLayou
         val scale = if (viewportHeight > 0) {
             fittingPageScale(viewportHeight, MIN_MENU_PAGE_SCALE, ::measureContent)
         } else 1f
-        val contentHeight = measureContent(scale)
+        val naturalHeight = measureContent(scale)
+        // Match ScrollView's fillViewport behavior: when the page fits, give weighted rows the spare height.
+        val measuredHeight = if (viewportHeight > 0 && naturalHeight * scale < viewportHeight) {
+            val logicalHeight = (viewportHeight / scale).roundToInt().coerceAtLeast(1)
+            content.measure(MeasureSpec.makeMeasureSpec((width / scale).roundToInt().coerceAtLeast(1), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(logicalHeight, MeasureSpec.EXACTLY))
+            content.measuredHeight
+        } else naturalHeight
         contentScale = scale
         content.pivotX = 0f
         content.pivotY = 0f
         content.scaleX = scale
         content.scaleY = scale
-        val scaledHeight = (contentHeight * scale).roundToInt()
+        val scaledHeight = (measuredHeight * scale).roundToInt()
         setMeasuredDimension(resolveSize(width, widthMeasureSpec), max(viewportHeight, scaledHeight))
     }
 
