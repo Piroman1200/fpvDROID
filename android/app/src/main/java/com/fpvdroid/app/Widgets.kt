@@ -833,6 +833,29 @@ class SettingRow(ctx: Context, title: String, detail: String, val control: View)
         }
     }
 
+    /**
+     * Compact the text and vertical padding when a settings page is taller than its viewport.
+     * Controls retain their touch target and dimensions; text never falls below 12/10 sp.
+     */
+    fun setCompactScale(scale: Float) {
+        val factor = scale.coerceIn(MIN_TEXT_SCALE, 1f)
+        val titleSize = (15f * factor).coerceAtLeast(MIN_TITLE_SP)
+        val detailSize = (12.5f * factor).coerceAtLeast(MIN_DETAIL_SP)
+        if (kotlin.math.abs(titleView.textSize / resources.displayMetrics.scaledDensity - titleSize) > 0.05f)
+            titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, titleSize)
+        if (kotlin.math.abs(detailView.textSize / resources.displayMetrics.scaledDensity - detailSize) > 0.05f)
+            detailView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, detailSize)
+        val vertical = dpi(9f * factor)
+        if (paddingTop != vertical || paddingBottom != vertical) setPadding(paddingLeft, vertical, paddingRight, vertical)
+        minimumHeight = dpi(58f * factor).coerceAtLeast(dpi(52f))
+    }
+
+    companion object {
+        const val MIN_TEXT_SCALE = 14f / 15f
+        private const val MIN_TITLE_SP = 14f
+        private const val MIN_DETAIL_SP = 12f
+    }
+
     /** Greyed out, with the control dead (a setting that needs another one on). */
     fun setAvailable(on: Boolean) {
         isEnabled = on   // the row too: it works a switch, and a screen reader must not offer a dead row as an action
