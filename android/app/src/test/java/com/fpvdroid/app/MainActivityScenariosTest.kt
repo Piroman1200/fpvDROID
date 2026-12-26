@@ -41,47 +41,45 @@ class MainActivityScenariosTest : AppHarness() {
         advance(300)
     }
 
-    /** A tablet (the Lenovo TB336FU's 1280 x 800 dp) shows the whole app 1.2 times larger, the menu over its whole height. */
+    /** Tablet density remains native: only settings pages and the navigation rail fit their own content. */
     @Test @Config(qualifiers = MenuScreenshotTest.TABLET)
-    fun aTabletDrawsTheWholeAppLarger() {
+    fun aTabletKeepsNativeAppDensity() {
         launch()
-        assertEquals((320 * 1.2f).roundToInt(), activity.resources.configuration.densityDpi)
+        assertEquals(320, activity.resources.configuration.densityDpi)
         assertEquals(activity.resources.displayMetrics.density, menu.resources.displayMetrics.density)
-        assertEquals("the menu's height, of the screen's 1600 px", 1600, menu.getChildAt(0).height)
-        assertEquals("the words too", 13.5f * 2f * 1.2f, menu.statusTitle.textSize, 0.1f)
+        assertEquals("the menu fills the screen height", 1600, menu.getChildAt(0).height)
+        assertEquals("status text is not globally enlarged", 13.5f * 2f, menu.statusTitle.textSize, 0.1f)
     }
 
     /**
-     * On a tablet the tabs keep their full scaled size, scrolling if needed, while the preview keeps the picture's shape.
+     * The tablet rail scales its tabs only as far as needed, never below the readable floor; its preview is separate.
      */
     @Test @Config(qualifiers = MenuScreenshotTest.TABLET)
-    fun aTabletsTabsKeepTheirSizeAboveThePreview() {
+    fun aTabletsTabsFitBeforeTheRailScrolls() {
         launch()
         val tabs = Tab.entries.map { tab(it.title) }
         showTab(R.string.tab_view)
         layOut(2560, 1600)
         assertEquals("4:3", preview().width * 3 / 4f, preview().height.toFloat(), 1f)
-        assertTrue("the tab rail can scroll rather than shrinking tab typography",
-            tabs[0].parent.parent is android.widget.ScrollView)
-        val larger = tabs[0].height / (42f * 2f)
-        assertTrue("$larger times a phone's", larger in 1.45f..768 / 470f)
-        assertEquals("the words with them", 15f * 2f * larger, tabs[0].textSize, 0.3f)
+        val fittingPage = tabs[0].parent.parent as FittingPage
+        val railScroll = fittingPage.parent as android.widget.ScrollView
+        assertTrue("tab scale stays above the readable floor", fittingPage.contentScale in 0.8f..1f)
+        assertTrue("full-size tabs fit or the rail scrolls", !railScroll.canScrollVertically(1) ||
+            fittingPage.contentScale == 0.8f)
 
         pick(control(R.string.aspect_ratio) as Segmented, 1, 2)
         layOut(2560, 1600)
         assertEquals("16:9", preview().width * 9 / 16f, preview().height.toFloat(), 1f)
         assertTrue("changing analog aspect must not overwrite the HDZero preference", !savedSettings().hdzWide)
-        for (t in tabs) assertEquals("the most a tab takes", 42f * 2f * 768 / 470, t.height.toFloat(), 1f)
-        for (t in tabs) assertEquals("the words with it", 15f * 2f * 768 / 470, t.textSize, 0.3f)
 
-        // On a short tablet viewport the rail must scroll, but the preview itself must remain reachable/visible.
+        // On a short tablet viewport, tabs shrink only to the floor and scrolling handles any remaining overflow.
         layOut(2560, 900)
         val previewBounds = android.graphics.Rect()
         assertTrue("preview has visible screen bounds", preview().getGlobalVisibleRect(previewBounds))
         assertTrue("preview remains a useful size on a short screen", previewBounds.height() >= 100 * 2)
-        val scroll = tabs[0].parent.parent as android.widget.ScrollView
-        assertTrue("short tablet rail scrolls instead of shrinking the tabs", scroll.canScrollVertically(1) ||
-            scroll.canScrollVertically(-1))
+        assertTrue("rail never shrinks below its minimum", fittingPage.contentScale >= 0.8f)
+        assertTrue("short rail scrolls when the minimum scale is not enough",
+            !railScroll.canScrollVertically(1) || fittingPage.contentScale == 0.8f)
     }
 
     @Test
