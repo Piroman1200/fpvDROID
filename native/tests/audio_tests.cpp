@@ -215,9 +215,14 @@ static void phase_impulse_is_rejected_without_carrier_chatter() {
     CHECK(d.carrier());
     const size_t first = static_cast<size_t>((at / kFs + 0.010) * AudioDemod::kOutRate);
     const size_t last = std::min(pcm.size(), static_cast<size_t>((at / kFs + 0.040) * AudioDemod::kOutRate));
-    float peak = 0.f;
-    for (size_t i = first; i < last; ++i) peak = std::max(peak, std::fabs(pcm[i]));
-    CHECK(peak > 0.05f);
+    // Check every 5 ms window: a close/reopen cycle must not hide behind a later loud sample.
+    constexpr size_t window = AudioDemod::kOutRate / 200;
+    for (size_t begin = first; begin + window <= last; begin += window) {
+      double energy = 0.0;
+      for (size_t i = begin; i < begin + window; ++i) energy += pcm[i] * pcm[i];
+      const float rms = static_cast<float>(std::sqrt(energy / window));
+      CHECK(rms > 0.05f);
+    }
   }
 }
 
