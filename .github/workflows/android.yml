@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       APK_DIR: android/app/build/outputs/apk/release
+      HAS_RELEASE_KEY: ${{ secrets.FPVDROID_KEYSTORE != '' }}
       # the release key's certificate (docs/development.md: Releases)
       RELEASE_CERT_SHA256: 0a10cad4783778bbb6e56f4b90f468e5b5185e8032d6a8f11251208969146827
     steps:
@@ -51,7 +52,21 @@ jobs:
           key: gradle-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
           restore-keys: gradle-
 
+      # Always publish an installable debug APK; this does not need the private release key.
+      - name: Build debug APK
+        run: nix-shell --run "scripts/build-android.sh debug"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fpvdroid-debug-main-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      # Signed release publishing is optional in forks without the private signing key.
       - name: Release key
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         env:
           KEYSTORE: ${{ secrets.FPVDROID_KEYSTORE }}
         run: |
@@ -65,6 +80,7 @@ jobs:
 
       # the toolchain (Android SDK/NDK, JDK, Gradle, CMake, mipsel binutils) comes from shell.nix
       - name: Build
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         env:
           FPVDROID_KEYSTORE_PASSWORD: ${{ secrets.FPVDROID_KEYSTORE_PASSWORD }}
         run: nix-shell --run "scripts/build-android.sh release"
@@ -72,6 +88,7 @@ jobs:
       # an APK signed with any other key would install over none of the ones before it: nothing goes out unless it
       # carries the release key's certificate
       - name: Check the signing key
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         run: |
           certs=$(nix-shell --run '"$ANDROID_HOME"/build-tools/35.0.1/apksigner verify --print-certs "$APK_DIR/app-release.apk"')
           echo "$certs"
@@ -81,6 +98,7 @@ jobs:
           fi
 
       - name: Publish the main build
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -99,6 +117,7 @@ jobs:
             --title "main (${short})" --notes-file notes.md
 
       - name: Draft a release for a new version
+        if: ${{ env.HAS_RELEASE_KEY == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
