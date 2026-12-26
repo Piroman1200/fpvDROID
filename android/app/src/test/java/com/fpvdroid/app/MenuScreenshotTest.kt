@@ -103,7 +103,7 @@ class MenuScreenshotTest {
 
     private fun shoot(name: String, tab: Tab, state: MenuState, w: Int, h: Int, setup: Settings.() -> Unit = {},
                       then: (MenuView) -> Unit = {}) {
-        val activity = Robolectric.buildActivity(MenuActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val prefs = activity.getSharedPreferences("t-$name", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
         val settings = Settings(prefs).apply(setup)
@@ -587,7 +587,7 @@ class MenuScreenshotTest {
     fun previewFollowsTheSlide() {
         ShadowChoreographer.setPaused(true)   // frames come as the clock moves on, so the slide can be stepped through
         ShadowChoreographer.setFrameDelay(FRAME)
-        val activity = Robolectric.buildActivity(MenuActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val told = ArrayList<Int>()
         val menu = MenuView(activity, Settings(activity), object : MenuView.Listener by Quiet() {
             override fun onPreview(left: Int, top: Int, right: Int, bottom: Int, radius: Float) { told += top }
@@ -628,7 +628,7 @@ class MenuScreenshotTest {
     fun aMenuLeftAloneIsNotLaidOut() {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(FRAME)
-        val activity = Robolectric.buildActivity(MenuActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val menu = MenuView(activity, Settings(activity), Quiet())
         activity.setContentView(menu)
         var layouts = 0
@@ -651,7 +651,7 @@ class MenuScreenshotTest {
     /** A foldable opened and shut with the menu up: the menu takes each screen's shape, whichever it began with. */
     @Test @Config(qualifiers = PHONE)
     fun aFoldablesMenuTakesTheShapeOfEachScreen() {
-        val on = Robolectric.buildActivity(MenuActivity::class.java).setup()
+        val on = Robolectric.buildActivity(Activity::class.java).setup()
         val menu = MenuView(on.get(), Settings(on.get()), Quiet())
         on.get().setContentView(menu)
         fun rows(v: View): List<View> = if (v is SettingRow) listOf(v)
