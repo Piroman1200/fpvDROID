@@ -127,10 +127,10 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         val fittingPage = recordingTab.parent.parent as FittingPage
         val rail = fittingPage.parent as android.widget.ScrollView
         assertTrue(rail.canScrollVertically(1))
-        rail.scrollTo(0, recordingTab.bottom)
+        rail.scrollTo(0, (recordingTab.bottom * fittingPage.contentScale).roundToInt())
         val visible = android.graphics.Rect()
         assertTrue(recordingTab.getGlobalVisibleRect(visible))
-        assertEquals(recordingTab.height, visible.height())
+        assertEquals((recordingTab.height * fittingPage.contentScale).roundToInt(), visible.height())
         assertTrue(preview().getGlobalVisibleRect(visible))
         val centre = at(recordingTab)
         val down = SystemClock.uptimeMillis()
@@ -940,11 +940,17 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
             scrolls()
             val name = str(tab)
             val last = page.children().last { it.isShown && it !in before }
-            assertTrue("$name: the page has moved", scroller.scrollY > 0)
-            val top = row.top - scroller.scrollY
-            assertTrue("$name: the row tapped is clear of the fade at the top: $top", top >= scroller.verticalFadingEdgeLength)
+            val scale = fittingPage.contentScale
+            val top = (row.top * scale).roundToInt() - scroller.scrollY
+            val lastBottom = (last.bottom * scale).roundToInt()
+            val expandedContentFits = lastBottom <= scroller.height
+            assertTrue("$name: scrolling occurs only when the expanded content needs it",
+                scroller.scrollY > 0 || expandedContentFits)
+            assertTrue("$name: the row tapped is clear of the fade at the top: $top",
+                top >= scroller.verticalFadingEdgeLength)
             // all of the rows, or where they are too many as much of them as fits under the row tapped
-            assertTrue("$name: the last row", last.bottom <= scroller.scrollY + scroller.height || top == scroller.verticalFadingEdgeLength)
+            assertTrue("$name: the last row", lastBottom <= scroller.scrollY + scroller.height ||
+                top == scroller.verticalFadingEdgeLength)
         }
         opened(R.string.tab_picture) { control(R.string.system_hdzero) }
         opened(R.string.tab_picture) { control(R.string.system_analog) }
