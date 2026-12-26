@@ -27,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -908,11 +909,15 @@ fun showRows(on: Boolean, views: List<View>) {
     for (v in views) v.visibility = if (on) View.VISIBLE else View.GONE
     if (!appearing) return
     val page = last.parent as LinearLayout
-    val scroller = page.parent as ScrollView
+    val fittingPage = page.parent as FittingPage
+    val scroller = fittingPage.parent as ScrollView
     val above = page.getChildAt(page.indexOfChild(views.first()) - 1)
     scroller.post {
-        val foot = last.bottom + page.paddingBottom
+        val scale = fittingPage.contentScale
+        val foot = ((last.bottom + page.paddingBottom) * scale).roundToInt()
+        val aboveTop = (above.top * scale).roundToInt()
         if (foot > scroller.scrollY + scroller.height)   // (the row above clear of the fade along the top edge)
-            scroller.smoothScrollTo(0, min(foot - scroller.height, above.top - scroller.verticalFadingEdgeLength))
+            scroller.smoothScrollTo(0, min(foot - scroller.height,
+                aboveTop - scroller.verticalFadingEdgeLength))
     }
 }
