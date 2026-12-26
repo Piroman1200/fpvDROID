@@ -124,7 +124,8 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
         running()
         layOut(w = 1600, h = 640)
         val recordingTab = tab(R.string.tab_dvr)
-        val rail = recordingTab.parent.parent as android.widget.ScrollView
+        val fittingPage = recordingTab.parent.parent as FittingPage
+        val rail = fittingPage.parent as android.widget.ScrollView
         assertTrue(rail.canScrollVertically(1))
         rail.scrollTo(0, recordingTab.bottom)
         val visible = android.graphics.Rect()
@@ -932,7 +933,8 @@ class MenuControlScenariosTest : MenuScenarioSteps() {
             showTab(tab)
             val row = control().parent as View
             val page = row.parent as ViewGroup
-            val scroller = page.parent as ScrollView
+            val fittingPage = page.parent as FittingPage
+            val scroller = fittingPage.parent as ScrollView
             val before = page.children().filter { it.isShown }
             click(control())
             scrolls()
