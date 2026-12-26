@@ -359,7 +359,8 @@ class MenuScreenshotTest {
         layout(menu, w, h)
         shadowOf(Looper.getMainLooper()).idle()
         val page = button.parent.parent as View   // the button is in a row with the version
-        val scroller = page.parent as android.widget.ScrollView
+        val fittingPage = page.parent as FittingPage
+        val scroller = fittingPage.parent as android.widget.ScrollView
         scroller.scrollTo(0, if (foot) page.height - scroller.height else (button.parent as View).top)
     }
 
