@@ -183,19 +183,53 @@ static void disabled_audio_is_bypassed_and_can_be_enabled_live() {
   CHECK(samples == heard);
 }
 
-static void isolated_discriminator_impulse_does_not_close_carrier() {
+static void phase_impulse_is_rejected_without_carrier_chatter() {
+  for (float amplitude : {1.f, 3.f, 10.f, 100.f}) {
+    AudioDemod d(kFs, flat());
+    auto x = make({.seconds = 0.35});
+    std::vector<float> pcm;
+    constexpr size_t block = 2048;
+    const size_t at = x.size() / 2;
+    size_t pos = 0;
+    uint32_t rng = 0x1234567u;
+    while (pos < at) {
+      const size_t n = std::min(block, at - pos);
+      d.feed(x.data() + pos, n, pcm);
+      pos += n;
+    }
+    CHECK(d.carrier());
+    // 600 IQ samples = 30 us at 20 MS/s. Replace phase, not merely amplitude.
+    for (size_t i = 0; i < 600; ++i) {
+      rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
+      const float phase = static_cast<float>((rng / 4294967296.0) * 2.0 * M_PI);
+      x[at + i] = cf(1000.f * amplitude * std::cos(phase), 1000.f * amplitude * std::sin(phase));
+    }
+    const size_t end = std::min(x.size(), at + static_cast<size_t>(0.06 * kFs));
+    while (pos < end) {
+      const size_t n = std::min(block, end - pos);
+      d.feed(x.data() + pos, n, pcm);
+      CHECK(d.carrier());
+      pos += n;
+    }
+    d.feed(x.data() + pos, x.size() - pos, pcm);
+    CHECK(d.carrier());
+    const size_t first = static_cast<size_t>((at / kFs + 0.010) * AudioDemod::kOutRate);
+    const size_t last = std::min(pcm.size(), static_cast<size_t>((at / kFs + 0.040) * AudioDemod::kOutRate));
+    float peak = 0.f;
+    for (size_t i = first; i < last; ++i) peak = std::max(peak, std::fabs(pcm[i]));
+    CHECK(peak > 0.05f);
+  }
+}
+
+static void sustained_carrier_loss_closes_squelch() {
   AudioDemod d(kFs, flat());
-  auto x = make({.seconds = 0.35});
+  const auto good = make({.seconds = 0.15});
   std::vector<float> pcm;
-  const size_t at = x.size() / 2;
-  d.feed(x.data(), at, pcm);
+  d.feed(good.data(), good.size(), pcm);
   CHECK(d.carrier());
-  // A single large IQ impulse creates a short discriminator transient, not a sustained carrier loss.
-  x[at] *= 100.f;
-  d.feed(x.data() + at, 1, pcm);
-  d.feed(x.data() + at + 1, x.size() - at - 1, pcm);
-  CHECK(d.carrier());
-  CHECK(!pcm.empty());
+  const auto gone = make({.sub_hz = 0, .noise = 30, .seconds = 0.12});
+  d.feed(gone.data(), gone.size(), pcm);
+  CHECK(!d.carrier());
 }
 
 static void short_gap_fades_without_losing_carrier_state() {
@@ -222,7 +256,7 @@ int main(int argc, char **argv) {
   const TestCase cases[] = {KP_CASE(tone_comes_back), KP_CASE(scan_finds_the_other), KP_CASE(no_subcarrier_is_silence),
                             KP_CASE(noise_alone_is_silence), KP_CASE(rf_lost_is_muted_without_a_bang),
                             KP_CASE(any_block_length), KP_CASE(disabled_audio_is_bypassed_and_can_be_enabled_live),
-                            KP_CASE(short_gap_fades_without_losing_carrier_state), KP_CASE(isolated_discriminator_impulse_does_not_close_carrier), KP_CASE(rate_is_trimmed),
+                            KP_CASE(short_gap_fades_without_losing_carrier_state), KP_CASE(phase_impulse_is_rejected_without_carrier_chatter), KP_CASE(sustained_carrier_loss_closes_squelch), KP_CASE(rate_is_trimmed),
                             KP_CASE(front_end_delivers_pcm_from_the_unfiltered_composite)};
   run_cases(cases, argc, argv);
   return g_failed ? 1 : 0;
