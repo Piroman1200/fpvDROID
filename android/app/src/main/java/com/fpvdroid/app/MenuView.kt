@@ -396,8 +396,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
     // ------------------------------------------------------------------------------------------ rail
     private fun buildRail(): View {
-        // The tabs at the top, the preview always at the bottom, in place of a Close button; should the tabs not
-        // fit above it on some very short screen, they scroll.
+        // The tabs at the top, the preview always at the bottom, in place of a Close button; tabs scale down to
+        // the minimum readable size before the rail needs to scroll.
         val whole = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val rail = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         for ((i, which) in Tab.entries.withIndex()) {
@@ -410,10 +410,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             tabViews += t
             rail.addView(t, LinearLayout.LayoutParams(-1, dpi(TAB_DP)).apply { topMargin = if (i == 0) 0 else dpi(TAB_GAP_DP) })
         }
-        val above = ScrollView(context).apply {
+        val above = FittingScrollView(context).apply {
             isVerticalFadingEdgeEnabled = true
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(rail, ViewGroup.LayoutParams(-1, -2))
+            addView(FittingPage(context, rail), ViewGroup.LayoutParams(-1, -2))
         }
         whole.addView(above, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -459,8 +459,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             (tabViews.size - 1) * dpi(TAB_GAP_DP)   // the tabs' and the preview's
         val screen = resources.configuration
         val most = dpi(TAB_DP * tabScale(screen))
-        // Tablets keep their full-size tabs and scroll the rail. On phones, shrink tabs only when necessary;
-        // the preview keeps its camera shape when possible and at least PREVIEW_SHORT_MIN_DP otherwise.
+        // The fitting scroll view shrinks the tabs only when their measured height exceeds this space; the preview
+        // remains outside that scaled content and keeps its camera shape when possible.
         val tablet = MenuShape.of(screen) == MenuShape.TABLET
         val tab = if (tablet) most
             else ((room - shape) / tabViews.size).coerceIn(dpi(TAB_MIN_DP), most)
