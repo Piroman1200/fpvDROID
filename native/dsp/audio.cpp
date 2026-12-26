@@ -96,7 +96,6 @@ void AudioDemod::reset() {
   _open = false;
   _good = _quiet = _bad = 0;
   _settle = 500;
-  _bad = 0;
   _pos = 0;
   _at = 0;
 }
@@ -119,6 +118,7 @@ void AudioDemod::gap(std::vector<float> &pcm, uint64_t lost_samples) {
   std::fill_n(_prev_r, 4, 1.f), std::fill_n(_prev_q, 4, 0.f), _zi = _zq = 0;
   _held = _dc = _deem = _gain = _last = 0;
   _settle = 500;
+  _bad = 0;
   _pos = 0;
   _at = 0;
   _nco = 0;
