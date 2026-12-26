@@ -186,12 +186,16 @@ static void disabled_audio_is_bypassed_and_can_be_enabled_live() {
 static void isolated_discriminator_impulse_does_not_close_carrier() {
   AudioDemod d(kFs, flat());
   auto x = make({.seconds = 0.35});
-  CHECK(d.carrier() == false); // acquisition is checked after the stream has been processed below
-  // A single large IQ impulse creates a short discriminator transient, not a sustained carrier loss.
-  x[x.size() / 2] *= 100.f;
-  const auto p = hear(d, x);
+  std::vector<float> pcm;
+  const size_t at = x.size() / 2;
+  d.feed(x.data(), at, pcm);
   CHECK(d.carrier());
-  CHECK(!p.empty());
+  // A single large IQ impulse creates a short discriminator transient, not a sustained carrier loss.
+  x[at] *= 100.f;
+  d.feed(x.data() + at, 1, pcm);
+  d.feed(x.data() + at + 1, x.size() - at - 1, pcm);
+  CHECK(d.carrier());
+  CHECK(!pcm.empty());
 }
 
 static void short_gap_fades_without_losing_carrier_state() {
