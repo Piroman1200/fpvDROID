@@ -1,20 +1,48 @@
-# Build a no-release-secrets debug APK on every main update and publish it as a workflow artifact.
+# Build a no-release-secrets debug APK for standalone branches.
+# PR branches are handled by android-pr.yml: draft PRs skip APK builds,
+# while ready-for-review PRs build and upload an APK there.
 name: android-debug
 
 on:
   push:
-    branches: [main]
+    branches-ignore: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: main-debug-apk
+  group: branch-debug-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  detect-pr:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    outputs:
+      standalone: ${{ steps.check.outputs.standalone }}
+    steps:
+      - name: Check whether this branch belongs to an open PR
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          prs=$(gh api --paginate -H "Accept: application/vnd.github+json" \
+            "repos/$GH_REPO/commits/$HEAD_SHA/pulls")
+          count=$(jq '[.[] | select(.state == "open")] | length' <<< "$prs")
+          if [ "$count" -gt 0 ]; then
+            echo "standalone=false" >> "$GITHUB_OUTPUT"
+            echo "An open PR is associated with this branch; PR validation owns its APK build."
+          else
+            echo "standalone=true" >> "$GITHUB_OUTPUT"
+          fi
+
   debug-apk:
+    needs: detect-pr
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || needs.detect-pr.outputs.standalone == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +72,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: fpvdroid-debug-${{ github.sha }}
+          name: fpvdroid-debug-${{ github.ref_name }}-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
