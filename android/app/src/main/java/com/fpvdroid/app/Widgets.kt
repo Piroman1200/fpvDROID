@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -19,11 +18,11 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.TypedValue
-import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -59,14 +58,63 @@ object Skin {
 }
 
 /**
- * Draws what this activity shows [uiScale] times larger, by raising its density: every dp and sp in it is then so
- * much larger, the words' and the dialogs' too. On a phone nothing is changed. It has to be called from the activity's
- * attachBaseContext (later, its sizes have been read), and the scale is then that for as long as the activity lives.
+ * A page whose contents are measured at a logical width adjusted for [contentScale], then drawn at that scale.
+ * The wrapper reports the scaled height to its ScrollView, so scrolling follows the visible content rather than
+ * the unscaled layout bounds.
  */
-fun ContextThemeWrapper.drawLargerOnATablet() {
-    val screen = baseContext.resources.configuration
-    val scale = uiScale(screen)
-    if (scale > 1f) applyOverrideConfiguration(Configuration().apply { densityDpi = (screen.densityDpi * scale).roundToInt() })
+internal class FittingPage(ctx: Context, private val content: View) : FrameLayout(ctx) {
+    var contentScale: Float = 1f
+        private set
+    private var viewportHeight = 0
+
+    init {
+        clipChildren = false
+        clipToPadding = false
+        addView(content, LayoutParams(-1, -2))
+    }
+
+    fun measureForViewport(width: Int, height: Int) {
+        viewportHeight = height.coerceAtLeast(0)
+        measure(MeasureSpec.makeMeasureSpec(width.coerceAtLeast(1), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec).coerceAtLeast(1)
+        fun measureContent(scale: Float): Int {
+            val logicalWidth = (width / scale).roundToInt().coerceAtLeast(1)
+            content.measure(MeasureSpec.makeMeasureSpec(logicalWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            return content.measuredHeight
+        }
+
+        val scale = if (viewportHeight > 0) {
+            fittingPageScale(viewportHeight, MIN_MENU_PAGE_SCALE, ::measureContent)
+        } else 1f
+        val contentHeight = measureContent(scale)
+        contentScale = scale
+        content.pivotX = 0f
+        content.pivotY = 0f
+        content.scaleX = scale
+        content.scaleY = scale
+        val scaledHeight = (contentHeight * scale).roundToInt()
+        setMeasuredDimension(resolveSize(width, widthMeasureSpec), max(viewportHeight, scaledHeight))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        content.layout(0, 0, content.measuredWidth, content.measuredHeight)
+    }
+}
+
+/** A ScrollView that lets its page shrink only as far as the minimum readable text size. */
+internal class FittingScrollView(ctx: Context) : ScrollView(ctx) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val page = getChildAt(0) as? FittingPage ?: return
+        val width = measuredWidth - paddingLeft - paddingRight
+        val height = measuredHeight - paddingTop - paddingBottom
+        page.measureForViewport(width, height)
+    }
 }
 
 fun View.dp(v: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
