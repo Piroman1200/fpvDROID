@@ -23,6 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.time.Duration
+import kotlin.math.roundToInt
 
 /** The menu's sliders, switches and choices, under a finger and a screen reader. Against the fake native side. */
 @RunWith(RobolectricTestRunner::class)
