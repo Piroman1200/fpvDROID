@@ -111,7 +111,7 @@ Start with the currently selected source (A or B).
 ## User-facing settings and DVR routing
 
 - **Audio → Audio:** On / Off. Controls live mono analogue VTX audio playback; Off disables the audio DSP path. Available on USB 3 at 20/40 MS/s; the folded USB 2 5 MS/s demodulator does not currently expose the audio tap.
-- **Audio → Fill gaps:** Off by default. When enabled, near-silent live PCM blocks are replaced for at most one second by a loop of the immediately preceding 120 ms of real audio. The loop fades at its boundaries, is not fed back into its own history, and does not affect DVR recording. Because PCM alone cannot distinguish a carrier-loss mute from a genuine pause in speech, a quiet pause may also be filled; keep the option off if that is undesirable.
+- **Audio → Fill gaps:** Off by default. When enabled, the live-playback worker may conceal a detected near-silent dropout using recent real PCM for no longer than one second. Concealment stops as soon as normal audio returns, and recovered audio is not fed back into the history. It never changes DVR samples. The current PCM-only detector cannot reliably distinguish a carrier-loss mute from a genuine quiet pause, so a quiet pause may also be concealed; keep the option off if that is undesirable.
 - **DVR → Audio recording:** Off / Device / VTX / Both.
   - **Device** means audio captured by the Android device's built-in microphone.
   - **VTX** means mono audio recovered from an analogue video transmitter; HDZero clips have no VTX audio.
