@@ -94,8 +94,9 @@ void AudioDemod::reset() {
   _m1 = _m2 = 0;
   _held = _dc = _deem = _gain = _last = 0;
   _open = false;
-  _good = _quiet = 0;
+  _good = _quiet = _bad = 0;
   _settle = 500;
+  _bad = 0;
   _pos = 0;
   _at = 0;
 }
@@ -177,10 +178,23 @@ void AudioDemod::mid(float i, float q, std::vector<float> &pcm) {
   _m2 += (p * p - _m2) * kAlpha;
   const float spread = _m2 / (_m1 * _m1 + 1e-30f), least = _o.min_level_mhz * _o.min_level_mhz / 4;
   const bool burst = p > 6 * _m1;
-  if (_open && (burst || spread > 1.5f || _m1 < least / 2)) _open = false, _good = 0;
-  if (!_open) {
+  const bool bad = burst || spread > 1.5f || _m1 < least / 2;
+  if (_open) {
+    // The 10 ms output delay gives this short qualification time to reject isolated discriminator
+    // impulses before the affected samples reach playback. A sustained loss still closes quickly.
+    _bad = bad ? _bad + 1 : 0;
+    if (_bad >= 500) {  // 2 ms at 250 kS/s
+      _open = false;
+      _good = 0;
+      _bad = 0;
+    }
+  } else {
+    _bad = 0;
     _good = spread < 1.3f && _m1 > least && !burst ? _good + 1 : 0;
-    if (_good >= 5000) _open = true;
+    if (_good >= 5000) {
+      _open = true;
+      _bad = 0;
+    }
   }
   _quiet = _open ? 0 : _quiet + 1;
   if (_o.scan && _quiet >= 75000) {
