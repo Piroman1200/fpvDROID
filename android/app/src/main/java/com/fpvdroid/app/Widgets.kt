@@ -839,8 +839,8 @@ class SettingRow(ctx: Context, title: String, detail: String, val control: View)
      */
     fun setCompactScale(scale: Float) {
         val factor = scale.coerceIn(MIN_TEXT_SCALE, 1f)
-        val titleSize = 15f * factor
-        val detailSize = 12.5f * factor
+        val titleSize = (15f * factor).coerceAtLeast(MIN_TITLE_SP)
+        val detailSize = (12.5f * factor).coerceAtLeast(MIN_DETAIL_SP)
         if (kotlin.math.abs(titleView.textSize / resources.displayMetrics.scaledDensity - titleSize) > 0.05f)
             titleView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, titleSize)
         if (kotlin.math.abs(detailView.textSize / resources.displayMetrics.scaledDensity - detailSize) > 0.05f)
@@ -851,7 +851,9 @@ class SettingRow(ctx: Context, title: String, detail: String, val control: View)
     }
 
     companion object {
-        const val MIN_TEXT_SCALE = 0.8f
+        const val MIN_TEXT_SCALE = 14f / 15f
+        private const val MIN_TITLE_SP = 14f
+        private const val MIN_DETAIL_SP = 12f
     }
 
     /** Greyed out, with the control dead (a setting that needs another one on). */
