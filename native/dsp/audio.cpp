@@ -62,7 +62,7 @@ AudioDemod::AudioDemod(double fs, const AudioOpts &o)
       _i2(75, 125e3, 1e6, 4), _q2(_i2),
       // the sound: 15 kHz passed, 33 kHz (which would fold onto it at 48 kHz) stopped
       _audio(51, 24e3, kMidRate, 1),
-      _delay(kDelay, 0.f), _step(kMidRate / kOutRate) {
+      _delay(kDelay, 0.f), _delay_bad(kDelay, 0), _step(kMidRate / kOutRate) {
   tune(o.subcarrier_hz);
   reset();
 }
@@ -90,9 +90,11 @@ void AudioDemod::tune(double hz) {
 void AudioDemod::reset() {
   for (Fir *f : {&_i1, &_q1, &_i2, &_q2, &_audio}) f->reset();
   std::fill(_delay.begin(), _delay.end(), 0.f);
+  std::fill(_delay_bad.begin(), _delay_bad.end(), 0);
   std::fill_n(_prev_r, 4, 1.f), std::fill_n(_prev_q, 4, 0.f), _zi = _zq = 0;
   _m1 = _m2 = 0;
   _held = _dc = _deem = _gain = _last = 0;
+  _transient_gain = 1.f;
   _open = false;
   _good = _quiet = _bad = 0;
   _settle = 500;
