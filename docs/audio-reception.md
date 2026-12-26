@@ -111,7 +111,7 @@ Start with the currently selected source (A or B).
 ## User-facing settings and DVR routing
 
 - **Audio → Audio:** On / Off. Controls live mono analogue VTX audio playback; Off disables the audio DSP path. Available on USB 3 at 20/40 MS/s; the folded USB 2 5 MS/s demodulator does not currently expose the audio tap.
-- **Audio → Fill gaps:** Off by default. When enabled, near-silent live PCM blocks are replaced for at most one second by a loop of the immediately preceding 120 ms of real audio. The loop fades at its boundaries, is not fed back into its own history, and does not affect DVR recording. Because PCM alone cannot distinguish a carrier-loss mute from a genuine pause in speech, a quiet pause may also be filled; keep the option off if that is undesirable.
+- **Audio → Fill gaps:** Off by default. When enabled, the live-playback worker may conceal a detected near-silent dropout using recent real PCM for no longer than one second. Concealment stops as soon as normal audio returns, and recovered audio is not fed back into the history. It never changes DVR samples. The current PCM-only detector cannot reliably distinguish a carrier-loss mute from a genuine quiet pause, so a quiet pause may also be concealed; keep the option off if that is undesirable.
 - **DVR → Audio recording:** Off / Device / VTX / Both.
   - **Device** means audio captured by the Android device's built-in microphone.
   - **VTX** means mono audio recovered from an analogue video transmitter; HDZero clips have no VTX audio.
@@ -167,3 +167,7 @@ A code search of the accessible Piroman1200/Analog-SDR-FPV repository for audio 
 - Video output and lock remain stable with audio enabled.
 - DSP/playback handoff has bounded memory use and no steady-state allocations.
 - Diagnostics expose carrier lock/quality, profile, output level, buffer occupancy, resampler correction, underruns/overruns and latency.
+
+## Native squelch transient handling
+
+An open carrier is not closed on the first bad mid-rate sample. The decoder requires 500 consecutive bad samples (2 ms at 250 kS/s) before closing squelch; reopening still requires 5000 consecutive good samples (20 ms). Burst detection is evaluated against the pre-existing subcarrier-power estimate, and burst samples are excluded from the power-moment and FM-hold updates so a transient cannot inflate its own detection threshold or become a delayed DC step. A transient marker follows the existing 10 ms delayed audio timeline; the corresponding PCM is attenuated with a smoothed 1 ms attack/release envelope. This is a first-stage impulse rejection measure, not a complete solution for missing PCM, queue underruns, or IQ discontinuities. Real-VTX validation remains required.

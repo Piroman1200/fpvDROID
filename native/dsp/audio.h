@@ -59,13 +59,14 @@ private:
   AudioOpts _o;
   Fir _i1, _q1, _i2, _q2, _audio;
   std::vector<float> _cos, _sin, _delay;
+  std::vector<uint8_t> _delay_bad;
   size_t _nco = 0, _at = 0;
   float _prev_r[4] = {1, 1, 1, 1}, _prev_q[4] = {0, 0, 0, 0};  // the four IQ samples before
   float _zi = 0, _zq = 0;      // the subcarrier sample before
   float _m1 = 0, _m2 = 0;      // means of the subcarrier's power and of its square
-  float _held = 0, _dc = 0, _deem = 0, _gain = 0, _last = 0;
+  float _held = 0, _dc = 0, _deem = 0, _gain = 0, _last = 0, _transient_gain = 1.f;
   bool _open = false;
-  int _good = 0, _quiet = 0, _settle = 0;
+  int _good = 0, _quiet = 0, _settle = 0, _bad = 0;
   double _pos = 0, _step;
 };
 
