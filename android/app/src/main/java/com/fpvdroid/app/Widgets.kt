@@ -74,10 +74,9 @@ internal class FittingPage(ctx: Context, private val content: View) : FrameLayou
         addView(content, LayoutParams(-1, -2))
     }
 
-    fun measureForViewport(width: Int, height: Int) {
+    fun setViewportHeight(height: Int) {
         viewportHeight = height.coerceAtLeast(0)
-        measure(MeasureSpec.makeMeasureSpec(width.coerceAtLeast(1), MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        requestLayout()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -117,11 +116,14 @@ internal class FittingPage(ctx: Context, private val content: View) : FrameLayou
 /** A ScrollView that lets its page shrink only as far as the minimum readable text size. */
 internal class FittingScrollView(ctx: Context) : ScrollView(ctx) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val page = getChildAt(0) as? FittingPage
+        val heightMode = MeasureSpec.getMode(heightMeasureSpec)
+        val viewportHeight = if (heightMode == MeasureSpec.UNSPECIFIED) 0 else
+            (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0)
+        // Set the viewport before ScrollView measures its child; measuring it again with identical specs would
+        // hit View's measurement cache and leave the page at its previous scale.
+        page?.setViewportHeight(viewportHeight)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val page = getChildAt(0) as? FittingPage ?: return
-        val width = measuredWidth - paddingLeft - paddingRight
-        val height = measuredHeight - paddingTop - paddingBottom
-        page.measureForViewport(width, height)
     }
 }
 
