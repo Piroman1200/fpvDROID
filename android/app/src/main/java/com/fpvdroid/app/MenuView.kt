@@ -310,7 +310,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         placeInfo(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
         val inside = lp.width - group.paddingLeft - group.paddingRight
         val cardHeight = lp.height - group.paddingTop - group.paddingBottom - dpi(STATUS_ROW_DP)
-        fitRail(max(dpi(RAIL_DP), (inside * shape.railShare).roundToInt()), cardHeight)
+        val railWidth = max(dpi(RAIL_DP), (inside * shape.railShare).roundToInt())
+        fitRail(railWidth, cardHeight)
         // two rows, or three for HDZero's Raceband (lower, down to TILE_MIN_DP, so that the scan row still fits)
         val rows = tileRows.count { it.visibility == View.VISIBLE }
         val tileHeight = ((cardHeight - dpi(CHANNEL_PAGE_REST) - (rows - 1) * dpi(TILE_GAP_DP)) / rows)
@@ -324,7 +325,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         // Controls keep their original touch targets; at 0.8x (12 sp title / 10 sp detail) scrolling takes over.
         if (tab.ordinal < pageBodies.size) {
             val activePage = pageBodies[tab.ordinal]
-            val pageWidth = (inside - rail.width - dpi(12f)).coerceAtLeast(0)
+            val pageWidth = (inside - railWidth - dpi(12f)).coerceAtLeast(0)
             activePage.measure(
                 MeasureSpec.makeMeasureSpec(pageWidth, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
