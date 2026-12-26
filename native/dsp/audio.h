@@ -65,7 +65,7 @@ private:
   float _m1 = 0, _m2 = 0;      // means of the subcarrier's power and of its square
   float _held = 0, _dc = 0, _deem = 0, _gain = 0, _last = 0;
   bool _open = false;
-  int _good = 0, _quiet = 0, _settle = 0;
+  int _good = 0, _quiet = 0, _settle = 0, _bad = 0;
   double _pos = 0, _step;
 };
 
