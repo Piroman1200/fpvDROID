@@ -183,6 +183,17 @@ static void disabled_audio_is_bypassed_and_can_be_enabled_live() {
   CHECK(samples == heard);
 }
 
+static void isolated_discriminator_impulse_does_not_close_carrier() {
+  AudioDemod d(kFs, flat());
+  auto x = make({.seconds = 0.35});
+  CHECK(d.carrier() == false); // acquisition is checked after the stream has been processed below
+  // A single large IQ impulse creates a short discriminator transient, not a sustained carrier loss.
+  x[x.size() / 2] *= 100.f;
+  const auto p = hear(d, x);
+  CHECK(d.carrier());
+  CHECK(!p.empty());
+}
+
 static void short_gap_fades_without_losing_carrier_state() {
   AudioDemod d(kFs, flat());
   const auto before = hear(d, make({.seconds = 0.35}));
@@ -207,7 +218,7 @@ int main(int argc, char **argv) {
   const TestCase cases[] = {KP_CASE(tone_comes_back), KP_CASE(scan_finds_the_other), KP_CASE(no_subcarrier_is_silence),
                             KP_CASE(noise_alone_is_silence), KP_CASE(rf_lost_is_muted_without_a_bang),
                             KP_CASE(any_block_length), KP_CASE(disabled_audio_is_bypassed_and_can_be_enabled_live),
-                            KP_CASE(short_gap_fades_without_losing_carrier_state), KP_CASE(rate_is_trimmed),
+                            KP_CASE(short_gap_fades_without_losing_carrier_state), KP_CASE(isolated_discriminator_impulse_does_not_close_carrier), KP_CASE(rate_is_trimmed),
                             KP_CASE(front_end_delivers_pcm_from_the_unfiltered_composite)};
   run_cases(cases, argc, argv);
   return g_failed ? 1 : 0;
