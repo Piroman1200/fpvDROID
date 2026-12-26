@@ -458,7 +458,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val room = height - rail.paddingTop - rail.paddingBottom - dpi(PREVIEW_GAP_DP) -
             (tabViews.size - 1) * dpi(TAB_GAP_DP)   // the tabs' and the preview's
         val screen = resources.configuration
-        val most = dpi(TAB_DP * tabScale(screen) / uiScale(screen))   // (dp are uiScale times larger already)
+        val most = dpi(TAB_DP * tabScale(screen))
         // Tablets keep their full-size tabs and scroll the rail. On phones, shrink tabs only when necessary;
         // the preview keeps its camera shape when possible and at least PREVIEW_SHORT_MIN_DP otherwise.
         val tablet = MenuShape.of(screen) == MenuShape.TABLET
@@ -514,14 +514,14 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         }
     }
 
-    private fun scrolling(content: View) = ScrollView(context).apply {
+    private fun scrolling(content: View) = FittingScrollView(context).apply {
         isVerticalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
         isFillViewport = true
         // a page taller than the card fades out at the edge it continues past: the only sign that it scrolls
         isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(dpi(28f))
-        addView(content, ViewGroup.LayoutParams(-1, -2))
+        addView(FittingPage(context, content), ViewGroup.LayoutParams(-1, -2))
     }
 
     private fun page() = LinearLayout(context).apply {
