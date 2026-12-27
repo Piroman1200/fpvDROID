@@ -160,7 +160,6 @@ internal data class ChannelRecommendation(
                 }
             }
 
-            val pilots = videoPilots(spectrum)
             if (pilots.any { rangesOverlap(lo, hi, it.loMhz, it.hiMhz) }) {
                 penalty += OCCUPIED_PENALTY_DB
             }
