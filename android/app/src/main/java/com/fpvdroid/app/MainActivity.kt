@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.hardware.usb.UsbManager
@@ -27,6 +28,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import com.fpvdroid.app.RadioStatus.Mode
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -74,6 +76,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private var mode: Mode? = null
     // what the radio last said
     private var found: List<Found> = emptyList()
+    private val scanPictures = LinkedHashMap<Long, Bitmap>()
     private var noVideoFound = false       // the last scan came back empty
     private val keepingUp = KeepingUp(engine::log)
     private val figures = WatchFigures()   // the info section's, from poll to poll
@@ -669,7 +672,17 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val sinceScan = android.os.SystemClock.elapsedRealtime() - scanStartedAt
         found = if (scanStartedAt == 0L) emptyList() else st.pilots
             .filter { it.mhz > 0 && it.ageS * 1000 <= sinceScan + 1500 }   // seen in this scan
-            .map { Found(it.mhz, it.name, it.snrDb, it.std, it.hdz) }
+            .map { pilot ->
+                val picture = if (pilot.picId == 0L) null else scanPictures[pilot.picId] ?: engine.snapshot(pilot.picId)
+                    ?.takeIf { it.size == 240 * 180 * 4 }
+                    ?.let { bytes -> Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888).apply {
+                        copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+                    }.also { scanPictures[pilot.picId] = it } }
+                Found(pilot.mhz, pilot.name, pilot.snrDb, pilot.std, pilot.hdz, picture)
+            }
+        val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
+        val oldIds = scanPictures.keys.filter { it !in liveIds }
+        for (id in oldIds) scanPictures.remove(id)?.recycle()
         // a scan has just ended: it left the radio on the channel it judged best, and the picker follows; a sweep
         // the Spectrum tab was waiting for starts now
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
