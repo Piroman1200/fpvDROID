@@ -77,6 +77,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     // what the radio last said
     private var found: List<Found> = emptyList()
     private val scanPictures = LinkedHashMap<Long, Bitmap>()
+    private val pendingSnapshotIds = HashSet<Long>()
     private var noVideoFound = false       // the last scan came back empty
     private val keepingUp = KeepingUp(engine::log)
     private val figures = WatchFigures()   // the info section's, from poll to poll
@@ -646,6 +647,25 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         else st
     }
 
+    private fun requestSnapshot(id: Long) {
+        if (id == 0L || scanPictures.containsKey(id) || !pendingSnapshotIds.add(id)) return
+        Thread {
+            val bitmap = engine.snapshot(id)
+                ?.takeIf { it.size == 240 * 180 * 4 }
+                ?.let { bytes -> Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888).apply {
+                    copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+                } }
+            ui.post {
+                pendingSnapshotIds.remove(id)
+                if (bitmap != null && found.any { it.picId == id }) {
+                    scanPictures[id] = bitmap
+                    found.firstOrNull { it.picId == id }?.snapshot = bitmap
+                    if (::menu.isInitialized && menu.isOpen && menu.tab == Tab.CHANNEL) refresh()
+                }
+            }
+        }.start()
+    }
+
     private fun radioState(): MenuState {
         // a status that is not JSON at all (cut short, or something else) must not take the app down with it
         val st = try {
@@ -673,13 +693,14 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         found = if (scanStartedAt == 0L) emptyList() else st.pilots
             .filter { it.mhz > 0 && it.ageS * 1000 <= sinceScan + 1500 }   // seen in this scan
             .map { pilot ->
-                val picture = if (pilot.picId == 0L) null else scanPictures[pilot.picId] ?: engine.snapshot(pilot.picId)
-                    ?.takeIf { it.size == 240 * 180 * 4 }
-                    ?.let { bytes -> Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888).apply {
-                        copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
-                    }.also { scanPictures[pilot.picId] = it } }
-                Found(pilot.mhz, pilot.name, pilot.snrDb, pilot.std, pilot.hdz, picture)
+                Found(pilot.mhz, pilot.name, pilot.snrDb, pilot.std, pilot.hdz, pilot.picId).apply {
+                    snapshot = scanPictures[pilot.picId]
+                }
             }
+        // Fetch the relatively large JNI snapshot off the UI thread, and only while the Channel tab can display it.
+        if (menu.isOpen && menu.tab == Tab.CHANNEL) {
+            st.pilots.asSequence().map { it.picId }.filter { it != 0L }.distinct().forEach(::requestSnapshot)
+        }
         val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
         val oldIds = scanPictures.keys.filter { it !in liveIds }
         for (id in oldIds) scanPictures.remove(id) // Tiles may still hold these bitmaps until their next draw; let GC reclaim them.
