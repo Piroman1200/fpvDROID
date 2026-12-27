@@ -34,8 +34,9 @@ object BetaflightVtxCommand {
         if (bandIndex !in 1..MAX_VTX_BANDS || channelIndex !in 1..MAX_VTX_CHANNELS) return null
         if (frequencyMhz !in MIN_FREQUENCY_MHZ..MAX_FREQUENCY_MHZ) return null
         if (!current.deviceReady || current.vtxTableAvailable != true) return null
-        if (current.bandCount != null && bandIndex > current.bandCount) return null
-        if (current.channelCount != null && channelIndex > current.channelCount) return null
+        val bandCount = current.bandCount?.takeIf { it in 1..MAX_VTX_BANDS } ?: return null
+        val channelCount = current.channelCount?.takeIf { it in 1..MAX_VTX_CHANNELS } ?: return null
+        if (bandIndex > bandCount || channelIndex > channelCount) return null
         if (current.powerIndex !in 0..255 || current.lowPowerDisarm !in 0..255 ||
             current.pitModeFrequencyMhz !in 0..0xffff) return null
 
