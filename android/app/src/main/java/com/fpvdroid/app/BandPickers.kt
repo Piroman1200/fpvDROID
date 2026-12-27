@@ -21,6 +21,8 @@ internal class BandPickers(private val head: LinearLayout, private val s: Settin
 
     private val analogFrame = recommendationFrame(analog)
     private val hdzFrame = recommendationFrame(hdz)
+    private val analogOutline = rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f))
+    private val hdzOutline = rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f))
 
     init {
         head.addView(analogFrame, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
@@ -31,8 +33,10 @@ internal class BandPickers(private val head: LinearLayout, private val s: Settin
     fun recommend(system: ChannelSystem, band: Char?) {
         val analogBest = system == ChannelSystem.ANALOG && band != null && band == s.band
         val hdzBest = system == ChannelSystem.HDZERO && band != null && HdzBand.of(band) == HdzBand.of(s.band)
-        analogFrame.background = if (analogBest) rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f)) else null
-        hdzFrame.background = if (hdzBest) rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f)) else null
+        val analogBackground = if (analogBest) analogOutline else null
+        val hdzBackground = if (hdzBest) hdzOutline else null
+        if (analogFrame.background !== analogBackground) analogFrame.background = analogBackground
+        if (hdzFrame.background !== hdzBackground) hdzFrame.background = hdzBackground
     }
 
     private fun recommendationFrame(child: View) = FrameLayout(head.context).apply {
