@@ -75,6 +75,21 @@ class CrsfTelemetryParserTest {
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0E, byteArrayOf(0, 1, 2))).isEmpty())
     }
 
+
+    @Test
+    fun decodesSignedLinkRssiAndOptionalElrsSecondDownlinkAntenna() {
+        val link = frame(0x14, byteArrayOf(
+            60, 70, 95, 0xF6.toByte(), 1, 2, 3, 80, 90, 0xF8.toByte(), 77,
+        ))
+        val fields = CrsfTelemetryParser.parseDatagram(link).single().fields
+        assertEquals("-60", fields.first { it.id == "link.uplink_rssi1" }.value)
+        assertEquals("-70", fields.first { it.id == "link.uplink_rssi2" }.value)
+        assertEquals("-80", fields.first { it.id == "link.downlink_rssi" }.value)
+        assertEquals("-77", fields.first { it.id == "link.downlink_rssi2" }.value)
+        assertEquals("-10", fields.first { it.id == "link.uplink_snr" }.value)
+        assertEquals("-8", fields.first { it.id == "link.downlink_snr" }.value)
+    }
+
     @Test
     fun skipsCorruptFramesAndResynchronizes() {
         val bad = frame(0x21, "BAD".toByteArray()).also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0x01).toByte() }
