@@ -181,8 +181,15 @@ class ChannelRecommendationTest {
         // half of its guard band in the sweep; missing bins must not be treated as zero power.
         val interior = ChannelRecommendation.score(spectrum(), centreMhz = 5769.0, widthMhz = 20.0)
         val edge = ChannelRecommendation.score(spectrum(), centreMhz = 5945.0, widthMhz = 20.0)
+        val noGuard = ChannelRecommendation.score(
+            Spectrum(5759.0, 1.0, FloatArray(21), emptyList(), 1, emptyList()),
+            centreMhz = 5769.0,
+            widthMhz = 20.0,
+        )
         assertNotNull(interior)
         assertNotNull(edge)
+        assertNotNull(noGuard)
         assertEquals(interior!!, edge!!, 0.0001)
+        assertEquals(interior, noGuard!!, 0.0001)
     }
 }
