@@ -682,7 +682,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             }
         val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
         val oldIds = scanPictures.keys.filter { it !in liveIds }
-        for (id in oldIds) scanPictures.remove(id)?.recycle()
+        for (id in oldIds) scanPictures.remove(id) // Tiles may still hold these bitmaps until their next draw; let GC reclaim them.
         // a scan has just ended: it left the radio on the channel it judged best, and the picker follows; a sweep
         // the Spectrum tab was waiting for starts now
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
