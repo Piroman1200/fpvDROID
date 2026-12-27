@@ -9,15 +9,15 @@ Implemented in the first code slice:
 - A bounded, source-scoped telemetry discovery registry with stable ordering and stale-value detection.
 - A deterministic channel-switch transaction core with the two 2-second windows, serialized requests, and rollback to the original VTX/VRX channel. A failed target retune now also attempts to restore the original receiver channel, covering partially applied hardware retunes.
 - A pure radar geometry core that converts phone/drone GPS positions and a display-remapped Android rotation matrix into screen-space guidance, with bounded distance gain and a shared 20 m position/size/opacity transition.
-- A CRC-checked CRSF telemetry decoder for GPS, battery, link-statistics, attitude, and flight-mode frames, including resynchronization after corrupt frames.
+- A CRC-checked CRSF telemetry decoder for GPS, battery, link-statistics, attitude, flight-mode, vario, barometric-altitude, and airspeed frames, including resynchronization after corrupt frames.
 - An ELRS TX Backpack Wi-Fi UDP receiver: it listens on the Backpack's default telemetry destination port 14550, unwraps MSPv2 function 0x0011 (`MSP_ELRS_BACKPACK_CRSF_TLM`), validates the MSP checksum, then decodes the encapsulated CRSF frames. The listener is started only while the app is foregrounded and Backpack telemetry is needed by discovery or radar.
 - A lifecycle-bound Android radar sensor adapter: requests coarse/fine location only while radar is enabled, listens to the rotation-vector sensor, remaps orientation for the current display rotation, and rejects stale/inaccurate location, stale drone telemetry, and unreliable orientation samples.
 - A lightweight radar overlay above the video SurfaceView. It draws range rings and direction guidance, expands the dot to the radar diameter while approaching the 20 m threshold, and hides with the menu or when radar is disabled. Location permission denial does not repeatedly trigger permission prompts.
-- Unit tests for registry filtering/freshness/bounds, channel-switch sequencing/timeouts/rollback (including failed-retune recovery), radar bearing/near-range geometry, and CRSF frame parsing; Robolectric tests for Telemetry defaults, source-Off behaviour, and expanded discovery.
+- Unit tests for registry filtering/freshness/bounds, channel-switch sequencing/timeouts/rollback (including failed-retune recovery), radar bearing/near-range geometry, and CRSF frame parsing including vario/barometer/airspeed; Robolectric tests for Telemetry defaults, source-Off behaviour, and expanded discovery.
 
 Not implemented yet:
 - ELRS Backpack Bluetooth transport and HDZero telemetry transport adapters. The Backpack Wi-Fi receiver currently uses the default UDP port 14550; support for a user-configured send port is not exposed yet.
-- Betaflight MSP connection, VTX-table discovery, and the production VTX command sender.
+- Betaflight MSP connection, VTX-table discovery, and the production VTX command sender. The stock TX Backpack Wi-Fi UDP listener is not a generic MSP command tunnel: upstream firmware routes received UDP payloads through its MAVLink GCS parser, while CRSF telemetry is broadcast outward. Therefore the app must not send MSP commands to the telemetry UDP port and assume they reach Betaflight.
 - Wiring the channel-switch transaction to the Channels tiles and the SDR receiver.
 - HDZero GPS/position ingestion is not connected, so the radar currently has a usable drone-position input only when the selected ELRS Backpack feed provides CRSF GPS.
 - Hardware validation of compass/orientation sign conventions and the overlay's visual placement is still required.
@@ -86,6 +86,7 @@ Keep Wi-Fi and Bluetooth as transport choices under the single **ELRS Backpack**
 - Upstream ExpressLRS documents Backpack **Wi-Fi telemetry over UDP**; CRSF telemetry forwarding over UDP is supported by TX Backpack firmware 1.5.6 and later.
 - The upstream Backpack configuration currently labels its Bluetooth telemetry mode as **future**. The documented BLE Joystick feature is a simulator input mode, not a telemetry transport. Treat Bluetooth telemetry as capability-detected and do not claim it works with stock firmware until a concrete firmware version and wire protocol are verified.
 - Do not interpret the Backpack's Wi-Fi firmware-update mode as a telemetry/control socket. Connect only through the documented telemetry/GCS mode and protocol.
+- The TX Backpack firmware's current UDP receive path is specifically `ProcessMAVLinkFromGCS`; it is not an inbound CRSF/MSP command bridge. The phone-to-flight-controller VTX command path therefore needs a separately verified transport (for example, a supported handset/CRSF bridge or a direct FC connection). Do not implement channel switching over the telemetry-only UDP broadcast path.
 
 References:
 - https://www.expresslrs.org/software/mavlink/
