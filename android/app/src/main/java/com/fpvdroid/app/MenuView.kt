@@ -918,7 +918,7 @@ class MenuView(
 
         scanButton.isEnabled = st.radioReady && !st.scanning
         scanButton.say(str(if (st.scanning) R.string.scan_running else R.string.scan))
-        recommendation = ChannelRecommendation.best(st.spectrum?.takeIf { it.sweeps > 0 }, s.hdzero)
+        recommendation = if (st.radioReady) ChannelRecommendation.best(st.spectrum?.takeIf { it.sweeps > 0 }, s.hdzero) else null
         bestChannelText.sayOrGo(recommendation?.let { "Best channel: ${it.channel.name}" })
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
         for (tile in tiles) {
