@@ -576,7 +576,18 @@ void HdzWatch::Status::json(std::ostream &o) const {
     << ",\"decode_dropped\":" << dropped_decode << ",\"repins\":" << repins << ",\"blocks\":" << blocks
     << ",\"bad_blocks\":" << bad_blocks << "}";
   o << ",\"link\":{\"packets\":" << link_packets << ",\"bad\":" << link_bad << ",\"fc\":\"" << fc
-    << "\",\"cols\":" << osd_cols << ",\"rows\":" << osd_rows << "}";
+    << "\",\"cols\":" << osd_cols << ",\"rows\":" << osd_rows
+    << ",\"status_available\":" << yes(have_link_status);
+  if (have_link_status) {
+    o << ",\"video_format\":" << video_format
+      << ",\"temperature_level\":" << temperature_level
+      << ",\"font_id\":" << font_id
+      << ",\"camera_id\":" << camera_id
+      << ",\"fc_lock\":" << fc_lock
+      << ",\"aspect_ratio_code\":" << aspect_ratio_code
+      << ",\"firmware\":\"" << firmware_major << "." << firmware_minor << "." << firmware_patch << "\"";
+  }
+  o << "}";
 }
 
 std::string HdzWatch::Status::log() const {
