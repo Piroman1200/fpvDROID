@@ -41,6 +41,8 @@ class ChannelSwitchTransaction(
     private val timeoutMs: Long = TIMEOUT_MS,
     private val changed: (ChannelSwitchState) -> Unit = {},
 ) {
+    init { require(timeoutMs > 0) { "Channel-switch timeout must be positive." } }
+
     var state: ChannelSwitchState = ChannelSwitchState.Idle
         private set
 
@@ -64,8 +66,6 @@ class ChannelSwitchTransaction(
     fun update(videoLocked: Boolean, nowMs: Long) {
         when (val current = state) {
             is ChannelSwitchState.WaitingForSignalDrop -> when {
-                nowMs >= current.deadlineMs ->
-                    rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
                 !videoLocked -> {
                     if (!control.tuneReceiver(current.target)) {
                         // A failed retune may have partially changed hardware state. Always issue an explicit restore.
@@ -76,6 +76,8 @@ class ChannelSwitchTransaction(
                         ))
                     }
                 }
+                nowMs >= current.deadlineMs ->
+                    rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
             }
             is ChannelSwitchState.WaitingForVideo -> when {
                 videoLocked -> setState(ChannelSwitchState.Complete(current.target))
