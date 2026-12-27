@@ -931,10 +931,12 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
                 }
                 foundRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(8f) })
             }
-            for (tile in tiles) {
-                tile.bars = tile.channel?.let { barsOn(it) } ?: 0
-                tile.snapshot = tile.channel?.let { snapshotOn(it) }
-            }
+        }
+        // Snapshots arrive asynchronously and are intentionally excluded from Found equality; refresh tile
+        // indicators on every render without rebuilding the found-signal chip row.
+        for (tile in tiles) {
+            tile.bars = tile.channel?.let { barsOn(it) } ?: 0
+            tile.snapshot = tile.channel?.let { snapshotOn(it) }
         }
         stats.say(st.stats)
         devOptions.render(st.dev, st.usbCheck)
