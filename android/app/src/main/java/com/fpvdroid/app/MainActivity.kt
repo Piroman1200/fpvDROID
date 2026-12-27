@@ -542,6 +542,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (backpackTelemetryReceiver?.isRunning == true) return
         backpackTelemetryReceiver?.close()
         backpackTelemetryReceiver = BackpackUdpTelemetryReceiver(
+            port = settings.backpackUdpPort,
             onSample = { sample, receivedAtMs ->
                 sample.fields.forEach { field ->
                     telemetry.observe(
