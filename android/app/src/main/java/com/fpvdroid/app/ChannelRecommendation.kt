@@ -58,13 +58,16 @@ internal data class ChannelRecommendation(
                 .thenBy { it.channel.mhz })
             val cleanest = ranked.firstOrNull() ?: return null
 
-            // Treat scores within 2 dB as equivalent, then maximize minimum edge-to-edge clearance.
-            // If clearance ties, prefer the quieter candidate (ascending score), not the noisier one.
+            // Treat scores within 2 dB as equivalent. In filter-off mode, keep channels inside
+            // the common 5658..5917 MHz FPV span ahead of out-of-span channels as a last resort.
+            // Then maximize clearance from pilots and existing-pilot IMD products; ties prefer lower noise.
             val preferred = if (pilots.isEmpty()) cleanest else {
                 ranked.asSequence()
                     .filter { it.scoreDb <= cleanest.scoreDb + HYSTERESIS_DB }
                     .sortedWith(
-                        compareByDescending<ChannelRecommendation> {
+                        compareBy<ChannelRecommendation> {
+                            if (region == RecommendationRegion.ALL && it.channel.mhz !in 5658..5917) 1 else 0
+                        }.thenByDescending {
                             clearance(it.channel.mhz.toDouble(), width, pilots)
                         }.thenBy { it.scoreDb }
                             .thenBy { bandPriority(it.band) }
@@ -224,15 +227,26 @@ internal data class ChannelRecommendation(
             return false
         }
 
+        /** Hard exclusion: the candidate must not overlap a pilot or complete a detected third-order IMD collision. */
+        private fun collisionFree(candidateMhz: Double, candidateWidthMhz: Double, pilots: List<VideoPilot>): Boolean {
+            val half = candidateWidthMhz / 2.0
+            return pilots.none {
+                rangesOverlap(candidateMhz - half, candidateMhz + half, it.loMhz, it.hiMhz)
+            } && !completesImd(candidateMhz, candidateWidthMhz, pilots)
+        }
+
+        /** MHz from the candidate edges to the nearest pilot or a spur made by two existing pilots. */
         private fun clearance(candidateMhz: Double, candidateWidthMhz: Double, pilots: List<VideoPilot>): Double {
             val half = candidateWidthMhz / 2.0
-            return pilots.minOfOrNull { pilot ->
-                when {
-                    candidateMhz + half < pilot.loMhz -> pilot.loMhz - (candidateMhz + half)
-                    candidateMhz - half > pilot.hiMhz -> (candidateMhz - half) - pilot.hiMhz
-                    else -> 0.0
-                }
-            } ?: Double.POSITIVE_INFINITY
+            fun gap(lo: Double, hi: Double) =
+                maxOf(lo - (candidateMhz + half), (candidateMhz - half) - hi, 0.0)
+            var nearest = pilots.minOfOrNull { gap(it.loMhz, it.hiMhz) } ?: Double.POSITIVE_INFINITY
+            for (i in pilots.indices) for (j in pilots.indices) {
+                if (i == j) continue
+                val spur = 2.0 * pilots[i].centreMhz - pilots[j].centreMhz
+                nearest = minOf(nearest, gap(spur, spur))
+            }
+            return nearest
         }
 
         private fun rangesOverlap(aLo: Double, aHi: Double, bLo: Double, bHi: Double) =
