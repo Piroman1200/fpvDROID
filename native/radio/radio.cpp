@@ -767,7 +767,7 @@ void Radio::handle_scan_try(Bank &b) {
 std::vector<Radio::ScanTry> Radio::folded_scan_tries() {
   std::vector<ScanTry> out;
   for (const auto &c : _candidates.pick())
-    out.push_back({c.hz, [c](const std::vector<cf> &x, double centre_hz) -> std::optional<Pilot> {
+    out.push_back({c.hz, [this, c](const std::vector<cf> &x, double centre_hz) -> std::optional<Pilot> {
       std::vector<uint8_t> snapshot;
       const VideoCheck vc = check_video(x.data(), x.size(), Unfolder::kFs, c.hz - centre_hz, {}, &snapshot);
       KP_LOGI("scan: %.1f MHz (%.1f MHz wide, %.1f dB), folded -> %s %s lock %.2f", c.hz / 1e6, c.hump.width_hz / 1e6,
