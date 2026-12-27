@@ -7,7 +7,7 @@ class BetaflightVtxBandTest {
     @Test
     fun buildsBandLookupRequest() {
         assertArrayEquals(
-            byteArrayOf('$'.code.toByte(), 'M'.code.toByte(), '<'.code.toByte(), 1, 137, 2, 0x8A.toByte()),
+            byteArrayOf('$'.code.toByte(), 'M'.code.toByte(), '<'.code.toByte(), 1, 137.toByte(), 2, 0x8A.toByte()),
             BetaflightVtxBand.requestFrame(2),
         )
         assertNull(BetaflightVtxBand.requestFrame(0))
