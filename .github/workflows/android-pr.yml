@@ -3,6 +3,8 @@
 name: android-pr
 
 on:
+  push:
+    branches: [feature/channel-tile-snapshots]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
