@@ -324,4 +324,31 @@ class ChannelRecommendationTest {
         assertTrue(recommendation!!.channel.mhz !in 5725..5875)
     }
 
+
+    @Test
+    fun noCompletedSpectrumSweepDoesNotProduceARecommendation() {
+        val noSweep = Spectrum(
+            firstMhz = 5635.0, binMhz = 1.0, db = FloatArray(321),
+            carriers = emptyList(), sweeps = 0,
+        )
+        assertTrue(ChannelRecommendation.best(noSweep, hdzero = false) == null)
+    }
+
+    @Test
+    fun equalClearanceCandidatesPreferTheQuieterChannel() {
+        val bins = FloatArray(321) { i ->
+            val mhz = 5635 + i
+            if (mhz in 5715..5735) 3f else 0f
+        }
+        val measured = spectrum(
+            signals = listOf(Signal(5785.5, 5805.5, SignalKind.DIGITAL, "Middle pilot")),
+            db = bins,
+        )
+        val recommendation = ChannelRecommendation.best(
+            measured, hdzero = false, region = RecommendationRegion.EU,
+        )
+        assertNotNull(recommendation)
+        assertEquals(5866, recommendation!!.channel.mhz)
+    }
+
 }
