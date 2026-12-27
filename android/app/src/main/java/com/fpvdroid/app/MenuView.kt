@@ -34,8 +34,11 @@ enum class Tab(val title: Int) {
 }
 
 /** A signal a scan found: analog, or HDZero ([hdz], on its channel). */
-data class Found(val mhz: Double, val name: String, val snrDb: Float, val std: String, val hdz: Boolean = false,
-                 val snapshot: Bitmap? = null)
+data class Found(val mhz: Double, val name: String, val snrDb: Float, val std: String,
+                 val hdz: Boolean = false, val picId: Long = 0L) {
+    // Kept outside the primary constructor so image arrival does not change signal-list equality.
+    var snapshot: Bitmap? = null
+}
 
 /** What the menu shows about the adapter and the radio; everything else on it is a [Settings] value. */
 data class MenuState(
