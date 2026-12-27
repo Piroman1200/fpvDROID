@@ -35,6 +35,26 @@ class CrsfTelemetryParserTest {
     }
 
     @Test
+    fun decodesVarioBarometerAndAirspeed() {
+        val vario = frame(0x07, byteArrayOf(0x2A, 0xF8.toByte(), 0x00, 0xFA.toByte()))
+        val barometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64))
+        val airspeed = frame(0x0A, byteArrayOf(0x00, 0x7B))
+        val samples = CrsfTelemetryParser.parseDatagram(vario + barometer + airspeed)
+
+        assertEquals(3, samples.size)
+        assertEquals("100.0", samples[0].fields.first { it.id == "vario.altitude" }.value)
+        assertEquals("2.50", samples[0].fields.first { it.id == "vario.vertical_speed" }.value)
+        assertEquals("100.0", samples[1].fields.single().value)
+        assertEquals("12.3", samples[2].fields.single().value)
+    }
+
+    @Test
+    fun rejectsTruncatedVarioAndBarometerFrames() {
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0, 1, 0))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0))).isEmpty())
+    }
+
+    @Test
     fun skipsCorruptFramesAndResynchronizes() {
         val bad = frame(0x21, "BAD".toByteArray()).also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0x01).toByte() }
         val good = frame(0x21, "ACRO".toByteArray())
