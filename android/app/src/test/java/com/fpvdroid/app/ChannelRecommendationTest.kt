@@ -62,6 +62,14 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun quietSpectrumPrefersCommonRacebandOverLowestFrequencyTie() {
+        val recommendation = ChannelRecommendation.best(spectrum(), hdzero = false)
+        assertNotNull(recommendation)
+        assertEquals('R', recommendation!!.band)
+        assertEquals(5658, recommendation.channel.mhz)
+    }
+
+    @Test
     fun hdzeroRecommendationUsesHdzeroCandidates() {
         val recommendation = ChannelRecommendation.best(spectrum(), hdzero = true)
         assertNotNull(recommendation)
