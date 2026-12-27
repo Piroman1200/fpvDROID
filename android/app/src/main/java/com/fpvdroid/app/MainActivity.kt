@@ -559,6 +559,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private fun syncRadarController() {
         val needed = foreground && settings.radarMode && settings.telemetrySource != TelemetrySource.OFF
         if (!needed) {
+            if (!settings.radarMode || settings.telemetrySource == TelemetrySource.OFF) radarPermissionDenied = false
             radarController?.stop()
             if (::radarOverlay.isInitialized) radarOverlay.visibility = View.GONE
             return
