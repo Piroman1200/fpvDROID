@@ -15,7 +15,6 @@ data class CrsfTelemetrySample(val fields: List<CrsfField>, val dronePosition: R
  */
 object CrsfTelemetryParser {
     private const val TYPE_GPS = 0x02
-    private const val TYPE_GPS_TIME = 0x03
     private const val TYPE_VARIO = 0x07
     private const val TYPE_BATTERY = 0x08
     private const val TYPE_BARO_ALTITUDE = 0x09
@@ -100,7 +99,7 @@ object CrsfTelemetryParser {
                 fields += CrsfField("airspeed", "Airspeed", format(speedKmh, 1), "km/h")
             }
             TYPE_BATTERY -> {
-                if (payloadLength < 8) return null
+                if (payloadLength != 8) return null
                 val voltage = uint16(data, payload) / 10.0
                 val current = uint16(data, payload + 2) / 10.0
                 val capacity = uint24(data, payload + 4)
@@ -111,7 +110,7 @@ object CrsfTelemetryParser {
                 fields += CrsfField("battery.remaining", "Battery remaining", remaining.toString(), "%")
             }
             TYPE_RPM -> {
-                if (payloadLength < 4 || (payloadLength - 1) % 3 != 0) return null
+                if (payloadLength < 4 || (payloadLength - 1) % 3 != 0 || (payloadLength - 1) / 3 > 19) return null
                 val source = data[payload].toInt() and 0xff
                 val count = (payloadLength - 1) / 3
                 for (motor in 0 until count) {
@@ -125,7 +124,7 @@ object CrsfTelemetryParser {
                 }
             }
             TYPE_TEMPERATURE -> {
-                if (payloadLength < 3 || (payloadLength - 1) % 2 != 0) return null
+                if (payloadLength < 3 || (payloadLength - 1) % 2 != 0 || (payloadLength - 1) / 2 > 20) return null
                 val source = data[payload].toInt() and 0xff
                 val count = (payloadLength - 1) / 2
                 for (sensor in 0 until count) {
@@ -139,7 +138,7 @@ object CrsfTelemetryParser {
                 }
             }
             TYPE_CELLS -> {
-                if (payloadLength < 3 || (payloadLength - 1) % 2 != 0) return null
+                if (payloadLength < 3 || (payloadLength - 1) % 2 != 0 || (payloadLength - 1) / 2 > 29) return null
                 val source = data[payload].toInt() and 0xff
                 val count = (payloadLength - 1) / 2
                 for (cell in 0 until count) {
@@ -154,16 +153,19 @@ object CrsfTelemetryParser {
             }
             TYPE_LINK_STATISTICS -> {
                 if (payloadLength < 10) return null
-                fields += CrsfField("link.uplink_rssi1", "Uplink RSSI 1", (data[payload].toInt() and 0xff).toString(), "dBm")
-                fields += CrsfField("link.uplink_rssi2", "Uplink RSSI 2", (data[payload + 1].toInt() and 0xff).toString(), "dBm")
+                fields += CrsfField("link.uplink_rssi1", "Uplink RSSI 1", (-(data[payload].toInt() and 0xff)).toString(), "dBm")
+                fields += CrsfField("link.uplink_rssi2", "Uplink RSSI 2", (-(data[payload + 1].toInt() and 0xff)).toString(), "dBm")
                 fields += CrsfField("link.uplink_quality", "Uplink link quality", (data[payload + 2].toInt() and 0xff).toString(), "%")
                 fields += CrsfField("link.uplink_snr", "Uplink SNR", data[payload + 3].toString(), "dB")
                 fields += CrsfField("link.active_antenna", "Active antenna", (data[payload + 4].toInt() and 0xff).toString())
                 fields += CrsfField("link.rf_mode", "RF mode", (data[payload + 5].toInt() and 0xff).toString())
                 fields += CrsfField("link.tx_power", "TX power", (data[payload + 6].toInt() and 0xff).toString())
-                fields += CrsfField("link.downlink_rssi", "Downlink RSSI", (data[payload + 7].toInt() and 0xff).toString(), "dBm")
+                fields += CrsfField("link.downlink_rssi", "Downlink RSSI", (-(data[payload + 7].toInt() and 0xff)).toString(), "dBm")
                 fields += CrsfField("link.downlink_quality", "Downlink link quality", (data[payload + 8].toInt() and 0xff).toString(), "%")
                 fields += CrsfField("link.downlink_snr", "Downlink SNR", data[payload + 9].toString(), "dB")
+                if (payloadLength >= 11) {
+                    fields += CrsfField("link.downlink_rssi2", "Downlink RSSI 2", (-(data[payload + 10].toInt() and 0xff)).toString(), "dBm")
+                }
             }
             TYPE_ATTITUDE -> {
                 if (payloadLength < 6) return null
