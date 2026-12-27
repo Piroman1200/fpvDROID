@@ -660,6 +660,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
     private val clipPath = Path()
     private val nameBox = RectF()
     private val freqBox = RectF()
+    private val imageSrc = Rect()
     private val image = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var _snapshot: Bitmap? = null
     var snapshot: Bitmap?
@@ -706,7 +707,18 @@ class ChannelTile(ctx: Context) : View(ctx) {
             clipPath.addRoundRect(box, r, r, Path.Direction.CW)
             c.clipPath(clipPath)
             image.alpha = if (sel > 0.5f) 155 else 235
-            c.drawBitmap(bitmap, null, box, image)
+            val destinationAspect = box.width() / box.height().coerceAtLeast(1f)
+            val sourceAspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+            if (sourceAspect > destinationAspect) {
+                val cropWidth = (bitmap.height * destinationAspect).toInt().coerceIn(1, bitmap.width)
+                val leftCrop = (bitmap.width - cropWidth) / 2
+                imageSrc.set(leftCrop, 0, leftCrop + cropWidth, bitmap.height)
+            } else {
+                val cropHeight = (bitmap.width / destinationAspect).toInt().coerceIn(1, bitmap.height)
+                val topCrop = (bitmap.height - cropHeight) / 2
+                imageSrc.set(0, topCrop, bitmap.width, topCrop + cropHeight)
+            }
+            c.drawBitmap(bitmap, imageSrc, box, image)
             paint.color = Color.argb(48, 0, 0, 0)
             c.drawRoundRect(box, r, r, paint)
             c.restore()
@@ -715,18 +727,25 @@ class ChannelTile(ctx: Context) : View(ctx) {
             val left = dp(8f)
             name.color = Color.WHITE
             freq.color = Color.WHITE
-            name.textSize = sp(16f)
-            freq.textSize = sp(11.5f)
-            nameBox.set(left - dp(3f), dp(6f),
-                min(width - dp(3f), left + name.measureText(ch.name) + dp(5f)), dp(27f))
+            // Scale the labels to the actual tile height: HDZero's three-row layout can be as short as 42 dp.
+            name.textSize = min(sp(16f), height * 0.32f)
+            freq.textSize = min(sp(11.5f), height * 0.25f)
+            val nameBaseline = height * 0.38f
+            val freqBaseline = height * 0.82f
+            val nameMetrics = name.fontMetrics
+            val freqMetrics = freq.fontMetrics
             val freqText = "${ch.mhz} MHz"
-            freqBox.set(left - dp(3f), dp(31f),
-                min(width - dp(3f), left + freq.measureText(freqText) + dp(5f)), dp(49f))
+            nameBox.set(left - dp(3f), max(0f, nameBaseline + nameMetrics.ascent - dp(3f)),
+                min(width - dp(3f), left + name.measureText(ch.name) + dp(5f)),
+                min(height.toFloat(), nameBaseline + nameMetrics.descent + dp(3f)))
+            freqBox.set(left - dp(3f), max(0f, freqBaseline + freqMetrics.ascent - dp(3f)),
+                min(width - dp(3f), left + freq.measureText(freqText) + dp(5f)),
+                min(height.toFloat(), freqBaseline + freqMetrics.descent + dp(3f)))
             paint.color = Color.argb(155, 8, 11, 15)
             c.drawRoundRect(nameBox, dp(5f), dp(5f), paint)
             c.drawRoundRect(freqBox, dp(5f), dp(5f), paint)
-            c.drawText(ch.name, left, dp(22f), name)
-            c.drawText(freqText, left, dp(44f), freq)
+            c.drawText(ch.name, left, nameBaseline, name)
+            c.drawText(freqText, left, freqBaseline, freq)
             paint.color = Skin.mix(Skin.ACCENT, Color.rgb(0, 150, 115), sel)
             drawBars(c, paint, width - dp(13f), height - dp(13f), dp(3.2f), bars,
                 paint.color, Skin.mix(Skin.FILL_STRONG, Color.argb(160, 0, 0, 0), sel))
