@@ -71,6 +71,7 @@
     <string name="best_channel">Best channel: %1$s</string>
     <string name="scan_found_nothing">No video found on any channel</string>
     <string name="scan_hint">Looks for video on every channel</string>
+    <string name="recommendation_scan_again">Scan again for a fresh channel recommendation</string>
     <!-- ======================================================================== over the full-screen picture -->
     <!-- The info section, in the black beside the picture: two columns or a line, each figure by itself. The channel's
          and the phone's:   R4   5769 MHz   +0.3 MHz   NTSC   [battery] 54%   36 °C   and the link's:   A 27 dB   B 24 dB
