@@ -345,8 +345,37 @@ std::vector<Carrier> find_carriers(const std::vector<float> &db, double first_hz
   return out;
 }
 
-VideoCheck check_video(const cf *x, size_t n, double fs, double offset_hz, const DecoderOpts &o) {
-  FrontEnd fe(fs, offset_hz, nullptr, o);
+VideoCheck check_video(const cf *x, size_t n, double fs, double offset_hz, const DecoderOpts &o,
+                         std::vector<uint8_t> *snapshot) {
+  constexpr int snap_w = 240, snap_h = 180;
+  std::vector<uint8_t> full;
+  FrameSink sink;
+  if (snapshot) {
+    sink = [&](const Frame &f) {
+      if (!f.finished()) return;
+      full.resize(static_cast<size_t>(f.width) * f.height * 4);
+      f.copy_rows(full.data(), 0, f.height);
+      snapshot->assign(static_cast<size_t>(snap_w) * snap_h * 4, 0);
+      for (int y = 0; y < snap_h; ++y) {
+        const int y0 = y * f.height / snap_h, y1 = (y + 1) * f.height / snap_h;
+        for (int x0 = 0; x0 < snap_w; ++x0) {
+          const int x = x0 * f.width / snap_w, x1 = (x0 + 1) * f.width / snap_w;
+          const int count = (x1 - x) * (y1 - y0);
+          unsigned sums[3] = {static_cast<unsigned>(count / 2), static_cast<unsigned>(count / 2),
+                              static_cast<unsigned>(count / 2)};
+          for (int sy = y0; sy < y1; ++sy)
+            for (int sx = x; sx < x1; ++sx) {
+              const uint8_t *p = full.data() + (static_cast<size_t>(sy) * f.width + sx) * 4;
+              for (int k = 0; k < 3; ++k) sums[k] += p[k];
+            }
+          uint8_t *d = snapshot->data() + (static_cast<size_t>(y) * snap_w + x0) * 4;
+          for (int k = 0; k < 3; ++k) d[k] = static_cast<uint8_t>(sums[k] / count);
+          d[3] = 255;
+        }
+      }
+    };
+  }
+  FrontEnd fe(fs, offset_hz, std::move(sink), o);
   fe.feed(x, n);
   const DecoderStats s = fe.stats();
   VideoCheck r;
