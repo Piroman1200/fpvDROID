@@ -17,7 +17,7 @@
 namespace kp {
 
 namespace {
-constexpr double kCapture = 0.09;    // s of IQ per scan step (60 ms acquisition + ~300 lines)
+constexpr double kCapture = 0.11;    // s of IQ per scan step (60 ms acquisition + enough lines for PAL snapshots)
 constexpr double kPsdSpan = 0.012;   // s of it for the spectrum
 constexpr double kBurstSpan = 0.006;  // ... in a USB 2 link's bursts, nine times as long in coming (30 of them, 52 ms)
 constexpr double kTestHz = 5769e6;    // where a stream test tunes with no channel watched before
