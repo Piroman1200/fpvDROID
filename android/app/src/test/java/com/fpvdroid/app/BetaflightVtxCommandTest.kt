@@ -58,9 +58,10 @@ class BetaflightVtxCommandTest {
         assertNull(BetaflightVtxCommand.setBandChannelFrame(
             current, 1, 42, bandIndex = 2, channelIndex = 9, frequencyMhz = 5740,
         ))
+        val noTable = current.copy(vtxTableAvailable = false)
         assertNull(BetaflightVtxCommand.setBandChannelFrame(
-            current, 1, 42, bandIndex = 2, channelIndex = 3, frequencyMhz = 5740,
-        ).takeIf { current.copy(vtxTableAvailable = false) == current })
+            noTable, 1, 42, bandIndex = 2, channelIndex = 3, frequencyMhz = 5740,
+        ))
     }
 
     @Test
