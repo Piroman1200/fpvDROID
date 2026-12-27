@@ -143,6 +143,24 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun oneSidedSpectrumCoverageIsRejectedEvenWhenTheBinCountIsHigh() {
+        val oneSided = FloatArray(321) { i ->
+            val mhz = 5635 + i
+            if (mhz in 5760..5779) 0f else Float.NaN
+        }
+        assertTrue(ChannelRecommendation.score(spectrum(db = oneSided), 5769.0, 20.0) == null)
+    }
+
+    @Test
+    fun anInternalUnmeasuredBinBreaksFullWidthCoverage() {
+        val gap = FloatArray(321) { i ->
+            val mhz = 5635 + i
+            if (mhz in 5759..5779 && mhz != 5769) 0f else Float.NaN
+        }
+        assertTrue(ChannelRecommendation.score(spectrum(db = gap), 5769.0, 20.0) == null)
+    }
+
+    @Test
     fun highNoiseAcrossTheWholeChannelRaisesItsScore() {
         val quiet = spectrum()
         val noisyBins = FloatArray(321) { i ->
