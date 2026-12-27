@@ -37,15 +37,18 @@ class CrsfTelemetryParserTest {
     @Test
     fun decodesVarioBarometerAndAirspeed() {
         val vario = frame(0x07, byteArrayOf(0x00, 0xFA.toByte())) // +250 cm/s
+        val packedBarometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0x20))
         val barometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0xFF.toByte(), 0x83.toByte()))
         val airspeed = frame(0x0A, byteArrayOf(0x00, 0x7B))
-        val samples = CrsfTelemetryParser.parseDatagram(vario + barometer + airspeed)
+        val samples = CrsfTelemetryParser.parseDatagram(vario + packedBarometer + barometer + airspeed)
 
-        assertEquals(3, samples.size)
+        assertEquals(4, samples.size)
         assertEquals("2.50", samples[0].fields.single().value)
         assertEquals("100.0", samples[1].fields.first { it.id == "barometer.altitude" }.value)
-        assertEquals("-1.25", samples[1].fields.first { it.id == "barometer.vertical_speed" }.value)
-        assertEquals("12.3", samples[2].fields.single().value)
+        assertEquals("1.30", samples[1].fields.first { it.id == "barometer.vertical_speed" }.value)
+        assertEquals("100.0", samples[2].fields.first { it.id == "barometer.altitude" }.value)
+        assertEquals("-1.25", samples[2].fields.first { it.id == "barometer.vertical_speed" }.value)
+        assertEquals("12.3", samples[3].fields.single().value)
     }
 
     @Test
@@ -69,7 +72,7 @@ class CrsfTelemetryParserTest {
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0, 1, 2))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0))).isEmpty())
-        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0, 1, 2))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0, 1, 2, 3, 4))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0C, byteArrayOf(0, 1, 2, 3, 4))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0D, byteArrayOf(0, 1, 2))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0E, byteArrayOf(0, 1, 2))).isEmpty())
