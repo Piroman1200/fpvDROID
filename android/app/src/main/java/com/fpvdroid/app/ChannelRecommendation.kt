@@ -31,8 +31,9 @@ internal data class ChannelRecommendation(
                 }
             }
             return candidates.mapNotNull { (candidateBand, channel) ->
-                val width = if (hdzero && candidateBand != 'L' && channel.name.startsWith("F")) 17.0
-                    else if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
+                // Use the wider HDZero occupied bandwidth as the conservative case: a channel that is
+                // clean for 27 MHz is also safe for the narrower 540p mode.
+                val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
                 val score = score(spectrum, channel.mhz.toDouble(), width) ?: return@mapNotNull null
                 ChannelRecommendation(channel, candidateBand, score)
             }.minWithOrNull(compareBy<ChannelRecommendation> { it.scoreDb }
