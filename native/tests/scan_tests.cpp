@@ -54,6 +54,36 @@ static void pilots_seen_again() {
 }
 
 // A scan starts with nothing listed, so the last scan's pilots hide none of this one's.
+// A sighting without a completed frame must not erase a picture already captured for this pilot.
+static void pilots_keep_the_best_available_snapshot() {
+  Pilots l;
+  Pilot first = seen(5769, 20, 100);
+  first.pic_id = 11;
+  first.pic = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>{1, 2, 3});
+  l.add({first}, 0);
+
+  Pilot stronger_without_picture = seen(5770, 22, 200);
+  l.add({stronger_without_picture}, 0);
+  CHECK(l.list().size() == 1 && l.list()[0].pic_id == 11 && l.list()[0].pic &&
+        *l.list()[0].pic == std::vector<uint8_t>({1, 2, 3}));
+
+  Pilot stronger_with_picture = seen(5771, 24, 300);
+  stronger_with_picture.pic_id = 12;
+  stronger_with_picture.pic = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>{4, 5});
+  l.add({stronger_with_picture}, 0);
+  CHECK(l.list()[0].pic_id == 12 && l.list()[0].pic &&
+        *l.list()[0].pic == std::vector<uint8_t>({4, 5}));
+
+  Pilots no_picture;
+  no_picture.add({seen(5806, 30)}, 0);
+  Pilot weaker_with_picture = seen(5807, 28, 400);
+  weaker_with_picture.pic_id = 13;
+  weaker_with_picture.pic = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>{6});
+  no_picture.add({weaker_with_picture}, 0);
+  CHECK(no_picture.list().size() == 1 && no_picture.list()[0].pic_id == 13 && no_picture.list()[0].pic &&
+        *no_picture.list()[0].pic == std::vector<uint8_t>({6}));
+}
+ 
 static void pilots_a_scan_starts_empty() {
   Pilots l;
   l.add({seen(5732, 40)}, 0);
@@ -497,6 +527,7 @@ static void candidates_of_a_scan_in_bursts() {
 
 int main() {
   pilots_seen_again();
+  pilots_keep_the_best_available_snapshot();
   pilots_a_scan_starts_empty();
   pilots_a_copy_is_not_another_pilot();
   pilots_close_together();
