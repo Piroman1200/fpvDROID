@@ -19,14 +19,22 @@ internal data class ChannelRecommendation(
         private const val MIN_COVERAGE = 0.65
         private const val MAX_INTERFERENCE_PENALTY_DB = 36.0
 
-        fun best(spectrum: Spectrum?, band: Char, hdzero: Boolean): ChannelRecommendation? {
+        fun best(spectrum: Spectrum?, hdzero: Boolean): ChannelRecommendation? {
             if (spectrum == null || spectrum.empty || spectrum.binMhz <= 0.0) return null
-            val candidates = if (hdzero) HdzBand.of(band).channels else Channels.of(band)
-            return candidates.mapNotNull { channel ->
-                val width = if (hdzero && HdzBand.of(band) == HdzBand.RACEBAND &&
-                    channel.name.startsWith("F")) 17.0 else if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
+            val candidates = if (hdzero) {
+                HdzBand.entries.flatMap { hdzBand ->
+                    hdzBand.channels.map { channel -> hdzBand.home to channel }
+                }
+            } else {
+                Channels.bands.flatMap { (candidateBand, _) ->
+                    Channels.of(candidateBand).map { channel -> candidateBand to channel }
+                }
+            }
+            return candidates.mapNotNull { (candidateBand, channel) ->
+                val width = if (hdzero && candidateBand != 'L' && channel.name.startsWith("F")) 17.0
+                    else if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
                 val score = score(spectrum, channel.mhz.toDouble(), width) ?: return@mapNotNull null
-                ChannelRecommendation(channel, band, score)
+                ChannelRecommendation(channel, candidateBand, score)
             }.minWithOrNull(compareBy<ChannelRecommendation> { it.scoreDb }
                 .thenBy { it.channel.mhz })
         }
