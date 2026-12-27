@@ -657,6 +657,9 @@ class ChannelTile(ctx: Context) : View(ctx) {
     private val name = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Skin.MEDIUM; textSize = sp(19f) }
     private val freq = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Skin.REGULAR; textSize = sp(11.5f) }
     private val box = RectF()
+    private val clipPath = Path()
+    private val nameBox = RectF()
+    private val freqBox = RectF()
     private val image = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var _snapshot: Bitmap? = null
     var snapshot: Bitmap?
@@ -696,38 +699,55 @@ class ChannelTile(ctx: Context) : View(ctx) {
         paint.style = Paint.Style.FILL
         paint.color = Skin.mix(if (isPressed) Skin.FILL_STRONG else Skin.FILL, Color.argb(235, 255, 255, 255), sel)
         c.drawRoundRect(box, r, r, paint)
-        c.save()
-        val clip = Path().apply { addRoundRect(box, r, r, Path.Direction.CW) }
-        c.clipPath(clip)
-        _snapshot?.let { bitmap ->
+        val bitmap = _snapshot
+        if (bitmap != null) {
+            c.save()
+            clipPath.reset()
+            clipPath.addRoundRect(box, r, r, Path.Direction.CW)
+            c.clipPath(clipPath)
             image.alpha = if (sel > 0.5f) 155 else 235
             c.drawBitmap(bitmap, null, box, image)
+            paint.color = Color.argb(48, 0, 0, 0)
+            c.drawRoundRect(box, r, r, paint)
+            c.restore()
+
+            // Labels are overlays only when a scan snapshot exists.
+            val left = dp(8f)
+            name.color = Color.WHITE
+            freq.color = Color.WHITE
+            name.textSize = sp(16f)
+            freq.textSize = sp(11.5f)
+            nameBox.set(left - dp(3f), dp(6f),
+                min(width - dp(3f), left + name.measureText(ch.name) + dp(5f)), dp(27f))
+            val freqText = "${ch.mhz} MHz"
+            freqBox.set(left - dp(3f), dp(31f),
+                min(width - dp(3f), left + freq.measureText(freqText) + dp(5f)), dp(49f))
+            paint.color = Color.argb(155, 8, 11, 15)
+            c.drawRoundRect(nameBox, dp(5f), dp(5f), paint)
+            c.drawRoundRect(freqBox, dp(5f), dp(5f), paint)
+            c.drawText(ch.name, left, dp(22f), name)
+            c.drawText(freqText, left, dp(44f), freq)
+            paint.color = Skin.mix(Skin.ACCENT, Color.rgb(0, 150, 115), sel)
+            drawBars(c, paint, width - dp(13f), height - dp(13f), dp(3.2f), bars,
+                paint.color, Skin.mix(Skin.FILL_STRONG, Color.argb(160, 0, 0, 0), sel))
+        } else {
+            // Preserve the original tile appearance and label placement when no snapshot is available.
+            val left = dp(14f)
+            name.color = Skin.mix(Skin.TEXT, Skin.ON_LIGHT, sel)
+            freq.color = Skin.mix(Skin.TEXT_2, Color.argb(170, 16, 18, 22), sel)
+            name.textSize = sp(19f)
+            freq.textSize = sp(11.5f)
+            val mid = height / 2f
+            c.drawText(ch.name, left, mid + dp(1f), name)
+            c.drawText("${ch.mhz}", left, mid + dp(17f), freq)
+            drawBars(c, paint, width - dp(13f), mid + dp(8f), dp(3.2f), bars,
+                Skin.mix(Skin.ACCENT, Color.rgb(0, 150, 115), sel),
+                Skin.mix(Skin.FILL_STRONG, Color.argb(50, 0, 0, 0), sel))
         }
-        // A light dark wash keeps the channel labels legible without changing the tile's footprint.
-        paint.color = Color.argb(if (_snapshot == null) 0 else 48, 0, 0, 0)
-        c.drawRoundRect(box, r, r, paint)
-        c.restore()
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1f)
         paint.color = Skin.mix(Skin.STROKE, Color.TRANSPARENT, sel)
         c.drawRoundRect(box, r, r, paint)
-        paint.style = Paint.Style.FILL
-        val left = dp(8f)
-        name.color = Color.WHITE
-        freq.color = Color.WHITE
-        name.textSize = sp(16f)
-        freq.textSize = sp(11.5f)
-        val nameBox = RectF(left - dp(3f), dp(6f), left + name.measureText(ch.name) + dp(5f), dp(27f))
-        val freqText = "${ch.mhz} MHz"
-        val freqBox = RectF(left - dp(3f), dp(31f), left + freq.measureText(freqText) + dp(5f), dp(49f))
-        paint.style = Paint.Style.FILL
-        paint.color = Color.argb(155, 8, 11, 15)
-        c.drawRoundRect(nameBox, dp(5f), dp(5f), paint)
-        c.drawRoundRect(freqBox, dp(5f), dp(5f), paint)
-        c.drawText(ch.name, left, dp(22f), name)
-        c.drawText(freqText, left, dp(44f), freq)
-        drawBars(c, paint, width - dp(13f), height - dp(13f), dp(3.2f), bars,
-            Skin.mix(Skin.ACCENT, Color.rgb(0, 150, 115), sel), Skin.mix(Skin.FILL_STRONG, Color.argb(160, 0, 0, 0), sel))
     }
 
     override fun drawableStateChanged() {
