@@ -143,6 +143,19 @@ class ChannelSwitchTransactionTest {
         assertEquals(listOf(target, original), control.vtxCommands)
     }
     @Test
+    fun stableSignalDropConfirmedAtTheDeadlineIsAccepted() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 1880)
+        tx.update(videoLocked = false, nowMs = 2000)
+
+        assertEquals(listOf(target), control.receiverTunes)
+        assertTrue(tx.state is ChannelSwitchState.WaitingForVideo)
+    }
+
+    @Test
     fun unconfirmedSignalDropAtTheTwoSecondDeadlineRollsBack() {
         val control = FakeControl(original)
         val tx = ChannelSwitchTransaction(control)
