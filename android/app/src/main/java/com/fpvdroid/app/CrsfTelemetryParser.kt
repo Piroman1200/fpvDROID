@@ -15,7 +15,10 @@ data class CrsfTelemetrySample(val fields: List<CrsfField>, val dronePosition: R
  */
 object CrsfTelemetryParser {
     private const val TYPE_GPS = 0x02
+    private const val TYPE_VARIO = 0x07
     private const val TYPE_BATTERY = 0x08
+    private const val TYPE_BARO_ALTITUDE = 0x09
+    private const val TYPE_AIRSPEED = 0x0A
     private const val TYPE_LINK_STATISTICS = 0x14
     private const val TYPE_ATTITUDE = 0x1E
     private const val TYPE_FLIGHT_MODE = 0x21
@@ -53,6 +56,14 @@ object CrsfTelemetryParser {
         var position: RadarGeoPoint? = null
 
         when (type) {
+            TYPE_VARIO -> {
+                if (payloadLength < 4) return null
+                val rawAltitude = uint16(data, payload)
+                val altitudeMeters = decodeCrsfAltitude(rawAltitude)
+                val verticalSpeed = int16(data, payload + 2) / 100.0
+                fields += CrsfField("vario.altitude", "Barometric altitude", format(altitudeMeters, 1), "m")
+                fields += CrsfField("vario.vertical_speed", "Vertical speed", format(verticalSpeed, 2), "m/s")
+            }
             TYPE_GPS -> {
                 if (payloadLength < 15) return null
                 val latitude = int32(data, payload) / 10_000_000.0
@@ -70,6 +81,16 @@ object CrsfTelemetryParser {
                 fields += CrsfField("gps.heading", "GPS heading", format(headingDegrees, 1), "°")
                 fields += CrsfField("gps.altitude", "GPS altitude", format(altitudeMeters, 1), "m")
                 fields += CrsfField("gps.satellites", "GPS satellites", satellites.toString())
+            }
+            TYPE_BARO_ALTITUDE -> {
+                if (payloadLength < 2) return null
+                val altitudeMeters = decodeCrsfAltitude(uint16(data, payload))
+                fields += CrsfField("barometer.altitude", "Barometric altitude", format(altitudeMeters, 1), "m")
+            }
+            TYPE_AIRSPEED -> {
+                if (payloadLength < 2) return null
+                val speedKmh = uint16(data, payload) / 10.0
+                fields += CrsfField("airspeed", "Airspeed", format(speedKmh, 1), "km/h")
             }
             TYPE_BATTERY -> {
                 if (payloadLength < 8) return null
@@ -121,6 +142,13 @@ object CrsfTelemetryParser {
         }
         return crc
     }
+
+    /**
+     * CRSF altitude is either decimetres with a +1000 m offset, or metres with bit 15 set.
+     * This encoding is shared by the BARO_ALTITUDE and VARIO frames.
+     */
+    private fun decodeCrsfAltitude(raw: Int): Double =
+        if (raw and 0x8000 != 0) (raw and 0x7fff).toDouble() else raw / 10.0 - 1000.0
 
     private fun uint16(data: ByteArray, at: Int) =
         ((data[at].toInt() and 0xff) shl 8) or (data[at + 1].toInt() and 0xff)
