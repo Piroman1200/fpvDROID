@@ -89,7 +89,13 @@ internal data class ChannelRecommendation(
             // Average in linear power. Adjacent energy is included at a lower weight to account for
             // receiver desensitisation without treating it as fully in-channel interference.
             val meanPower = corePower / coreCount
-            val adjacentPower = if (guardCount > 0) guardPower / guardCount else 0.0
+            // A sweep edge can leave part (or all) of the guard band unmeasured. Treat missing
+            // guard bins as having the channel's own average power, rather than zero: otherwise
+            // edge channels get an artificial scoring advantage simply because fewer bins exist.
+            val expectedGuardCount = 2 * kotlin.math.ceil(GUARD_BAND_MHZ / spectrum.binMhz).toInt()
+            val missingGuardCount = (expectedGuardCount - guardCount).coerceAtLeast(0)
+            val adjacentPower = (guardPower + missingGuardCount * meanPower) /
+                (guardCount + missingGuardCount).coerceAtLeast(1)
             val noiseScore = 10.0 * log10((meanPower + adjacentPower * 0.25).coerceAtLeast(1e-12))
 
             var penalty = 0.0
