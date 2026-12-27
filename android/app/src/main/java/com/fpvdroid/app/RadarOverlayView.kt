@@ -3,7 +3,6 @@ package com.fpvdroid.app
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.view.View
 
 /** Lightweight radar guidance drawn over the video SurfaceView. It never intercepts video/menu input. */
