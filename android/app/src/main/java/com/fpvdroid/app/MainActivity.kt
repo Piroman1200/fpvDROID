@@ -699,7 +699,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             }
         // Fetch the relatively large JNI snapshot off the UI thread, and only while the Channel tab can display it.
         if (menu.isOpen && menu.tab == Tab.CHANNEL) {
-            st.pilots.asSequence().map { it.picId }.filter { it != 0L }.distinct().forEach(::requestSnapshot)
+            found.asSequence().map { it.picId }.filter { it != 0L }.distinct().forEach(::requestSnapshot)
         }
         val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
         val oldIds = scanPictures.keys.filter { it !in liveIds }
