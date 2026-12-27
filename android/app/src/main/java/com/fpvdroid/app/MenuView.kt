@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -33,7 +34,8 @@ enum class Tab(val title: Int) {
 }
 
 /** A signal a scan found: analog, or HDZero ([hdz], on its channel). */
-data class Found(val mhz: Double, val name: String, val snrDb: Float, val std: String, val hdz: Boolean = false)
+data class Found(val mhz: Double, val name: String, val snrDb: Float, val std: String, val hdz: Boolean = false,
+                 val snapshot: Bitmap? = null)
 
 /** What the menu shows about the adapter and the radio; everything else on it is a [Settings] value. */
 data class MenuState(
@@ -646,11 +648,15 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             tile.channel = ch
             tile.chosen = ch?.mhz == s.channelMhz
             tile.bars = ch?.let { barsOn(it) } ?: 0
+            tile.snapshot = ch?.let { snapshotOn(it) }
         }
         // a row with no channel goes, and the rows left share the height (onMeasure)
         for ((r, row) in tileRows.withIndex()) row.visibility = if (r * TILES_PER_ROW < list.size) View.VISIBLE else View.GONE
         spectrumPage.sync()
     }
+
+    private fun snapshotOn(ch: Channel): Bitmap? =
+        state.found.filter { abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }.maxByOrNull { it.snrDb }?.snapshot
 
     private fun barsOn(ch: Channel): Int {
         val f = state.found.filter { abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }.maxByOrNull { it.snrDb } ?: return 0
@@ -922,7 +928,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
                 }
                 foundRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(8f) })
             }
-            for (tile in tiles) tile.bars = tile.channel?.let { barsOn(it) } ?: 0
+            for (tile in tiles) {
+                tile.bars = tile.channel?.let { barsOn(it) } ?: 0
+                tile.snapshot = tile.channel?.let { snapshotOn(it) }
+            }
         }
         stats.say(st.stats)
         devOptions.render(st.dev, st.usbCheck)
