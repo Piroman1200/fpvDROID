@@ -30,7 +30,7 @@ internal class BandPickers(private val head: LinearLayout, private val s: Settin
     fun recommend(system: ChannelSystem, band: Char?) {
         val analogBest = system == ChannelSystem.ANALOG && band != null
         val hdzBest = system == ChannelSystem.HDZERO && band != null
-        analogFrame.background = if (analogBest) rounded(Color.TRANSPARENT, headRadius(), Skin.ACCENT, head.dpi(2f)) else null
+        analogFrame.background = if (analogBest) rounded(Color.TRANSPARENT, headRadius(), Skin.ACCENT, analog.dpi(2f)) else null
         hdzFrame.background = if (hdzBest) rounded(Color.TRANSPARENT, headRadius(), Skin.ACCENT, head.dpi(2f)) else null
     }
 
