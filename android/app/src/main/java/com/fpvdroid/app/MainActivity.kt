@@ -72,7 +72,6 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     /** At the link's last change the radio was running, or being opened again at once with its picture kept. */
     private var wasUp = false
     private val surfaceToken = Any()
-    private companion object { const val RADAR_LOCATION_REQUEST = 7401 }
 
     /**
      * What the radio is doing, as far as this screen knows: what its status last said ([RadioStatus.mode]), or
@@ -1097,6 +1096,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     companion object {
+        private const val RADAR_LOCATION_REQUEST = 7401
         const val HINT_MS = 3000L
         const val BACKGROUND_CLOSE_MS = 30000L
 
