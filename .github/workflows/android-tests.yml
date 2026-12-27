@@ -1,0 +1,62 @@
+name: android-tests
+
+on:
+  push:
+    branches:
+      - 'staged/telemetry-*'
+    paths:
+      - "android/**"
+      - "native/**"
+      - "third_party/**"
+      - "scripts/build-android.sh"
+      - "shell.nix"
+      - "flake.nix"
+      - ".github/workflows/android-tests.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - "native/**"
+      - "third_party/**"
+      - "scripts/build-android.sh"
+      - "shell.nix"
+      - "flake.nix"
+      - ".github/workflows/android-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-and-native-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Submodules
+        run: |
+          git submodule update --init third_party/libusb third_party/wifi-sdr
+          git -C third_party/wifi-sdr submodule update --init external/devourer
+
+      - uses: cachix/install-nix-action@v31
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-tests-gradle-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
+          restore-keys: android-tests-gradle-
+
+      # Compile the Android native library and run local JVM/Robolectric tests.
+      # This deliberately does not assemble or publish an APK.
+      - name: Native compile and Android unit tests
+        run: nix-shell --run "cd android && gradle --no-daemon -q externalNativeBuildDebug testDebugUnitTest"
