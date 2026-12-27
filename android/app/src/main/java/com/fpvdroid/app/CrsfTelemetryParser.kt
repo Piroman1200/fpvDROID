@@ -3,6 +3,8 @@ package com.fpvdroid.app
 import java.util.Locale
 import kotlin.math.exp
 
+typealias CrsfField = TelemetryField
+
 /** One decoded CRSF telemetry parameter. The identifier remains stable across packets. */
 data class CrsfField(val id: String, val name: String, val value: String, val unit: String = "")
 
