@@ -690,10 +690,12 @@ void Radio::scan_step_done() {
   const auto humps = _humps;
   std::vector<Pilot> found;
   for (const auto &h : humps) {
-    const auto vc = check_video(x.data(), x.size(), kFs, h.offset_hz, {.clock_hz = AdapterLines::clock_from(centre)});
+    std::vector<uint8_t> snapshot;
+    const auto vc = check_video(x.data(), x.size(), kFs, h.offset_hz,
+                                {.clock_hz = AdapterLines::clock_from(centre)}, &snapshot);
     KP_LOGI("scan: %.1f MHz hump %+.2f MHz (%.1f MHz wide, %.1f dB) -> %s %s lock %.2f", centre / 1e6,
             h.offset_hz / 1e6, h.width_hz / 1e6, h.snr_db, vc.video ? "VIDEO" : "no video", vc.std_name, vc.lock);
-    if (vc.video) found.push_back(pilot_of(centre + h.offset_hz, h, vc));
+    if (vc.video) found.push_back(pilot_of(centre + h.offset_hz, h, vc, std::move(snapshot)));
   }
   const bool done = _steps.done();
   if (!scan_progress(found) || !done) return;
@@ -703,7 +705,7 @@ void Radio::scan_step_done() {
   if (!more) finish_scan();
 }
 
-Pilot Radio::pilot_of(double hz, const Hump &h, const VideoCheck &vc) {
+Pilot Radio::pilot_of(double hz, const Hump &h, const VideoCheck &vc, std::vector<uint8_t> snapshot) {
   Pilot pl;
   pl.mhz = hz / 1e6;
   const auto *ch = nearest_channel(pl.mhz);
@@ -712,6 +714,10 @@ Pilot Radio::pilot_of(double hz, const Hump &h, const VideoCheck &vc) {
   pl.snr_db = h.snr_db;
   pl.lock = vc.lock;
   pl.seen_ms = now_ms();
+  if (!snapshot.empty()) {
+    pl.pic_id = _next_pic_id++;
+    pl.pic = std::make_shared<const std::vector<uint8_t>>(std::move(snapshot));
+  }
   return pl;
 }
 
@@ -762,11 +768,12 @@ std::vector<Radio::ScanTry> Radio::folded_scan_tries() {
   std::vector<ScanTry> out;
   for (const auto &c : _candidates.pick())
     out.push_back({c.hz, [c](const std::vector<cf> &x, double centre_hz) -> std::optional<Pilot> {
-      const VideoCheck vc = check_video(x.data(), x.size(), Unfolder::kFs, c.hz - centre_hz);
+      std::vector<uint8_t> snapshot;
+      const VideoCheck vc = check_video(x.data(), x.size(), Unfolder::kFs, c.hz - centre_hz, {}, &snapshot);
       KP_LOGI("scan: %.1f MHz (%.1f MHz wide, %.1f dB), folded -> %s %s lock %.2f", c.hz / 1e6, c.hump.width_hz / 1e6,
               c.hump.snr_db, vc.video ? "VIDEO" : "no video", vc.std_name, vc.lock);
       if (!vc.video) return std::nullopt;
-      return pilot_of(c.hz, c.hump, vc);
+      return pilot_of(c.hz, c.hump, vc, std::move(snapshot));
     }});
   KP_LOGI("scan: USB 2, %zu signal(s) to look at one by one", out.size());
   return out;
@@ -774,6 +781,14 @@ std::vector<Radio::ScanTry> Radio::folded_scan_tries() {
 
 // After a scan: the pilot watched before, if this scan saw it, else the strongest it saw; nothing seen, the one asked
 // for all the same; nothing asked for, idle. Not over a mode call made meanwhile.
+std::vector<uint8_t> Radio::snapshot(uint64_t id) {
+  if (id == 0) return {};
+  std::lock_guard<std::mutex> l(_m);
+  for (const Pilot &p : _pilots.list())
+    if (p.pic_id == id && p.pic) return *p.pic;
+  return {};
+}
+
 void Radio::finish_scan() {
   std::lock_guard<std::mutex> l(_m);
   if (_mode_epoch != _epoch_seen) return;
