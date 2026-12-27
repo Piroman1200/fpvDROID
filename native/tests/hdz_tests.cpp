@@ -1561,14 +1561,15 @@ static void hdz_tries_from_the_band_picture() {
 // the hardware centre on the 5 MHz grid): the VTX's channel gives its pilot; its neighbour 6 MHz away (F4 beside R5,
 // the nearest two of HDZero's channels) and noise alone give none.
 static void the_scans_try() {
-  const auto capture = [](double offset_hz, double snr_db, const hdz::Mode &mode = hdz::k720p60) {
+  const auto capture = [](double offset_hz, double snr_db, const hdz::Mode &mode = hdz::k720p60,
+                          double seconds = kHdzCapture) {
     hdztx::Options o;
     o.mode = &mode;
     o.offset_hz = offset_hz;
     o.snr_db = snr_db;
     o.dc_notch_hz = hdz::kDcCornerHz;  // as the adapter gives it (try_hdz takes it out)
     hdztx::Transmitter tx(o);
-    const size_t n = static_cast<size_t>(kHdzCapture * hdztx::kFs);
+    const size_t n = static_cast<size_t>(seconds * hdztx::kFs);
     std::vector<int16_t> iq(2 * n);
     tx.next(iq.data(), nullptr, n);
     std::vector<std::complex<float>> x(n);
@@ -1594,6 +1595,20 @@ static void the_scans_try() {
   const std::optional<Pilot> p30 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k1080p30), 5805e6, 1234, &picture30);
   CHECK(p30 && p30->kind == Kind::Hdz && p30->mhz == 5806);
   CHECK(picture30.size() == 240u * 180u * 4u);
+
+  // The staged scan first spends 30 ms to establish a lock. 1080p30 is found,
+  // but needs the extended capture before its first complete frame is available.
+  std::vector<uint8_t> short_picture;
+  const auto short_capture = capture(1e6, 30, hdz::k1080p30, kHdzLockCapture);
+  const std::optional<Pilot> short_pilot =
+      try_hdz({{"R5", 5806e6}, 28.f}, short_capture, 5805e6, 1234, &short_picture);
+  CHECK(short_pilot && short_pilot->kind == Kind::Hdz && short_pilot->mhz == 5806);
+  CHECK(short_picture.empty());
+  std::vector<uint8_t> extended_picture;
+  const auto extended_capture = capture(1e6, 30, hdz::k1080p30, kHdzCapture);
+  const std::optional<Pilot> extended_pilot =
+      try_hdz({{"R5", 5806e6}, 28.f}, extended_capture, 5805e6, 1234, &extended_picture);
+  CHECK(extended_pilot && extended_picture.size() == 240u * 180u * 4u);
 }
 
 // A clean signal in 540p90 crop: after the lock and the frames that settle the mode, every frame comes, 90 a second,
