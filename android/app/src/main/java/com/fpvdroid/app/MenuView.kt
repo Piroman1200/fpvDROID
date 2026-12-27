@@ -658,13 +658,15 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         spectrumPage.sync()
     }
 
-    private fun snapshotOn(ch: Channel): Bitmap? =
-        state.found.filter { abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }.maxByOrNull { it.snrDb }?.snapshot
+    /** A tile only shows the scan result for its selected video system; shared RF frequencies are not interchangeable. */
+    private fun foundOn(ch: Channel): Found? =
+        state.found.asSequence()
+            .filter { it.hdz == s.hdzero && abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }
+            .maxByOrNull { it.snrDb }
 
-    private fun barsOn(ch: Channel): Int {
-        val f = state.found.filter { abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }.maxByOrNull { it.snrDb } ?: return 0
-        return barsFor(f.snrDb).coerceAtLeast(1)
-    }
+    private fun snapshotOn(ch: Channel): Bitmap? = foundOn(ch)?.snapshot
+
+    private fun barsOn(ch: Channel): Int = foundOn(ch)?.let { barsFor(it.snrDb).coerceAtLeast(1) } ?: 0
 
     // ------------------------------------------------------------------------------------------ view
     private fun buildViewPage(): View {
