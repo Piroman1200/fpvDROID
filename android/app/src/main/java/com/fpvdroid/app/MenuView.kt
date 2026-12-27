@@ -615,7 +615,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             marginStart = dpi(12f)
             marginEnd = dpi(12f)
         })
-        scan.addView(scanText, LinearLayout.LayoutParams(-2, -2))
+        scan.addView(scanText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dpi(14f) })
         val chips = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -658,6 +658,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         }
         // a row with no channel goes, and the rows left share the height (onMeasure)
         for ((r, row) in tileRows.withIndex()) row.visibility = if (r * TILES_PER_ROW < list.size) View.VISIBLE else View.GONE
+        bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
         spectrumPage.sync()
     }
 
@@ -907,8 +908,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
         scanButton.isEnabled = st.radioReady && !st.scanning
         scanButton.say(str(if (st.scanning) R.string.scan_running else R.string.scan))
-        recommendation = if (st.radioReady) ChannelRecommendation.best(st.spectrum?.takeIf { it.sweeps > 0 }, s.hdzero) else null
-        bestChannelText.sayOrGo(recommendation?.let { "Best channel: ${it.channel.name}" })
+        recommendation = if (st.radioReady) ChannelRecommendation.best(st.spectrum?.takeIf { it.sweeps > 0 }, s.hdzero, recommendation) else null
+        bestChannelText.sayOrGo(recommendation?.let { "Best channel: ${it.channel.name} (${it.band})" })
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
         for (tile in tiles) {
             tile.recommended = tile.channel != null && recommendation?.let {
