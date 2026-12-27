@@ -5,9 +5,6 @@ import kotlin.math.exp
 
 typealias CrsfField = TelemetryField
 
-/** One decoded CRSF telemetry parameter. The identifier remains stable across packets. */
-data class CrsfField(val id: String, val name: String, val value: String, val unit: String = "")
-
 /** A normalized sample from one CRSF telemetry datagram. GPS is kept separately for radar consumers. */
 data class CrsfTelemetrySample(val fields: List<CrsfField>, val dronePosition: RadarGeoPoint?)
 
