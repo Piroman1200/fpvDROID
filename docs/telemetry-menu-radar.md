@@ -1,0 +1,168 @@
+# Telemetry menu and drone radar
+
+## Status
+
+Draft implementation in progress.
+
+Implemented in the first code slice:
+- Persisted **Telemetry source**, **Discover new telemetry**, and **Radar mode** settings, with a separate Telemetry left-menu destination.
+- A bounded, source-scoped telemetry discovery registry with stable ordering and stale-value detection.
+- A deterministic channel-switch transaction core with the two 2-second windows, serialized requests, and rollback to the original VTX/VRX channel.
+- Unit tests for registry filtering/freshness/bounds and channel-switch sequencing/timeouts/rollback; Robolectric tests for Telemetry defaults, source-Off behaviour, and expanded discovery.
+
+Not implemented yet:
+- ELRS Backpack Wi-Fi/Bluetooth and HDZero telemetry transport adapters.
+- Betaflight MSP connection, VTX-table discovery, and the production VTX command sender.
+- Wiring the channel-switch transaction to the Channels tiles and the SDR receiver.
+- Phone location/orientation integration and radar rendering.
+
+The UI and transaction core are groundwork, not a claim that end-to-end telemetry or channel switching is already operational.
+
+## Goals
+
+- Add a dedicated **Telemetry** destination to the left settings menu.
+- Normalize telemetry from ELRS Backpack and HDZero into one source-independent model.
+- Make discovered telemetry parameters visible in a live, expandable list.
+- Allow the user to change the aircraft VTX band/channel through Betaflight from the channel UI, with the VRX retuning to the same target when the current video signal drops.
+- Add an optional round radar overlay to the FPV feed that guides the user to point the device's screen-normal axis toward the drone.
+
+## Settings layout
+
+Create a separate left-side menu entry named **Telemetry**. Its right-side settings are ordered as follows:
+
+1. **Telemetry source** — single-choice setting with:
+   - **Off** — disable telemetry ingestion and telemetry-dependent UI.
+   - **ELRS Backpack** — receive telemetry through an ELRS Backpack using either its Wi-Fi or Bluetooth connection.
+   - **HDZero** — consume telemetry received by the HDZero VRX while fpvDROID is operating in HDZero mode.
+
+2. **Discover new telemetry** — on/off setting.
+   - When enabled, populate a list with telemetry parameters actually observed from the selected source.
+   - The list is expandable/collapsible and is **expanded by default** while discovery is enabled.
+   - Show useful parameter identity and current value/unit when available. Distinguish parameters that have been seen from parameters that currently have a fresh value.
+   - Discovery must not fabricate unsupported parameters. Preserve stable ordering where possible and update values in place as packets arrive.
+   - When disabled, stop discovery work; retain or clear the displayed list consistently with the app's existing settings conventions. Do not silently continue scanning in the background.
+
+3. **Radar mode** — on/off setting.
+   - Off by default.
+   - When enabled and the required location/orientation data are valid, show a circular radar overlay on the FPV feed.
+   - If the selected telemetry source does not provide a valid drone position, keep radar unavailable and show a clear unavailable/stale state rather than displaying a misleading direction.
+
+## Channel selection and Betaflight/VRX coordination
+
+Add channel switching to the existing channel-selection UI; do not create a duplicate channel picker in the Telemetry settings.
+
+- On the existing **Channels screen**, **long-pressing a specific band/channel tab directly selects that exact band/channel**. Do not open a picker or additional selection dialog. Do not assign this action to the general Channels tab.
+- Selecting a target band and channel sends a command to the flight controller through the existing Betaflight communication link so Betaflight changes the aircraft VTX to that exact band/channel.
+- The command must use the supported Betaflight VTX configuration/control interface already available to the app (for example, the appropriate MSP VTX configuration path for the detected VTX type). Do not assume every VTX table or protocol supports remote changes; validate capability and report unsupported/error states.
+- Coordinate the VRX retune with the aircraft change using two consecutive 2-second windows: after commanding Betaflight to change the aircraft VTX, wait up to 2 seconds for the current video signal to drop; only after detecting that expected drop, retune the VRX to the exact requested band/channel and wait up to an additional 2 seconds for video to return. If video does not return within that second window, roll back both sides: retune the VRX to the original band/channel and send the original band/channel back to the aircraft VTX through Betaflight.
+- Preserve the requested target as one atomic band+channel pair. Never update band and channel independently in a way that could briefly tune to an unintended frequency.
+- Avoid retuning the VRX on arbitrary transient dropouts. Associate the expected signal loss with a user-initiated channel-change request. The signal-drop detection window is at most 2 seconds after the Betaflight command; if the signal does not drop in time, abort the transition and restore/retain the original VTX/VRX channel. After VRX retuning, allow at most another 2 seconds for video reacquisition; if it fails, restore the original VRX channel and command the original VTX band/channel through Betaflight. Clear the pending target after success or rollback.
+- If the VRX cannot be controlled programmatically, expose that limitation clearly; do not claim automatic matching. Keep manual VRX operation possible.
+- Show the requested target and the actual/confirmed state separately where the hardware exposes confirmation. Do not report success merely because a command was sent.
+- Prevent repeated long-presses or duplicate UI events from flooding MSP/VRX commands. Disable or serialize channel changes while one is pending.
+- The feature changes VTX/VRX tuning only. It must not change flight channels, receiver control link frequencies, or ELRS RF settings.
+
+### Channel-switch sequence
+
+1. User opens the existing **Channels** screen and long-presses the specific **band/channel tab**. That gesture directly selects the tab's exact band/channel; no picker or additional dialog opens.
+2. Validate that the selected VTX and VRX support the requested frequency and that the Betaflight control link is available. Save the original band/channel as the rollback target.
+3. Record the pending target band/channel and send the Betaflight VTX change command.
+4. Wait up to **2 seconds** for the old video signal to drop. If it does not drop in that window, abort the transition, restore/retain the original VTX/VRX channel, report failure, and clear the pending state.
+5. Once the expected signal drop is detected, retune the VRX to the exact requested band/channel.
+6. Wait up to an **additional 2 seconds** for video to return / lock on the new channel.
+7. If video returns in time, confirm completion using the available VRX/FC state or observed video lock. If it does not, roll back: retune the VRX to the original band/channel and send that original band/channel to the aircraft VTX through Betaflight. Report the failed change and rollback result.
+
+The implementation must verify the actual Betaflight MSP command semantics and HDZero/other VRX control API before coding; the sequence above is the required behaviour, not an assertion that all hardware exposes the same control surface.
+
+## ELRS Backpack transport compatibility
+
+Keep Wi-Fi and Bluetooth as transport choices under the single **ELRS Backpack** source. Do not assume both are available on every Backpack firmware:
+- Upstream ExpressLRS documents Backpack **Wi-Fi telemetry over UDP**; CRSF telemetry forwarding over UDP is supported by TX Backpack firmware 1.5.6 and later.
+- The upstream Backpack configuration currently labels its Bluetooth telemetry mode as **future**. The documented BLE Joystick feature is a simulator input mode, not a telemetry transport. Treat Bluetooth telemetry as capability-detected and do not claim it works with stock firmware until a concrete firmware version and wire protocol are verified.
+- Do not interpret the Backpack's Wi-Fi firmware-update mode as a telemetry/control socket. Connect only through the documented telemetry/GCS mode and protocol.
+
+References:
+- https://www.expresslrs.org/software/mavlink/
+- https://www.expresslrs.org/software/backpack-telemetry/
+- https://github.com/ExpressLRS/ExpressLRS/blob/master/src/lib/CONFIG/config.h
+
+## Telemetry architecture
+
+Introduce a source-neutral telemetry model between transport adapters and UI/features.
+
+- **ELRS Backpack adapter:** support Backpack connectivity over Wi-Fi or Bluetooth. Treat these as transport choices for the same ELRS source, not as separate telemetry sources in the setting. Reuse an existing connection if one is already established; do not assume both transports are available simultaneously.
+- **HDZero adapter:** consume telemetry already received by the HDZero VRX in HDZero mode. Do not create a second independent receiver connection for this path.
+- **Off:** stop/disable source ingestion and mark values unavailable.
+- Normalize parameter identity, value, unit, source, receive timestamp, and freshness/validity metadata.
+- Keep transport parsing out of settings and overlay code. Features should subscribe to the normalized model.
+- Handle disconnects, malformed packets, missing fields, stale values, and source changes without crashing or retaining a previous source's values as current.
+- Avoid unbounded parameter registries or per-packet UI updates. Coalesce UI updates to an appropriate display cadence.
+
+## Discovery list behaviour
+
+- Populate entries only after a parameter is observed.
+- Display a readable parameter name, current value, and unit when known; expose the raw identifier as secondary diagnostic information when a friendly name is unavailable.
+- Indicate stale/no-current-value state using timestamps or a freshness policy.
+- Keep the list expanded by default on first enable; allow the user to collapse it.
+- Changing source clears or invalidates values belonging to the previous source before new-source values are shown.
+- Discovery is observational; it must not transmit configuration changes to the flight controller or Backpack.
+
+## Radar geometry and sensor requirements
+
+The radar represents the angular relationship between the device's pointing axis and the drone:
+
+- Obtain the user's position from Android location services (latitude/longitude; altitude only when sufficiently reliable).
+- Obtain the drone position from normalized telemetry. A valid drone GPS position is a hard prerequisite.
+- Use Android's fused device orientation/rotation-vector facilities for absolute orientation. A gyroscope alone provides angular velocity and drifts; GPS plus gyro alone cannot provide a reliable absolute compass heading. Use magnetometer correction where available and account for sensor accuracy / magnetic interference.
+- Compute the drone bearing and elevation in a local coordinate frame, then compare that direction with the device's screen-normal axis (the axis perpendicular to the display).
+- The radar dot indicates the angular correction needed to align that axis with the drone. Moving/turning the device in the indicated direction should move the dot toward the radar centre. Define and document the sign convention so yaw and pitch corrections are not inverted.
+- Use a bounded, monotonic distance-dependent gain so the guidance becomes more sensitive as range increases, but clamp it to a reasonable maximum to avoid unstable or excessively amplified movement. Keep gain separate from the underlying physical bearing/elevation calculation.
+- Filter noisy GPS/orientation samples and reject impossible jumps. Expose a no-fix, low-accuracy, stale-telemetry, and unavailable-sensor state rather than rendering a confident but incorrect direction.
+
+## Near-range dot transition
+
+Use the requested **20 m** threshold for the visual transition:
+
+- At ranges greater than 20 m, show the guidance dot in its normal radar position and size.
+- As range approaches and crosses below 20 m, animate these properties together: the dot expands toward the radar's full diameter, moves toward the radar centre, and fades to fully transparent.
+- Above 20 m, reverse the transition so the dot contracts, returns to its guidance position, and fades back in.
+- Drive the three properties from one normalized transition progress so they remain synchronized.
+- Add a small distance hysteresis / temporal filtering around 20 m to prevent GPS noise from repeatedly toggling the animation.
+- Clamp the dot to the radar bounds and keep the transition independent of telemetry packet rate.
+
+## Lifecycle, performance, and safety
+
+- Radar mode must not request location or sensor updates while disabled.
+- Use the least demanding location update rate that still provides responsive guidance; release location and sensor listeners when the overlay is disabled, the screen is inactive, or the feature is otherwise not visible.
+- Respect Android runtime permissions and gracefully handle denied/revoked location permission.
+- Do not let stale drone coordinates or stale phone location produce a valid-looking direction.
+- Keep overlay rendering lightweight and independent of video decoding/render timing.
+- The radar is an orientation aid, not a flight-control or navigation command. It must not send control inputs to the aircraft.
+- Channel changes are explicit user-initiated VTX/VRX operations; never trigger them automatically from radar, telemetry discovery, or arbitrary signal loss.
+
+## Initial implementation milestones
+
+1. Add the Telemetry menu destination and the three settings with persisted defaults (source Off, discovery Off, radar Off).
+2. Add the normalized telemetry data model and source adapter interfaces.
+3. Connect ELRS Backpack Wi-Fi/Bluetooth ingestion and HDZero-mode VRX telemetry ingestion, reusing existing transport paths where present.
+4. Implement discovery registry/list and freshness handling.
+5. Implement direct selection by long-pressing a specific band/channel tab within the Channels screen, the Betaflight VTX band/channel command, and coordinated VRX retune with a 2-second signal-drop timeout, a further 2-second reacquisition timeout, and rollback to the original VTX/VRX channel on failure.
+6. Implement radar sensor/location lifecycle, bearing/elevation geometry, and the synchronized 20 m dot transition.
+7. Add unit tests for normalization, source switching, freshness, channel target validation and switch-state transitions, coordinate transforms, axis/sign conventions, distance gain clamping, and transition progress; add UI tests for menu ordering, default states, expanded discovery list, long-press direct band/channel selection, and radar visibility.
+8. Validate on real hardware. In particular, verify ELRS Backpack Wi-Fi/Bluetooth compatibility, HDZero VRX telemetry availability in HDZero mode, Betaflight VTX control for supported VTX hardware, and programmatic VRX retuning. Do not mark the feature complete based only on mocks.
+
+## Acceptance criteria
+
+- The left menu contains a distinct **Telemetry** entry.
+- The right panel presents **Telemetry source**, **Discover new telemetry**, then **Radar mode**, in that order.
+- Source options are exactly **Off**, **ELRS Backpack**, and **HDZero**.
+- ELRS Backpack can use Wi-Fi or Bluetooth; HDZero uses VRX telemetry in HDZero mode.
+- Enabling discovery populates an expanded list from observed parameters only.
+- Long-pressing a specific **band/channel tab within the Channels screen** directly selects that exact band/channel, with no picker or additional dialog, and sends the corresponding Betaflight VTX change command.
+- After the Betaflight VTX command, the app waits up to 2 seconds for the old signal to drop, then retunes the VRX to the requested band/channel and waits up to an additional 2 seconds for video to return. If either transition fails, the app restores the original VRX channel and sends the original band/channel back to the VTX through Betaflight.
+- The channel-switch operation is serialized, never mistakes arbitrary signal loss for a requested retune, and uses explicit 2-second drop/reacquisition timeouts with rollback to the original VTX/VRX channel when the new video signal does not return.
+- Radar is off by default and only presents direction when phone location, device orientation, and drone position are valid and fresh.
+- The radar dot points toward the correction needed to align the device screen-normal axis with the drone.
+- The dot's size, position, and opacity transition together around 20 m and reverse above 20 m without threshold flicker.
+- Disabling radar releases sensor/location resources; disabling telemetry source stops ingestion.
+- Tests cover source changes, stale/missing data, sensor/permission failures, channel-switch sequencing/timeouts, geometry, and near-range animation.
