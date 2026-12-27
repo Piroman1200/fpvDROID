@@ -98,6 +98,9 @@ public:
     // received badly (blocks.h HideCount): none counted with it off, which leaves the doubts out
     uint64_t blocks = 0, bad_blocks = 0;
     std::string fc;          // the flight controller's name as the VTX sends it ("BTFL"; none without one)
+    bool have_link_status = false;
+    int video_format = -1, temperature_level = -1, font_id = -1, camera_id = -1, fc_lock = -1, aspect_ratio_code = -1;
+    int firmware_major = -1, firmware_minor = -1, firmware_patch = -1;
     int osd_cols = 0, osd_rows = 0;
     // The keys every watch has in the radio's status, as HDZero fills them ("decode_load": its busiest thread after
     // the DSP thread; "snr_db"; "video": "locked" says a picture is coming, "std" std_name(), "rate" rate(), and
