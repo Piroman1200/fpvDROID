@@ -42,6 +42,20 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun recognizedSignalAndItsCarrierAreNotCountedTwice() {
+        val signal = Signal(5759.0, 5779.0, SignalKind.DIGITAL, "Digital link")
+        val onlySignal = ChannelRecommendation.score(spectrum(signals = listOf(signal)), 5769.0, 20.0)
+        val signalAndCarrier = ChannelRecommendation.score(
+            spectrum(signals = listOf(signal), carriers = listOf(Carrier(5769.0, 20.0, 30f, SignalKind.DIGITAL))),
+            5769.0,
+            20.0,
+        )
+        assertNotNull(onlySignal)
+        assertNotNull(signalAndCarrier)
+        assertEquals(onlySignal!!, signalAndCarrier!!, 0.0001)
+    }
+
+    @Test
     fun hdzeroRecommendationUsesHdzeroCandidates() {
         val recommendation = ChannelRecommendation.best(spectrum(), hdzero = true)
         assertNotNull(recommendation)
@@ -63,6 +77,19 @@ class ChannelRecommendationTest {
         assertNotNull(active)
         assertNotNull(idle)
         assertTrue(active!! > idle!!)
+    }
+
+    @Test
+    fun partiallyOverlappingWifiStillPenalizesTheChannel() {
+        val clean = ChannelRecommendation.score(spectrum(), 5769.0, 20.0)
+        val partial = ChannelRecommendation.score(
+            spectrum(signals = listOf(Signal(5774.0, 5784.0, SignalKind.WIFI, "Wi-Fi", active = true))),
+            5769.0,
+            20.0,
+        )
+        assertNotNull(clean)
+        assertNotNull(partial)
+        assertTrue(partial!! > clean!!)
     }
 
     @Test
