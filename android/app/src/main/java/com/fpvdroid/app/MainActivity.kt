@@ -50,6 +50,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     @Volatile private var dronePositionReceivedAtMs: Long = 0L
     private var radarController: RadarSensorController? = null
     private var radarPermissionRequested = false
+    private var radarPermissionDenied = false
     private lateinit var settings: Settings
     private val words = StatusWords(this)
     private lateinit var dvr: DvrControl
@@ -542,8 +543,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (requestCode == RADAR_LOCATION_REQUEST) {
             radarPermissionRequested = false
             if (grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+                radarPermissionDenied = false
                 syncRadarController()
             } else {
+                radarPermissionDenied = true
                 engine.log("radar: location permission denied; guidance unavailable")
                 radarOverlayOrNull()?.showGuidance(null)
             }
@@ -565,7 +568,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val coarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!fine && !coarse) {
-            if (!radarPermissionRequested) {
+            if (!radarPermissionRequested && !radarPermissionDenied) {
                 radarPermissionRequested = true
                 requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,
                     android.Manifest.permission.ACCESS_COARSE_LOCATION), RADAR_LOCATION_REQUEST)
