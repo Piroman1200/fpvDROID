@@ -109,6 +109,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     /** Last measured spectrum, retained after leaving the Spectrum tab for channel recommendations. */
     private var lastSpectrum: Spectrum? = null
     private var lastSpectrumSpan: Pair<Int, Int>? = null
+    private var lastSpectrumAtMs = 0L
 
     private lateinit var usbCheck: UsbCheck
     /** Debug: the [soak] test is under way, which goes on with the app away. */
@@ -611,6 +612,11 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         refresh()
     }
 
+    companion object {
+        /** A recommendation is based on recent measurements, not an old sweep left on screen indefinitely. */
+        private const val SPECTRUM_CACHE_MAX_AGE_MS = 30_000L
+    }
+
     // ---------------------------------------------------------------------------------------- status
     private val poll = object : Runnable {
         override fun run() {
@@ -623,12 +629,19 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (!::menu.isInitialized) return
         val running = link.state == UsbLink.State.RUNNING
         val currentSpan = Plans.of(settings).span
+        val nowMs = android.os.SystemClock.elapsedRealtime()
         if (lastSpectrumSpan != currentSpan) {
             lastSpectrum = null
+            lastSpectrumAtMs = 0L
             lastSpectrumSpan = currentSpan
+        }
+        if (lastSpectrum != null && nowMs - lastSpectrumAtMs > SPECTRUM_CACHE_MAX_AGE_MS) {
+            lastSpectrum = null
+            lastSpectrumAtMs = 0L
         }
         if (!running) {
             lastSpectrum = null
+            lastSpectrumAtMs = 0L
             lastSpectrumSpan = null
             usbCheck.poll()
         }
@@ -646,6 +659,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val (lo, hi) = Plans.of(settings).span
         val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
         lastSpectrum = parsed
+        lastSpectrumAtMs = if (parsed != null) android.os.SystemClock.elapsedRealtime() else 0L
         return parsed
     }
 
