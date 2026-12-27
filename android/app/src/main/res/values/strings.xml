@@ -67,6 +67,7 @@
     <string name="scan_running">Scanning</string>
     <!-- beside Scan while it runs: "12 of 48" -->
     <string name="scan_progress">%1$d of %2$d</string>
+    <string name="best_channel">Best channel: %1$s (band %2$s)</string>
     <string name="scan_found_nothing">No video found on any channel</string>
     <string name="scan_hint">Looks for video on every channel</string>
     <!-- ======================================================================== over the full-screen picture -->
