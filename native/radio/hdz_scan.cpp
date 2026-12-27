@@ -48,7 +48,7 @@ std::optional<Pilot> try_hdz(const HdzTry &t, const std::vector<std::complex<flo
   const hdz::Band band = hdz::band_shown(probe, [&](size_t i) { return x[i]; }).value_or(hdz::Band::Wide);
   hdz::Decoder decoder({.offset_hz = shift_hz, .band = band, .hide = true, .dc_corner_hz = hdz::kDcCornerHz});
   decoder.push(iq.data(), x.size(), [&](const uint8_t *rgbx, const hdz::Mode &mode) {
-    if (!snapshot || !snapshot->empty()) return;
+    if (!snapshot) return; // Match analog: keep the latest complete frame, not the first after lock.
     constexpr int snap_w = 240, snap_h = 180;
     snapshot->assign(static_cast<size_t>(snap_w) * snap_h * 4, 0);
     for (int y = 0; y < snap_h; ++y) {
