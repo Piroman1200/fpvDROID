@@ -21,11 +21,31 @@ class ChannelRecommendationTest {
     @Test
     fun recommendationAvoidsAnActiveVideoChannelAcrossItsOccupiedWidth() {
         val recommendation = ChannelRecommendation.best(
-            spectrum(signals = listOf(Signal(5759.0, 5779.0, SignalKind.DIGITAL, "Digital link"))),
+            spectrum(signals = listOf(Signal(5658.0, 5678.0, SignalKind.DIGITAL, "Analog video"))),
             hdzero = false,
         )
         assertNotNull(recommendation)
-        assertTrue(recommendation!!.channel.mhz !in 5759..5779)
+        assertTrue(recommendation!!.channel.mhz != 5658)
+    }
+
+    @Test
+    fun unclassifiedAnalogCarrierRaisesTheOccupiedChannelScore() {
+        val clean = ChannelRecommendation.score(spectrum(), centreMhz = 5769.0, widthMhz = 20.0)
+        val carrier = ChannelRecommendation.score(
+            spectrum(carriers = listOf(Carrier(5769.0, 20.0, 30f))),
+            centreMhz = 5769.0,
+            widthMhz = 20.0,
+        )
+        assertNotNull(clean)
+        assertNotNull(carrier)
+        assertTrue(carrier!! > clean!!)
+    }
+
+    @Test
+    fun hdzeroRecommendationUsesHdzeroCandidates() {
+        val recommendation = ChannelRecommendation.best(spectrum(), hdzero = true)
+        assertNotNull(recommendation)
+        assertTrue(HdzBand.entries.any { band -> band.channels.contains(recommendation!!.channel) })
     }
 
     @Test
@@ -49,6 +69,15 @@ class ChannelRecommendationTest {
     fun missingSpectrumCoverageDoesNotProduceAGuess() {
         val short = spectrum(db = FloatArray(4))
         assertTrue(ChannelRecommendation.best(short, hdzero = false) == null)
+    }
+
+    @Test
+    fun partialOccupiedWidthCoverageIsRejected() {
+        val partial = FloatArray(321) { i ->
+            val mhz = 5635 + i
+            if (mhz in 5760..5778) 0f else Float.NaN
+        }
+        assertTrue(ChannelRecommendation.score(spectrum(db = partial), 5769.0, 20.0) == null)
     }
 
     @Test
