@@ -1,6 +1,7 @@
 package com.fpvdroid.app
 
 import java.util.Locale
+import kotlin.math.exp
 
 /** One decoded CRSF telemetry parameter. The identifier remains stable across packets. */
 data class CrsfField(val id: String, val name: String, val value: String, val unit: String = "")
@@ -84,12 +85,19 @@ object CrsfTelemetryParser {
                 fields += CrsfField("gps.satellites", "GPS satellites", satellites.toString())
             }
             TYPE_BARO_ALTITUDE -> {
-                // Altitude-only (2 B) and altitude + signed vertical speed (4 B) variants.
-                if (payloadLength != 2 && payloadLength != 4) return null
+                // Altitude-only (2 B), packed altitude + vertical speed (3 B), and int16 speed (4 B).
+                if (payloadLength !in 2..4) return null
                 val altitudeMeters = decodeCrsfAltitude(uint16(data, payload))
                 fields += CrsfField("barometer.altitude", "Barometric altitude", format(altitudeMeters, 1), "m")
-                if (payloadLength == 4) {
-                    val verticalSpeed = int16(data, payload + 2) / 100.0
+                if (payloadLength == 3 || payloadLength == 4) {
+                    val verticalSpeed = if (payloadLength == 3) {
+                        // Betaflight packs signed m/s logarithmically into one byte (Kl=100, Kr=0.026).
+                        val packed = data[payload + 2].toInt()
+                        val sign = if (packed < 0) -1.0 else 1.0
+                        sign * (exp(BARO_VARIO_KR * kotlin.math.abs(packed)) - 1.0)
+                    } else {
+                        int16(data, payload + 2) / 100.0
+                    }
                     fields += CrsfField("barometer.vertical_speed", "Barometric vertical speed", format(verticalSpeed, 2), "m/s")
                 }
             }
@@ -184,6 +192,8 @@ object CrsfTelemetryParser {
         }
         return CrsfTelemetrySample(fields, position)
     }
+
+    private const val BARO_VARIO_KR = 0.026
 
     private fun crc8(data: ByteArray, start: Int, endExclusive: Int): Int {
         var crc = 0
