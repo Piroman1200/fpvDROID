@@ -33,7 +33,7 @@ struct HdzTry {
 std::vector<HdzTry> hdz_tries(const BandMap &band);
 // The try itself. x: the step's capture at 40 MS/s, kHdzCapture of it, the hardware centre on centre_hz (the decoder's
 // lock-on reads ~10 ms, then tracks). Through a fresh front end: the channel's pilot when that locks, seen at now_ms.
-constexpr double kHdzCapture = 0.03;  // s
+constexpr double kHdzCapture = 0.20;  // s: lets every supported HDZero mode settle and deliver a frame
 std::optional<Pilot> try_hdz(const HdzTry &t, const std::vector<std::complex<float>> &x, double centre_hz,
                              int64_t now_ms, std::vector<uint8_t> *snapshot = nullptr);
 
