@@ -174,4 +174,15 @@ class ChannelRecommendationTest {
         assertNotNull(noisyScore)
         assertTrue(noisyScore!! > quietScore!!)
     }
+
+    @Test
+    fun missingGuardBinsAtSweepEdgeDoNotMakeChannelLookCleaner() {
+        // Both channels see the same flat in-band power. The upper-edge channel has only
+        // half of its guard band in the sweep; missing bins must not be treated as zero power.
+        val interior = ChannelRecommendation.score(spectrum(), centreMhz = 5769.0, widthMhz = 20.0)
+        val edge = ChannelRecommendation.score(spectrum(), centreMhz = 5945.0, widthMhz = 20.0)
+        assertNotNull(interior)
+        assertNotNull(edge)
+        assertEquals(interior!!, edge!!, 0.0001)
+    }
 }
