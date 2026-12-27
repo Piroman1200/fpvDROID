@@ -1,11 +1,13 @@
 package com.fpvdroid.app
 
-import kotlin.math.pow
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.log10
+import kotlin.math.pow
 
 /**
- * A recommendation derived from a completed/partial spectrum sweep. The score is relative to the measured noise
- * floor: lower is cleaner. It evaluates the full occupied channel bandwidth, not only its centre frequency.
+ * A recommendation derived from a recent spectrum sweep. Lower scores are cleaner; the score combines
+ * measured noise, occupied-channel interference and conservative IMD collision estimates.
  */
 internal data class ChannelRecommendation(
     val channel: Channel,
@@ -18,39 +20,56 @@ internal data class ChannelRecommendation(
         private const val GUARD_BAND_MHZ = 5.0
         private const val HYSTERESIS_DB = 2.0
         private const val MAX_INTERFERENCE_PENALTY_DB = 36.0
+        // IMD is a planning hazard, not measured broadband noise. Keep it below direct co-channel occupancy,
+        // but high enough that a modest noise-floor difference cannot attract the recommendation into a collision.
+        private const val IMD_PENALTY_DB = 18.0
+        private const val OCCUPIED_PENALTY_DB = 30.0
+
+        private data class VideoPilot(val centreMhz: Double, val widthMhz: Double) {
+            val loMhz get() = centreMhz - widthMhz / 2.0
+            val hiMhz get() = centreMhz + widthMhz / 2.0
+        }
 
         fun best(spectrum: Spectrum?, hdzero: Boolean, previous: ChannelRecommendation? = null): ChannelRecommendation? {
             if (spectrum == null || spectrum.empty || spectrum.binMhz <= 0.0) return null
             val candidates = if (hdzero) {
-                HdzBand.entries.flatMap { hdzBand ->
-                    hdzBand.channels.map { channel -> channel.band to channel }
-                }
+                HdzBand.entries.flatMap { band -> band.channels.map { it.band to it } }
             } else {
-                Channels.bands.flatMap { (candidateBand, _) ->
-                    Channels.of(candidateBand).map { channel -> candidateBand to channel }
-                }
+                Channels.bands.flatMap { (band, _) -> Channels.of(band).map { band to it } }
             }
-            val ranked = candidates.mapNotNull { (candidateBand, channel) ->
-                // Use the wider HDZero occupied bandwidth as the conservative case: a channel that is
-                // clean for 27 MHz is also safe for the narrower 540p mode.
+            val ranked = candidates.mapNotNull { (band, channel) ->
                 val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
-                val score = score(spectrum, channel.mhz.toDouble(), width) ?: return@mapNotNull null
-                ChannelRecommendation(channel, candidateBand, score)
+                val value = score(spectrum, channel.mhz.toDouble(), width) ?: return@mapNotNull null
+                ChannelRecommendation(channel, band, value)
             }.sortedWith(compareBy<ChannelRecommendation> { it.scoreDb }
-                // On an otherwise quiet spectrum prefer the commonly used Raceband/Fatshark channels,
-                // rather than always selecting the lowest-frequency E-band candidate.
                 .thenBy { bandPriority(it.band) }
                 .thenBy { it.channel.mhz })
-            val best = ranked.firstOrNull() ?: return null
+            val cleanest = ranked.firstOrNull() ?: return null
+
+            // With active pilots, measurements commonly differ by fractions of a dB between sweeps.
+            // Treat candidates within the hysteresis window as equivalent and maximize RF clearance.
+            val pilots = videoPilots(spectrum)
+            val preferred = if (pilots.isEmpty()) cleanest else {
+                ranked.asSequence()
+                    .filter { it.scoreDb <= cleanest.scoreDb + HYSTERESIS_DB }
+                    .maxWithOrNull(compareBy<ChannelRecommendation> { clearance(it.channel.mhz.toDouble(), if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ, pilots) }
+                        .thenByDescending { -it.scoreDb }
+                        .thenBy { -bandPriority(it.band) }
+                        .thenBy { -it.channel.mhz }) ?: cleanest
+            }
+
             val old = previous?.let { prior ->
                 ranked.firstOrNull { it.channel == prior.channel && it.band == prior.band }
             }
-            // Avoid changing the displayed recommendation for insignificant sweep-to-sweep noise.
-            return if (old != null && best !== old && best.scoreDb > old.scoreDb - HYSTERESIS_DB) old else best
+            // Keep the previous choice unless the new preferred choice improves its score by a full hysteresis window.
+            return if (old != null && old !== preferred &&
+                preferred.scoreDb > old.scoreDb - HYSTERESIS_DB) old else preferred
         }
 
-        /** Null means the sweep has not measured enough of this channel to make a defensible recommendation. */
+        /** Null means the sweep did not measure the complete occupied channel width. */
         internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? {
+            if (!centreMhz.isFinite() || !widthMhz.isFinite() || widthMhz <= 0.0 ||
+                !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0) return null
             val lo = centreMhz - widthMhz / 2.0
             val hi = centreMhz + widthMhz / 2.0
             var corePower = 0.0
@@ -71,28 +90,21 @@ internal data class ChannelRecommendation(
                         if (firstCoreIndex < 0) firstCoreIndex = i
                         lastCoreIndex = i
                     }
-                    frequency >= lo - GUARD_BAND_MHZ && frequency < lo ||
-                        frequency > hi && frequency <= hi + GUARD_BAND_MHZ -> {
+                    (frequency >= lo - GUARD_BAND_MHZ && frequency < lo) ||
+                        (frequency > hi && frequency <= hi + GUARD_BAND_MHZ) -> {
                         guardPower += power
                         guardCount++
                     }
                 }
             }
-            // A count alone can accept a one-sided or internally gapped sweep. Require measured bins to
-            // reach both occupied-band edges (within half a bin) and form one uninterrupted run.
             if (firstCoreIndex < 0 || coreCount != lastCoreIndex - firstCoreIndex + 1) return null
             val firstCoreMhz = spectrum.firstMhz + firstCoreIndex * spectrum.binMhz
             val lastCoreMhz = spectrum.firstMhz + lastCoreIndex * spectrum.binMhz
             val halfBin = spectrum.binMhz / 2.0
             if (firstCoreMhz > lo + halfBin + 1e-9 || lastCoreMhz < hi - halfBin - 1e-9) return null
 
-            // Average in linear power. Adjacent energy is included at a lower weight to account for
-            // receiver desensitisation without treating it as fully in-channel interference.
             val meanPower = corePower / coreCount
-            // A sweep edge can leave part (or all) of the guard band unmeasured. Treat missing
-            // guard bins as having the channel's own average power, rather than zero: otherwise
-            // edge channels get an artificial scoring advantage simply because fewer bins exist.
-            val expectedGuardCount = 2 * kotlin.math.ceil(GUARD_BAND_MHZ / spectrum.binMhz).toInt()
+            val expectedGuardCount = 2 * ceil(GUARD_BAND_MHZ / spectrum.binMhz).toInt()
             val missingGuardCount = (expectedGuardCount - guardCount).coerceAtLeast(0)
             val adjacentPower = (guardPower + missingGuardCount * meanPower) /
                 (guardCount + missingGuardCount).coerceAtLeast(1)
@@ -102,8 +114,6 @@ internal data class ChannelRecommendation(
             for (signal in spectrum.signals) {
                 val overlap = overlapFraction(lo - GUARD_BAND_MHZ, hi + GUARD_BAND_MHZ, signal.loMhz, signal.hiMhz)
                 if (overlap <= 0.0) continue
-                // Active video and active Wi-Fi occupy airtime continuously. Idle Wi-Fi is only beacon
-                // activity, but receives a smaller non-zero penalty because it may become busy at any time.
                 val weight = when {
                     signal.kind == SignalKind.WIFI && !signal.active -> 4.0
                     signal.kind == SignalKind.WIFI -> 20.0
@@ -113,20 +123,95 @@ internal data class ChannelRecommendation(
                 penalty += weight * overlap
             }
 
-            // Add carriers not already represented by a recognised signal span. This covers unclassified
-            // transmitters while avoiding double-counting the radio's carrier and signal descriptions.
             for (carrier in spectrum.carriers) {
+                if (carrier.kind == SignalKind.WIFI) continue
                 val half = (carrier.widthMhz.takeIf { it > 0.0 } ?: 10.0) / 2.0
                 val carrierLo = carrier.mhz - half
                 val carrierHi = carrier.mhz + half
-                if (spectrum.signals.any { overlapFraction(carrierLo, carrierHi, it.loMhz, it.hiMhz) > 0.5 }) continue
+                // Only an active recognized signal represents this carrier. An inactive/stale signal must
+                // not suppress a carrier that is currently visible in the sweep.
+                if (spectrum.signals.any {
+                    it.active && overlapFraction(carrierLo, carrierHi, it.loMhz, it.hiMhz) > 0.5
+                }) continue
                 val overlap = overlapFraction(lo - GUARD_BAND_MHZ, hi + GUARD_BAND_MHZ, carrierLo, carrierHi)
                 if (overlap > 0.0) {
                     val strength = (carrier.snrDb.toDouble() / 30.0).coerceIn(0.15, 1.0)
                     penalty += 14.0 * overlap * strength
                 }
             }
+
+            val pilots = videoPilots(spectrum)
+            if (pilots.any { rangesOverlap(lo, hi, it.loMhz, it.hiMhz) }) {
+                penalty += OCCUPIED_PENALTY_DB
+            }
+            if (completesImd(centreMhz, widthMhz, pilots)) {
+                penalty += IMD_PENALTY_DB
+            }
             return noiseScore + penalty.coerceAtMost(MAX_INTERFERENCE_PENALTY_DB)
+        }
+
+        /** Active non-Wi-Fi signal spans plus non-Wi-Fi carriers not represented by those spans. */
+        private fun videoPilots(spectrum: Spectrum): List<VideoPilot> {
+            val activeSignals = spectrum.signals.filter {
+                it.active && it.kind != SignalKind.WIFI && it.hiMhz > it.loMhz
+            }.map { VideoPilot((it.loMhz + it.hiMhz) / 2.0, it.hiMhz - it.loMhz) }
+            val carriers = spectrum.carriers.filter { carrier ->
+                carrier.kind != SignalKind.WIFI &&
+                    carrier.widthMhz > 0.0 &&
+                    spectrum.signals.none {
+                        it.active && it.kind != SignalKind.WIFI &&
+                            carrier.mhz >= it.loMhz && carrier.mhz <= it.hiMhz
+                    }
+            }.map { VideoPilot(it.mhz, it.widthMhz) }
+            return activeSignals + carriers
+        }
+
+        /**
+         * Detect third-order products involving the candidate. Existing pilot pairs can place a product
+         * inside the candidate; mixing the candidate with a pilot can also place a product inside another
+         * active pilot. Victim occupied bandwidths, rather than a single centre-frequency tolerance,
+         * determine whether the product collides.
+         */
+        private fun completesImd(candidateMhz: Double, candidateWidthMhz: Double, pilots: List<VideoPilot>): Boolean {
+            if (pilots.size < 2) return false
+            val candidateHalf = candidateWidthMhz / 2.0
+            for (i in pilots.indices) {
+                for (j in i + 1 until pilots.size) {
+                    val a = pilots[i].centreMhz
+                    val b = pilots[j].centreMhz
+                    // Existing transmitters' 2*f1-f2 products fall into the proposed channel.
+                    if (abs(2.0 * a - b - candidateMhz) <= candidateHalf ||
+                        abs(2.0 * b - a - candidateMhz) <= candidateHalf) return true
+                }
+            }
+            for (pilot in pilots) {
+                val a = pilot.centreMhz
+                // Candidate/pilot mixing products fall into any active pilot's occupied bandwidth.
+                val products = doubleArrayOf(2.0 * candidateMhz - a, 2.0 * a - candidateMhz)
+                if (products.any { product ->
+                    pilots.any { victim -> product >= victim.loMhz && product <= victim.hiMhz }
+                }) return true
+            }
+            return false
+        }
+
+        private fun clearance(candidateMhz: Double, candidateWidthMhz: Double, pilots: List<VideoPilot>): Double {
+            val half = candidateWidthMhz / 2.0
+            return pilots.minOfOrNull { pilot ->
+                when {
+                    candidateMhz + half < pilot.loMhz -> pilot.loMhz - (candidateMhz + half)
+                    candidateMhz - half > pilot.hiMhz -> (candidateMhz - half) - pilot.hiMhz
+                    else -> 0.0
+                }
+            } ?: Double.POSITIVE_INFINITY
+        }
+
+        private fun rangesOverlap(aLo: Double, aHi: Double, bLo: Double, bHi: Double) =
+            minOf(aHi, bHi) > maxOf(aLo, bLo)
+
+        private fun overlapFraction(aLo: Double, aHi: Double, bLo: Double, bHi: Double): Double {
+            val overlap = (minOf(aHi, bHi) - maxOf(aLo, bLo)).coerceAtLeast(0.0)
+            return overlap / (aHi - aLo).coerceAtLeast(1e-9)
         }
 
         private fun bandPriority(band: Char): Int = when (band) {
@@ -137,11 +222,6 @@ internal data class ChannelRecommendation(
             'E' -> 4
             'L' -> 5
             else -> 6
-        }
-
-        private fun overlapFraction(aLo: Double, aHi: Double, bLo: Double, bHi: Double): Double {
-            val overlap = (minOf(aHi, bHi) - maxOf(aLo, bLo)).coerceAtLeast(0.0)
-            return overlap / (aHi - aLo).coerceAtLeast(1e-9)
         }
     }
 }
