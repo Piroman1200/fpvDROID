@@ -700,7 +700,7 @@ void Radio::scan_step_done() {
   const bool done = _steps.done();
   if (!scan_progress(found) || !done) return;
   // the plan done: its last part, then the end
-  const bool more = _superspeed ? start_tries(hdz_scan_tries(), 1, kHdzCapture)
+  const bool more = _superspeed ? start_tries(hdz_scan_tries(), 1, kHdzLockCapture)
                                 : start_tries(folded_scan_tries(), kFoldedSel, kCapture);
   if (!more) finish_scan();
 }
@@ -757,9 +757,17 @@ void Radio::handle_scan_try(Bank &b) {
   const ScanTry &tried = _tries[_steps.at()];
   const double centre = _steps.centre_hz();
   const std::vector<cf> x = _steps.iq();
-  next_step();  // the chip settles on the next one while this one is looked at
   std::vector<Pilot> found;
-  if (const std::optional<Pilot> p = tried.look(x, centre)) found.push_back(*p);
+  if (const std::optional<Pilot> p = tried.look(x, centre)) {
+    // A decoder can lock before its first complete frame. Spend the longer capture only on that case:
+    // unlocked channels keep the short scan time, and 720p60 can finish without an extension.
+    if (tried.extend_for_picture && !p->pic && _steps.need() < static_cast<size_t>(kHdzCapture * kFs)) {
+      _steps.want(static_cast<size_t>(kHdzCapture * kFs));
+      return;
+    }
+    found.push_back(*p);
+  }
+  next_step();  // the chip settles on the next one while this one is looked at
   if (scan_progress(found) && _steps.done()) finish_scan();
 }
 
