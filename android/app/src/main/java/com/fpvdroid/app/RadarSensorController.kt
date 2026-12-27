@@ -88,7 +88,10 @@ class RadarSensorController(
 
     override fun onLocationChanged(location: Location) {
         if (!active) return
-        if (!location.hasAccuracy() || location.accuracy <= MAX_LOCATION_ACCURACY_M) {
+        // A missing accuracy estimate is not evidence of a good fix. Keep the last
+        // accepted location and let its normal age limit expire instead of replacing
+        // it with an unqualified or inaccurate sample.
+        if (location.hasAccuracy() && location.accuracy <= MAX_LOCATION_ACCURACY_M) {
             phoneLocation = location
         }
         publish()
