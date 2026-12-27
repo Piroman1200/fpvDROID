@@ -136,10 +136,12 @@ class ChannelSwitchTransactionTest {
         val tx = ChannelSwitchTransaction(control)
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
         tx.update(videoLocked = false, nowMs = 100)
-        tx.update(videoLocked = false, nowMs = 2100)
+        tx.update(videoLocked = false, nowMs = 220)
+        tx.update(videoLocked = false, nowMs = 2220)
         val failed = tx.state as ChannelSwitchState.Failed
         assertFalse(failed.rollbackCommandsAccepted)
-        assertEquals(listOf(target, original), control.receiverTunes)
+        assertEquals(listOf(target, original), control.receiverTuneAttempts)
+        assertEquals(listOf(target), control.receiverTunes)
         assertEquals(listOf(target, original), control.vtxCommands)
     }
     @Test
@@ -208,8 +210,9 @@ class ChannelSwitchTransactionTest {
         val tx = ChannelSwitchTransaction(control)
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
         tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
 
-        tx.update(videoLocked = true, nowMs = 2101)
+        tx.update(videoLocked = true, nowMs = 2221)
 
         assertEquals(listOf(target, original), control.receiverTuneAttempts)
         assertEquals(listOf(target, original), control.vtxCommands)
@@ -222,8 +225,9 @@ class ChannelSwitchTransactionTest {
         val tx = ChannelSwitchTransaction(control)
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
         tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
 
-        tx.update(videoLocked = true, nowMs = 2100)
+        tx.update(videoLocked = true, nowMs = 2220)
 
         assertEquals(ChannelSwitchState.Complete(target), tx.state)
         assertEquals(listOf(target), control.vtxCommands)
