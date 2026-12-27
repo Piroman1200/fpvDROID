@@ -12,7 +12,6 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
 
 /**
  * Lifecycle-bound phone location/orientation adapter for RadarGeometry.
@@ -44,9 +43,9 @@ class RadarSensorController(
 
     fun start(): Boolean {
         if (active) return true
-        val fine = ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        val fine = appContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        val coarse = appContext.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (!fine && !coarse) {
             onGuidance(null)
