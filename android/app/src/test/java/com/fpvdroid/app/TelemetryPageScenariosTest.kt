@@ -67,7 +67,7 @@ class TelemetryPageScenariosTest : MenuScenarioSteps() {
 
         click(control(R.string.telemetry_backpack_port))
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-        val input = viewsIn(dialog.window.decorView).filterIsInstance<android.widget.EditText>().single()
+        val input = viewsIn(requireNotNull(dialog.window).decorView).filterIsInstance<android.widget.EditText>().single()
         input.setText("14600")
         dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
         settle()
