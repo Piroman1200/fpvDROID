@@ -953,13 +953,13 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         // Analog and HDZero have different occupied widths and candidate sets; never carry hysteresis across systems.
         if (recommendationHdz != s.hdzero) {
             recommendation = null
-            recommendationSweepCount = -1
+            recommendationSpectrumStamp = null
             recommendationHdz = s.hdzero
         }
         val measured = st.spectrum?.takeIf { it.sweeps > 0 && !it.empty }
         if (!s.recommendBestChannel || !st.radioReady || measured == null) {
             recommendation = null
-            recommendationSweepCount = -1
+            recommendationSpectrumStamp = null
         } else {
             val stamp = spectrumStamp(measured)
             if (recommendationSpectrumStamp != stamp || recommendationRegionUsed != s.recommendationRegion) {
