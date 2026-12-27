@@ -206,4 +206,80 @@ class ChannelRecommendationTest {
         assertEquals(interior!!, edge!!, 0.0001)
         assertEquals(interior, noGuard!!, 0.0001)
     }
-}
+
+
+    @Test
+    fun existingPilotPairImdProductInsideCandidateBandwidthIsPenalized() {
+        val active = listOf(5658, 5732)
+        val measured = spectrum(signals = active.map {
+            Signal(it - 10.0, it + 10.0, SignalKind.DIGITAL, "Pilot")
+        })
+        // 2 * 5732 - 5658 = 5806 MHz.
+        val collided = ChannelRecommendation.score(measured, 5806.0, 20.0)!!
+        val clear = ChannelRecommendation.score(spectrum(signals = measured.signals), 5870.0, 20.0)!!
+        assertTrue(collided > clear)
+    }
+
+    @Test
+    fun candidateMixingProductInsideAnotherPilotsOccupiedBandwidthIsPenalized() {
+        val active = listOf(5732, 5843)
+        val measured = spectrum(signals = active.map {
+            Signal(it - 10.0, it + 10.0, SignalKind.DIGITAL, "Pilot")
+        })
+        // 2 * 5789 - 5843 = 5735 MHz, inside the 5732 MHz pilot.
+        val collided = ChannelRecommendation.score(measured, 5789.0, 20.0)!!
+        val clear = ChannelRecommendation.score(spectrum(signals = measured.signals), 5800.0, 20.0)!!
+        assertTrue(collided > clear)
+    }
+
+    @Test
+    fun inactiveSignalDoesNotBecomeAnImdPilot() {
+        val active = listOf(5658, 5732).map {
+            Signal(it - 10.0, it + 10.0, SignalKind.DIGITAL, "Active")
+        }
+        val inactive = Signal(5796.0, 5816.0, SignalKind.DIGITAL, "Inactive", active = false)
+        // 2 * 5806 - 5732 = 5880 MHz. The inactive transmitter must not create this product.
+        val baseline = ChannelRecommendation.score(spectrum(signals = active), 5880.0, 20.0)!!
+        val withInactive = ChannelRecommendation.score(spectrum(signals = active + inactive), 5880.0, 20.0)!!
+        assertEquals(baseline, withInactive, 0.0001)
+    }
+
+    @Test
+    fun wifiIsNotTreatedAsAnImdPilot() {
+        val active = listOf(5658, 5732).map {
+            Signal(it - 10.0, it + 10.0, SignalKind.DIGITAL, "Video")
+        }
+        val wifi = Signal(5796.0, 5816.0, SignalKind.WIFI, "Wi-Fi", active = true)
+        val baseline = ChannelRecommendation.score(spectrum(signals = active), 5880.0, 20.0)!!
+        val withWifi = ChannelRecommendation.score(spectrum(signals = active + wifi), 5880.0, 20.0)!!
+        assertEquals(baseline, withWifi, 0.0001)
+    }
+
+    @Test
+    fun analogCarrierCentresParticipateInImdDetection() {
+        val carriers = listOf(
+            Carrier(5658.0, 20.0, 30f),
+            Carrier(5732.0, 20.0, 30f),
+        )
+        val withPilots = ChannelRecommendation.score(spectrum(carriers = carriers), 5806.0, 20.0)!!
+        val withoutPilots = ChannelRecommendation.score(spectrum(), 5806.0, 20.0)!!
+        assertTrue(withPilots > withoutPilots)
+    }
+
+    @Test
+    fun recommendationRemainsStableAcrossSmallNoiseChangesWithActivePilots() {
+        val pilots = listOf(5658, 5732, 5843).map {
+            Signal(it - 10.0, it + 10.0, SignalKind.DIGITAL, "Pilot")
+        }
+        val firstBins = FloatArray(321) { i -> if (i % 7 == 0) 0.15f else 0f }
+        val secondBins = FloatArray(321) { i -> if (i % 7 == 0) 0.25f else 0f }
+        val first = ChannelRecommendation.best(spectrum(signals = pilots, db = firstBins), hdzero = false)
+        assertNotNull(first)
+        val second = ChannelRecommendation.best(
+            spectrum(signals = pilots, db = secondBins),
+            hdzero = false,
+            previous = first,
+        )
+        assertEquals(first!!.channel, second?.channel)
+        assertEquals(first.band, second?.band)
+    }\n}\n
