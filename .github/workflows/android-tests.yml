@@ -54,7 +54,10 @@ jobs:
         if: failure()
         run: |
           if [ -d android/app/build/test-results/testDebugUnitTest ]; then
-            find android/app/build/test-results/testDebugUnitTest -type f -name "*.xml" -print -exec sed -n "1,240p" {} \\\;
+            while IFS= read -r report; do
+              echo "===== $report ====="
+              sed -n "1,240p" "$report"
+            done < <(find android/app/build/test-results/testDebugUnitTest -type f -name "*.xml")
           else
             echo "No Gradle unit-test XML reports were produced."
           fi
