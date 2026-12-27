@@ -697,6 +697,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         // the Spectrum tab was waiting for starts now
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
             noVideoFound = found.isEmpty()
+            // The scan has populated the radio's measured band map. Keep that data for channel
+            // recommendations even when the user never opened the Spectrum tab.
+            spectrum()
             if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
             if (sweepWanted()) startSweep()
         }
