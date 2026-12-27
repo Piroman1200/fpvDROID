@@ -83,9 +83,9 @@ class ChannelSwitchTransactionTest {
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
         tx.update(videoLocked = false, nowMs = 100)
         assertEquals(listOf(target), control.receiverTunes)
-        tx.update(videoLocked = false, nowMs = 2099)
+        tx.update(videoLocked = false, nowMs = 2219)
         assertTrue(tx.isBusy)
-        tx.update(videoLocked = false, nowMs = 2100)
+        tx.update(videoLocked = false, nowMs = 2220)
         assertEquals(listOf(target, original), control.receiverTuneAttempts)
         assertEquals(listOf(target), control.receiverTunes)
         assertEquals(listOf(target, original), control.vtxCommands)
@@ -143,12 +143,29 @@ class ChannelSwitchTransactionTest {
         assertEquals(listOf(target, original), control.vtxCommands)
     }
     @Test
-    fun signalDropAtTheTwoSecondDeadlineIsAccepted() {
+    fun unconfirmedSignalDropAtTheTwoSecondDeadlineRollsBack() {
         val control = FakeControl(original)
         val tx = ChannelSwitchTransaction(control)
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
 
         tx.update(videoLocked = false, nowMs = 2000)
+
+        assertTrue(control.receiverTuneAttempts.isEmpty())
+        assertEquals(listOf(target, original), control.vtxCommands)
+        assertTrue(tx.state is ChannelSwitchState.Failed)
+    }
+
+    @Test
+    fun transientVideoDropIsIgnoredUntilLossIsStable() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = true, nowMs = 150)
+        assertTrue(control.receiverTuneAttempts.isEmpty())
+        tx.update(videoLocked = false, nowMs = 200)
+        tx.update(videoLocked = false, nowMs = 320)
 
         assertEquals(listOf(target), control.receiverTunes)
         assertTrue(tx.state is ChannelSwitchState.WaitingForVideo)
