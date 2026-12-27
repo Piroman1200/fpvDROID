@@ -91,7 +91,7 @@ class RadarSensorController(
         // A missing accuracy estimate is not evidence of a good fix. Keep the last
         // accepted location and let its normal age limit expire instead of replacing
         // it with an unqualified or inaccurate sample.
-        if (location.hasAccuracy() && location.accuracy <= MAX_LOCATION_ACCURACY_M) {
+        if (acceptsLocationAccuracy(location.hasAccuracy(), location.accuracy)) {
             phoneLocation = location
         }
         publish()
@@ -151,6 +151,9 @@ class RadarSensorController(
     }
 
     companion object {
+        internal fun acceptsLocationAccuracy(hasAccuracy: Boolean, accuracyMeters: Float): Boolean =
+            hasAccuracy && accuracyMeters.isFinite() && accuracyMeters in 0f..MAX_LOCATION_ACCURACY_M
+
         private const val LOCATION_INTERVAL_MS = 1000L
         private const val LOCATION_MIN_DISTANCE_M = 2f
         private const val MAX_LOCATION_ACCURACY_M = 50f
