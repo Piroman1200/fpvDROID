@@ -36,22 +36,43 @@ class CrsfTelemetryParserTest {
 
     @Test
     fun decodesVarioBarometerAndAirspeed() {
-        val vario = frame(0x07, byteArrayOf(0x2A, 0xF8.toByte(), 0x00, 0xFA.toByte()))
-        val barometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64))
+        val vario = frame(0x07, byteArrayOf(0x00, 0xFA.toByte())) // +250 cm/s
+        val barometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0xFF.toByte(), 0x83.toByte()))
         val airspeed = frame(0x0A, byteArrayOf(0x00, 0x7B))
         val samples = CrsfTelemetryParser.parseDatagram(vario + barometer + airspeed)
 
         assertEquals(3, samples.size)
-        assertEquals("100.0", samples[0].fields.first { it.id == "vario.altitude" }.value)
-        assertEquals("2.50", samples[0].fields.first { it.id == "vario.vertical_speed" }.value)
-        assertEquals("100.0", samples[1].fields.single().value)
+        assertEquals("2.50", samples[0].fields.single().value)
+        assertEquals("100.0", samples[1].fields.first { it.id == "barometer.altitude" }.value)
+        assertEquals("-1.25", samples[1].fields.first { it.id == "barometer.vertical_speed" }.value)
         assertEquals("12.3", samples[2].fields.single().value)
     }
 
     @Test
-    fun rejectsTruncatedVarioAndBarometerFrames() {
-        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0, 1, 0))).isEmpty())
+    fun decodesRpmTemperatureAndCellVoltageFrames() {
+        val rpm = frame(0x0C, byteArrayOf(0, 0x00, 0x27, 0x10, 0xFF.toByte(), 0xFF.toByte(), 0x9C.toByte()))
+        val temperature = frame(0x0D, byteArrayOf(0, 0x00, 0xFA.toByte(), 0xFF.toByte(), 0xCE.toByte()))
+        val cells = frame(0x0E, byteArrayOf(0, 0x0F, 0x0A, 0x0E, 0xA6.toByte()))
+        val samples = CrsfTelemetryParser.parseDatagram(rpm + temperature + cells)
+
+        assertEquals(3, samples.size)
+        assertEquals("10000", samples[0].fields.first { it.id == "rpm.source0.motor1" }.value)
+        assertEquals("-100", samples[0].fields.first { it.id == "rpm.source0.motor2" }.value)
+        assertEquals("25.0", samples[1].fields.first { it.id == "temperature.source0.sensor1" }.value)
+        assertEquals("-5.0", samples[1].fields.first { it.id == "temperature.source0.sensor2" }.value)
+        assertEquals("3.850", samples[2].fields.first { it.id == "battery.source0.cell1" }.value)
+        assertEquals("3.750", samples[2].fields.first { it.id == "battery.source0.cell2" }.value)
+    }
+
+    @Test
+    fun rejectsMalformedVariableLengthAndTruncatedSensorFrames() {
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0, 1, 2))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0, 1, 2))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0C, byteArrayOf(0, 1, 2, 3, 4))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0D, byteArrayOf(0, 1, 2))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0E, byteArrayOf(0, 1, 2))).isEmpty())
     }
 
     @Test
