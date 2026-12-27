@@ -1,6 +1,5 @@
 package com.fpvdroid.app
 
-import android.graphics.Color
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -21,26 +20,20 @@ internal class BandPickers(private val head: LinearLayout, private val s: Settin
 
     private val analogFrame = recommendationFrame(analog)
     private val hdzFrame = recommendationFrame(hdz)
-    private val analogOutline = rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f))
-    private val hdzOutline = rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f))
 
     init {
         head.addView(analogFrame, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
         head.addView(hdzFrame, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
     }
 
-    /** Highlight only the picker containing the recommended band, not the entire selector unconditionally. */
+    /** Mark the exact recommended segment, even when it differs from the currently selected band. */
     fun recommend(system: ChannelSystem, band: Char?) {
-        val analogBest = system == ChannelSystem.ANALOG && band != null && band == s.band
-        val hdzBest = system == ChannelSystem.HDZERO && band != null && HdzBand.of(band) == HdzBand.of(s.band)
-        val analogBackground = if (analogBest) analogOutline else null
-        val hdzBackground = if (hdzBest) hdzOutline else null
-        if (analogFrame.background !== analogBackground) analogFrame.background = analogBackground
-        if (hdzFrame.background !== hdzBackground) hdzFrame.background = hdzBackground
+        analog.recommended = if (system == ChannelSystem.ANALOG && band != null) Channels.indexOf(band) else null
+        hdz.recommended = if (system == ChannelSystem.HDZERO && band != null) HdzBand.of(band).ordinal else null
     }
 
     private fun recommendationFrame(child: View) = FrameLayout(head.context).apply {
-        // Keep the child the same height as the other system picker; only inset horizontally for the outline.
+        // Keep the child the same height and width as the other system picker.
         setPadding(head.dpi(2f), 0, head.dpi(2f), 0)
         addView(child, FrameLayout.LayoutParams(-1, -1))
     }
