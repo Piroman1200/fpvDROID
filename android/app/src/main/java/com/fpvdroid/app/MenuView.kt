@@ -651,15 +651,19 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             val ch = list.getOrNull(i)
             tile.channel = ch
             tile.chosen = ch?.mhz == s.channelMhz
-            tile.recommended = ch != null && recommendation?.let {
-                (if (s.hdzero) HdzBand.of(it.band) == HdzBand.of(s.band) else it.band == s.band) && it.channel == ch
-            } == true
+            tile.recommended = ch != null && isRecommended(ch)
             tile.bars = ch?.let { barsOn(it) } ?: 0
         }
         // a row with no channel goes, and the rows left share the height (onMeasure)
         for ((r, row) in tileRows.withIndex()) row.visibility = if (r * TILES_PER_ROW < list.size) View.VISIBLE else View.GONE
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
         spectrumPage.sync()
+    }
+
+    private fun isRecommended(ch: Channel): Boolean {
+        val best = recommendation ?: return false
+        return (if (s.hdzero) HdzBand.of(best.band) == HdzBand.of(s.band) else best.band == s.band) &&
+            best.channel == ch
     }
 
     private fun barsOn(ch: Channel): Int {
@@ -912,9 +916,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         bestChannelText.sayOrGo(recommendation?.let { str(R.string.best_channel, it.channel.name, it.band.toString()) })
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
         for (tile in tiles) {
-            tile.recommended = tile.channel != null && recommendation?.let {
-                (if (s.hdzero) HdzBand.of(it.band) == HdzBand.of(s.band) else it.band == s.band) && it.channel == tile.channel
-            } == true
+            tile.recommended = tile.channel?.let(::isRecommended) == true
         }
         scanText.sayOrGo(when {
             st.scanning -> str(R.string.scan_progress, st.scanStep, st.scanSteps)
