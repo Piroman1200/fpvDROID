@@ -338,7 +338,7 @@ class ChannelRecommendationTest {
     fun equalClearanceCandidatesPreferTheQuieterChannel() {
         val bins = FloatArray(321) { i ->
             val mhz = 5635 + i
-            if (mhz in 5715..5735) 3f else 0f
+            if (mhz in 5715..5735) 1f else 0f
         }
         val measured = spectrum(
             signals = listOf(Signal(5785.5, 5805.5, SignalKind.DIGITAL, "Middle pilot")),
