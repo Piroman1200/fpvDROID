@@ -107,6 +107,20 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun adjacentVideoJustOutsideOccupiedWidthStillPenalizesTheChannel() {
+        val clean = ChannelRecommendation.score(spectrum(), centreMhz = 5769.0, widthMhz = 20.0)
+        // The transmitter begins 1 MHz beyond the occupied channel, inside the 5 MHz guard margin.
+        val adjacent = ChannelRecommendation.score(
+            spectrum(signals = listOf(Signal(5780.0, 5790.0, SignalKind.DIGITAL, "Adjacent video"))),
+            centreMhz = 5769.0,
+            widthMhz = 20.0,
+        )
+        assertNotNull(clean)
+        assertNotNull(adjacent)
+        assertTrue(adjacent!! > clean!!)
+    }
+
+    @Test
     fun missingSpectrumCoverageDoesNotProduceAGuess() {
         val short = spectrum(db = FloatArray(4))
         assertTrue(ChannelRecommendation.best(short, hdzero = false) == null)
