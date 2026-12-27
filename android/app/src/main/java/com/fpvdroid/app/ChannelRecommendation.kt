@@ -197,35 +197,27 @@ internal data class ChannelRecommendation(
          */
         private fun completesImd(candidateMhz: Double, candidateWidthMhz: Double, pilots: List<VideoPilot>): Boolean {
             if (pilots.size < 2) return false
-            val candidateLo = candidateMhz - candidateWidthMhz / 2.0
-            val candidateHi = candidateMhz + candidateWidthMhz / 2.0
+            val candidateHalf = candidateWidthMhz / 2.0
+            val candidateLo = candidateMhz - candidateHalf
+            val candidateHi = candidateMhz + candidateHalf
 
-            // A third-order product has its own occupied bandwidth. For 2*f1-f2, the
-            // resulting interval is [2*f1.low-f2.high, 2*f1.high-f2.low].
+            // The product is treated as a narrow intermodulation spur; test its centre against
+            // the full occupied bandwidth of the candidate or victim pilot.
             for (i in pilots.indices) {
-                for (j in pilots.indices) {
-                    if (i == j) continue
-                    val first = pilots[i]
-                    val second = pilots[j]
-                    val productLo = 2.0 * first.loMhz - second.hiMhz
-                    val productHi = 2.0 * first.hiMhz - second.loMhz
-                    if (rangesOverlap(productLo, productHi, candidateLo, candidateHi)) return true
+                for (j in i + 1 until pilots.size) {
+                    val a = pilots[i].centreMhz
+                    val b = pilots[j].centreMhz
+                    if (2.0 * a - b in candidateLo..candidateHi ||
+                        2.0 * b - a in candidateLo..candidateHi) return true
                 }
             }
 
-            // Products made by the proposed transmitter and an existing pilot must not overlap
-            // any active victim pilot, including the source pilot's neighbouring channels.
+            // Mixing the candidate with an active pilot must not put a product inside any active victim.
             for (pilot in pilots) {
-                val candidateTwiceLo = 2.0 * candidateLo - pilot.hiMhz
-                val candidateTwiceHi = 2.0 * candidateHi - pilot.loMhz
-                if (pilots.any { victim ->
-                    rangesOverlap(candidateTwiceLo, candidateTwiceHi, victim.loMhz, victim.hiMhz)
-                }) return true
-
-                val pilotTwiceLo = 2.0 * pilot.loMhz - candidateHi
-                val pilotTwiceHi = 2.0 * pilot.hiMhz - candidateLo
-                if (pilots.any { victim ->
-                    rangesOverlap(pilotTwiceLo, pilotTwiceHi, victim.loMhz, victim.hiMhz)
+                val a = pilot.centreMhz
+                val products = doubleArrayOf(2.0 * candidateMhz - a, 2.0 * a - candidateMhz)
+                if (products.any { product ->
+                    pilots.any { victim -> product >= victim.loMhz && product <= victim.hiMhz }
                 }) return true
             }
             return false
