@@ -19,7 +19,8 @@ data class RadarGuidance(
 /**
  * Pure radar geometry. [deviceToEnu] is Android's display-remapped rotation matrix. Android's rotation-vector
  * world frame is referenced to magnetic north; [northDeclinationDegrees] converts true-north GPS bearings into
- * that magnetic world frame.
+ * that magnetic world frame. East-positive declination means magnetic north lies east of true north, so it is
+ * subtracted from the true bearing.
  */
 object RadarGeometry {
     private const val EARTH_RADIUS_METERS = 6_371_000.0
@@ -55,12 +56,12 @@ object RadarGeometry {
 
         if (distance < 0.01) return RadarGuidance(0.0, 0f, 0f, maxDotScale, 0f, 1f)
 
-        // Geodesic GPS bearing is true-north referenced; add east-positive declination for Android's magnetic frame.
+        // Geodesic GPS bearing is true-north referenced; subtract east-positive declination for Android's magnetic frame.
         val trueBearing = atan2(
             sin(dLon) * cos(lat2),
             cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon),
         )
-        val magneticBearing = trueBearing + Math.toRadians(northDeclinationDegrees)
+        val magneticBearing = trueBearing - Math.toRadians(northDeclinationDegrees)
         val horizontalUnit = if (horizontalDistance > 0.01) horizontalDistance / distance else 0.0
         val east = sin(magneticBearing) * horizontalUnit
         val north = cos(magneticBearing) * horizontalUnit
