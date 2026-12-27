@@ -104,7 +104,7 @@ std::vector<Radio::ScanTry> Radio::hdz_scan_tries() {
         pilot->pic = std::make_shared<const std::vector<uint8_t>>(std::move(snapshot));
       }
       return pilot;
-    }});
+    }, true});
   return out;
 }
 
