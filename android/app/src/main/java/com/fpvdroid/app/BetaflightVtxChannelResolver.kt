@@ -23,7 +23,7 @@ object BetaflightVtxChannelResolver {
         val bandCount = validBandCount(config) ?: return null
         val channelCount = validChannelCount(config) ?: return null
         if (!config.deviceReady || config.vtxTableAvailable != true) return null
-        if (bands.size != bandCount || bands.map { it.index }.toSet().size != bandCount) return null
+        if (!hasCompleteBandSet(bands, bandCount)) return null
         val band = bands.singleOrNull { it.letter == channel.band } ?: return null
         if (band.index !in 1..bandCount || band.frequenciesMhz.size != channelCount) return null
         val frequency = band.frequencyFor(channel.number) ?: return null
@@ -48,6 +48,9 @@ object BetaflightVtxChannelResolver {
             it.band == band.letter && it.number == config.channelIndex && it.mhz == frequency
         }
     }
+
+    private fun hasCompleteBandSet(bands: List<BetaflightVtxBand>, bandCount: Int): Boolean =
+        bands.size == bandCount && bands.map { it.index }.toSet() == (1..bandCount).toSet()
 
     private fun validBandCount(config: BetaflightVtxConfig) =
         config.bandCount?.takeIf { it in 1..MAX_BANDS }
