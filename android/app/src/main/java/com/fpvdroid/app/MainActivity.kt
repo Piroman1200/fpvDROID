@@ -106,6 +106,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * picked, another tab is opened or the menu is closed. Opening the menu again does not start it by itself.
      */
     private var sweepOn = false
+    /** Last measured spectrum, retained after leaving the Spectrum tab for channel recommendations. */
+    private var lastSpectrum: Spectrum? = null
 
     private lateinit var usbCheck: UsbCheck
     /** Debug: the [soak] test is under way, which goes on with the app away. */
@@ -626,13 +628,14 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val st = base.copy(record = dvr.state, dev = dev.state, usbCheck = usbCheck.state)
         applyView()   // the picture's shape, as the status just said it, on the system picked
         // closed, the menu still shows its status line over the picture
-        menu.render(if (running && menu.showsSpectrum) st.copy(spectrum = spectrum()) else st)
+        menu.render(st.copy(spectrum = if (running && menu.showsSpectrum) spectrum() else lastSpectrum))
     }
 
     /** What the radio has seen of the span the Spectrum tab shows. */
     private fun spectrum(): Spectrum? {
         val (lo, hi) = Plans.of(settings).span
-        return Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
+        Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))?.let { lastSpectrum = it }
+        return lastSpectrum
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
