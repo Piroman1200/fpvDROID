@@ -227,7 +227,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private lateinit var gainDivider: View
     private lateinit var recommendationRegionRow: SettingRow
     private lateinit var recommendationRegionDivider: View
-    private var recommendationSweepCount = -1
+    private var recommendationSpectrumStamp: Int? = null
     private var recommendationRegionUsed: RecommendationRegion? = null
     private val stats = label(ctx, "", 12.5f, Skin.TEXT_2)
     private lateinit var devOptions: DevOptions
@@ -665,6 +665,17 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         spectrumPage.sync()
     }
 
+    /** A cheap content key so polling/rendering does not rerun the channel ranking for unchanged spectrum data. */
+    private fun spectrumStamp(spectrum: Spectrum): Int {
+        var hash = spectrum.firstMhz.hashCode()
+        hash = 31 * hash + spectrum.binMhz.hashCode()
+        hash = 31 * hash + spectrum.sweeps
+        hash = 31 * hash + spectrum.db.contentHashCode()
+        hash = 31 * hash + spectrum.carriers.hashCode()
+        hash = 31 * hash + spectrum.signals.hashCode()
+        return hash
+    }
+
     private fun isRecommended(ch: Channel): Boolean {
         if (!s.recommendBestChannel) return false
         val best = recommendation ?: return false
@@ -833,7 +844,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             Toggle(context, s.recommendBestChannel) { enabled ->
                 s.recommendBestChannel = enabled
                 recommendation = null
-                recommendationSweepCount = -1
+                recommendationSpectrumStamp = null
                 syncChannel()
                 renderBody(state)
             }))
@@ -844,7 +855,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             Segmented(context, RecommendationRegion.entries.map { str(it.label) }, s.recommendationRegion.ordinal) { i ->
                 s.recommendationRegion = RecommendationRegion.entries[i]
                 recommendation = null
-                recommendationSweepCount = -1
+                recommendationSpectrumStamp = null
                 renderBody(state)
             }.sized(dpi(216f)))
         p.addView(recommendationRegionRow)
@@ -949,11 +960,13 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         if (!s.recommendBestChannel || !st.radioReady || measured == null) {
             recommendation = null
             recommendationSweepCount = -1
-        } else if (recommendationSweepCount != measured.sweeps ||
-            recommendationRegionUsed != s.recommendationRegion) {
-            recommendation = ChannelRecommendation.best(measured, s.hdzero, recommendation, s.recommendationRegion)
-            recommendationSweepCount = measured.sweeps
-            recommendationRegionUsed = s.recommendationRegion
+        } else {
+            val stamp = spectrumStamp(measured)
+            if (recommendationSpectrumStamp != stamp || recommendationRegionUsed != s.recommendationRegion) {
+                recommendation = ChannelRecommendation.best(measured, s.hdzero, recommendation, s.recommendationRegion)
+                recommendationSpectrumStamp = stamp
+                recommendationRegionUsed = s.recommendationRegion
+            }
         }
         bestChannelText.sayOrGo(recommendation?.let { str(R.string.best_channel, it.channel.name) })
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
