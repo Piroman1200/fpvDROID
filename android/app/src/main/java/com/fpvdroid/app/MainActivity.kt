@@ -544,10 +544,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                         receivedAtMs = receivedAtMs,
                     )
                 }
-                sample.dronePosition?.let {
-                    dronePosition = it
+                sample.dronePosition?.let { position ->
+                    dronePosition = position
                     dronePositionReceivedAtMs = receivedAtMs
-                    radarController?.updateDrone(it, receivedAtMs)
+                    // UDP samples arrive on the receiver worker. Radar guidance updates
+                    // the overlay, so marshal the controller callback onto the UI thread.
+                    ui.post { radarController?.updateDrone(position, receivedAtMs) }
                 }
             },
             onError = { message -> engine.log("telemetry: $message") },
