@@ -44,16 +44,22 @@ internal data class ChannelRecommendation(
         internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? {
             val lo = centreMhz - widthMhz / 2.0
             val hi = centreMhz + widthMhz / 2.0
-            val samples = spectrum.db.indices.mapNotNull { i ->
-                val f = spectrum.firstMhz + i * spectrum.binMhz
-                spectrum.db[i].takeIf { f >= lo && f <= hi && it.isFinite() }
+            var powerSum = 0.0
+            var sampleCount = 0
+            for (i in spectrum.db.indices) {
+                val frequency = spectrum.firstMhz + i * spectrum.binMhz
+                val value = spectrum.db[i]
+                if (frequency >= lo && frequency <= hi && value.isFinite()) {
+                    powerSum += 10.0.pow(value.toDouble() / 10.0)
+                    sampleCount++
+                }
             }
             val expected = (widthMhz / spectrum.binMhz).toInt().coerceAtLeast(1)
-            if (samples.size < (expected * MIN_COVERAGE).toInt().coerceAtLeast(1)) return null
+            if (sampleCount < (expected * MIN_COVERAGE).toInt().coerceAtLeast(1)) return null
 
             // The spectrum bins are dB above the measured floor. Average in linear power so a single
             // narrow spike cannot be hidden by averaging its dB value with quiet bins.
-            val meanPower = samples.sumOf { 10.0.pow(it.toDouble() / 10.0) } / samples.size
+            val meanPower = powerSum / sampleCount
             val noiseScore = 10.0 * log10(meanPower.coerceAtLeast(1e-12))
 
             var penalty = 0.0
