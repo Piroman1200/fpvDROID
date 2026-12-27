@@ -101,9 +101,8 @@ class RadarSensorController(
     override fun onProviderDisabled(provider: String) { publish() }
 
     override fun onSensorChanged(event: SensorEvent) {
-        if (!active || event.sensor.type !in setOf(
-                Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
-            )) return
+        if (!active || (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR &&
+                event.sensor.type != Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)) return
         val raw = FloatArray(9)
         SensorManager.getRotationMatrixFromVector(raw, event.values)
         val remapped = FloatArray(9)
