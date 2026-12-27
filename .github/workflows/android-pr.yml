@@ -3,8 +3,6 @@
 name: android-pr
 
 on:
-  push:
-    branches: [feature/channel-tile-snapshots]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
@@ -12,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-pr-${{ github.event.pull_request.number }}
+  group: android-pr-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -39,10 +37,10 @@ jobs:
       - name: Compile and test Android sources
         run: nix-shell --run 'cd android && gradle --no-daemon externalNativeBuildDebug compileDebugKotlin testDebugUnitTest'
       - name: Build Debug APK
-        if: ${{ !github.event.pull_request.draft }}
+        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
         run: nix-shell --run 'scripts/build-android.sh debug'
       - uses: actions/upload-artifact@v4
-        if: ${{ !github.event.pull_request.draft && success() }}
+        if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && success() }}
         with:
           name: fpvdroid-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
