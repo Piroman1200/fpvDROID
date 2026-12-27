@@ -19,13 +19,13 @@ Implemented in the first code slice:
 Not implemented yet:
 - ELRS Backpack Bluetooth transport and HDZero telemetry transport adapters. The Backpack Wi-Fi receiver currently uses the default UDP port 14550; support for a user-configured send port is not exposed yet.
 - Betaflight MSP connection and live VTX-table discovery. Request/response parsing and the command encoder are implemented, but there is no verified live transport from the app to the FC yet. The stock TX Backpack Wi-Fi UDP listener is not a generic MSP command tunnel: upstream firmware routes received UDP payloads through its MAVLink GCS parser, while CRSF telemetry is broadcast outward. Therefore the app must not send MSP commands to the telemetry UDP port and assume they reach Betaflight.
-- Wiring the channel-switch transaction to the Channels tiles and the SDR receiver.
+- The Channels page now handles long-press on an individual band/channel tile: it selects that exact band/channel and calls the activity. The activity explicitly reports that aircraft VTX control is unavailable; it does not retune the SDR independently or claim a successful coordinated switch. Wiring the transaction to a verified FC MSP transport and programmable SDR receiver retune remains outstanding.
 - HDZero's existing VRX data-link status packet is now exposed to the telemetry registry (FC name, VTX format code, raw temperature level, font/camera IDs, FC-lock and aspect-ratio codes, firmware version). HDZero GPS/position ingestion is still not connected, so the radar currently has a usable drone-position input only when the selected ELRS Backpack feed provides CRSF GPS.
 - Hardware validation of compass/orientation sign conventions and the overlay's visual placement is still required.
 
 CRSF decoding follows the current ExpressLRS/Betaflight frame definitions: VARIO is vertical speed only (not altitude); BARO_ALTITUDE supports altitude-only, Betaflight's logarithmically packed 1-byte vertical speed, and the ELRS signed 16-bit vertical-speed variant; RSSI byte magnitudes are presented as negative dBm values.
 
-The radar path is now wired end to end for a valid ELRS CRSF GPS feed plus Android location/orientation permissions. The UI and channel-switch transaction core are still groundwork; end-to-end channel switching is not operational.
+The radar path is now wired end to end for a valid ELRS CRSF GPS feed plus Android location/orientation permissions. The radar path is wired for a valid ELRS CRSF GPS feed plus Android location/orientation permissions. Channel-tile long-press selection is wired, but it currently stops with an explicit unsupported-transport message; end-to-end channel switching is not operational.
 
 ## Goals
 
@@ -184,7 +184,7 @@ Use the requested **20 m** threshold for the visual transition:
 - Source options are exactly **Off**, **ELRS Backpack**, and **HDZero**.
 - ELRS Backpack can use Wi-Fi or Bluetooth; HDZero uses VRX telemetry in HDZero mode.
 - Enabling discovery populates an expanded list from observed parameters only.
-- Long-pressing a specific **band/channel tab within the Channels screen** directly selects that exact band/channel, with no picker or additional dialog, and sends the corresponding Betaflight VTX change command.
+- Long-pressing a specific **band/channel tile within the Channels screen** directly selects that exact band/channel, with no picker or additional dialog. Sending the corresponding Betaflight VTX change command remains blocked until a verified FC MSP transport is integrated.
 - After the Betaflight VTX command, the app waits up to 2 seconds for the old signal to drop, then retunes the VRX to the requested band/channel and waits up to an additional 2 seconds for video to return. If either transition fails, the app restores the original VRX channel and sends the original band/channel back to the VTX through Betaflight.
 - The channel-switch operation is serialized, never mistakes arbitrary signal loss for a requested retune, and uses explicit 2-second drop/reacquisition timeouts with rollback to the original VTX/VRX channel when the new video signal does not return.
 - Radar is off by default and only presents direction when phone location, device orientation, and drone position are valid and fresh.
