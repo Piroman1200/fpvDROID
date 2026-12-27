@@ -45,6 +45,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private val ui = Handler(Looper.getMainLooper())
     private val engine = Engine.get()
     private val telemetry = TelemetryRegistry()
+    private var backpackTelemetryReceiver: BackpackUdpTelemetryReceiver? = null
+    @Volatile private var dronePosition: RadarGeoPoint? = null
     private lateinit var settings: Settings
     private val words = StatusWords(this)
     private lateinit var dvr: DvrControl
@@ -228,6 +230,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onStart() {
         super.onStart()
         foreground = true
+        syncBackpackTelemetryReceiver()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)   // cleared in onStop: why there
         ui.removeCallbacks(closeInBackground)
         ui.removeCallbacks(poll)
@@ -262,6 +265,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun onStop() {
         foreground = false
+        syncBackpackTelemetryReceiver()
         // the screen is held on only while the app is on it: on a phone with no lock screen the window counts as
         // shown while the display sleeps, and the window manager kept its wake lock in the app's name all that time
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -294,6 +298,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     override fun onDestroy() {
+        backpackTelemetryReceiver?.close()
+        backpackTelemetryReceiver = null
         dvr.close()
         dev.close()
         usbCheck.close()
@@ -481,7 +487,37 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun onTelemetrySettingsChanged() {
         engine.log("telemetry: source ${settings.telemetrySource}, discovery ${settings.discoverTelemetry}, radar ${settings.radarMode}")
+        if (settings.telemetrySource != TelemetrySource.ELRS_BACKPACK) dronePosition = null
+        syncBackpackTelemetryReceiver()
         refresh()
+    }
+
+    /** Keep the Backpack socket alive only while a foreground feature needs its telemetry. */
+    private fun syncBackpackTelemetryReceiver() {
+        val needed = foreground && settings.telemetrySource == TelemetrySource.ELRS_BACKPACK &&
+            (settings.discoverTelemetry || settings.radarMode)
+        if (!needed) {
+            backpackTelemetryReceiver?.close()
+            backpackTelemetryReceiver = null
+            return
+        }
+        if (backpackTelemetryReceiver != null) return
+        backpackTelemetryReceiver = BackpackUdpTelemetryReceiver(
+            onSample = { sample, receivedAtMs ->
+                sample.fields.forEach { field ->
+                    telemetry.observe(
+                        from = TelemetrySource.ELRS_BACKPACK,
+                        id = field.id,
+                        name = field.name,
+                        value = field.value,
+                        unit = field.unit,
+                        receivedAtMs = receivedAtMs,
+                    )
+                }
+                sample.dronePosition?.let { dronePosition = it }
+            },
+            onError = { message -> engine.log("telemetry: $message") },
+        ).also { it.start() }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) =
