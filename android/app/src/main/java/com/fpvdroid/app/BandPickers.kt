@@ -19,24 +19,25 @@ internal class BandPickers(private val head: LinearLayout, private val s: Settin
         pick(HdzBand.entries[i].pickedOn(s.band))
     }.apply { label = head.context.getString(R.string.picker_hdzero_band) }
 
-    private val analogFrame = recommendationFrame(head, analog)
-    private val hdzFrame = recommendationFrame(head, hdz)
+    private val analogFrame = recommendationFrame(analog)
+    private val hdzFrame = recommendationFrame(hdz)
 
     init {
         head.addView(analogFrame, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
         head.addView(hdzFrame, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
     }
 
-    /** Mark the recommended band picker without changing its selected state or touch behaviour. */
+    /** Highlight only the picker containing the recommended band, not the entire selector unconditionally. */
     fun recommend(system: ChannelSystem, band: Char?) {
-        val analogBest = system == ChannelSystem.ANALOG && band != null
-        val hdzBest = system == ChannelSystem.HDZERO && band != null
-        analogFrame.background = if (analogBest) rounded(Color.TRANSPARENT, head.dpi(10f), Skin.ACCENT, head.dpi(2f)) else null
-        hdzFrame.background = if (hdzBest) rounded(Color.TRANSPARENT, head.dpi(10f), Skin.ACCENT, head.dpi(2f)) else null
+        val analogBest = system == ChannelSystem.ANALOG && band != null && band == s.band
+        val hdzBest = system == ChannelSystem.HDZERO && band != null && HdzBand.of(band) == HdzBand.of(s.band)
+        analogFrame.background = if (analogBest) rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f)) else null
+        hdzFrame.background = if (hdzBest) rounded(Color.TRANSPARENT, head.dp(10f), Skin.ACCENT, head.dpi(2f)) else null
     }
 
-    private fun recommendationFrame(head: LinearLayout, child: View) = FrameLayout(head.context).apply {
-        setPadding(head.dpi(2f), head.dpi(2f), head.dpi(2f), head.dpi(2f))
+    private fun recommendationFrame(child: View) = FrameLayout(head.context).apply {
+        // Keep the child the same height as the other system picker; only inset horizontally for the outline.
+        setPadding(head.dpi(2f), 0, head.dpi(2f), 0)
         addView(child, FrameLayout.LayoutParams(-1, -1))
     }
 
@@ -44,8 +45,8 @@ internal class BandPickers(private val head: LinearLayout, private val s: Settin
     fun sync(system: ChannelSystem) {
         analog.select(Channels.indexOf(s.band))
         hdz.select(HdzBand.of(s.band).ordinal)
-        analog.visibility = if (system == ChannelSystem.ANALOG) View.VISIBLE else View.GONE
-        hdz.visibility = if (system == ChannelSystem.HDZERO) View.VISIBLE else View.GONE
+        analogFrame.visibility = if (system == ChannelSystem.ANALOG) View.VISIBLE else View.GONE
+        hdzFrame.visibility = if (system == ChannelSystem.HDZERO) View.VISIBLE else View.GONE
     }
 
     companion object {
