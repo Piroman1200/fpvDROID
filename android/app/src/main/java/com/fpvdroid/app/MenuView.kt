@@ -662,7 +662,9 @@ class MenuView(
             val ch = list.getOrNull(i)
             tile.channel = ch
             tile.chosen = ch?.mhz == s.channelMhz
-            tile.recommended = ch != null && recommendation?.let { it.band == s.band && it.channel == ch } == true
+            tile.recommended = ch != null && recommendation?.let {
+                (if (s.hdzero) HdzBand.of(it.band) == HdzBand.of(s.band) else it.band == s.band) && it.channel == ch
+            } == true
             tile.bars = ch?.let { barsOn(it) } ?: 0
         }
         // a row with no channel goes, and the rows left share the height (onMeasure)
@@ -921,7 +923,7 @@ class MenuView(
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
         for (tile in tiles) {
             tile.recommended = tile.channel != null && recommendation?.let {
-                it.band == s.band && it.channel == tile.channel
+                (if (s.hdzero) HdzBand.of(it.band) == HdzBand.of(s.band) else it.band == s.band) && it.channel == tile.channel
             } == true
         }
         scanText.sayOrGo(when {
