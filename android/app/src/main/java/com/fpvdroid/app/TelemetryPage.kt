@@ -24,6 +24,7 @@ class TelemetryPage(
     private val portButton = PillButton(ctx, s.backpackUdpPort.toString()).apply { setOnClickListener { chooseBackpackPort() } }
     private val portRow = SettingRow(ctx, ctx.getString(R.string.telemetry_backpack_port),
         ctx.getString(R.string.telemetry_backpack_port_detail), portButton)
+    private val portDivider = divider(ctx)
     private val discoveryRow: SettingRow
     private val radarRow: SettingRow
     private val discoveryToggle: Toggle
@@ -69,7 +70,7 @@ class TelemetryPage(
         page.addView(radarRow)
         page.addView(divider(ctx))
         page.addView(portRow)
-        page.addView(divider(ctx))
+        page.addView(portDivider)
         page.addView(listHeader)
         if (s.discoverTelemetry) (listHeader.control as SectionArrow).setOpen(true, notify = false)
         render(emptyList())
@@ -119,7 +120,9 @@ class TelemetryPage(
         val available = s.telemetrySource != TelemetrySource.OFF
         discoveryRow.setAvailable(available)
         radarRow.setAvailable(available)
-        portRow.visibility = if (s.telemetrySource == TelemetrySource.ELRS_BACKPACK) View.VISIBLE else View.GONE
+        val backpack = s.telemetrySource == TelemetrySource.ELRS_BACKPACK
+        portRow.visibility = if (backpack) View.VISIBLE else View.GONE
+        portDivider.visibility = if (backpack) View.VISIBLE else View.GONE
     }
 
     private fun updateListVisibility() {
@@ -141,10 +144,10 @@ class TelemetryPage(
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val port = input.text.toString().toIntOrNull()
-                if (port !in 1..65535) {
+                if (port == null || port !in 1..65535) {
                     Toast.makeText(ctx, R.string.telemetry_invalid_port, Toast.LENGTH_LONG).show()
                 } else {
-                    s.backpackUdpPort = port!!
+                    s.backpackUdpPort = port
                     portButton.text = port.toString()
                     changed()
                 }
