@@ -68,7 +68,7 @@
     <string name="scan_running">Scanning</string>
     <!-- beside Scan while it runs: "12 of 48" -->
     <string name="scan_progress">%1$d of %2$d</string>
-    <string name="best_channel">Best channel: %1$s (band %2$s)</string>
+    <string name="best_channel">Best channel: %1$s</string>
     <string name="scan_found_nothing">No video found on any channel</string>
     <string name="scan_hint">Looks for video on every channel</string>
     <!-- ======================================================================== over the full-screen picture -->
@@ -186,6 +186,12 @@
     <string name="diversity_detail">Combine adds both of the adapter\'s antennas. Best uses the cleaner one, for less processing</string>
     <string name="diversity_best">Best</string>
     <string name="diversity_combine">Combine</string>
+    <string name="recommend_best_channel">Recommend best channel</string>
+    <string name="recommend_best_channel_detail">Show the cleanest safe channel on the Channel tab. This never changes the receiver channel automatically</string>
+    <string name="recommendation_region">Recommendation region</string>
+    <string name="recommendation_region_detail">Limits recommendations to the selected frequency allocation</string>
+    <string name="recommendation_region_eu">EU</string>
+    <string name="recommendation_region_all">All measured</string>
     <string name="offset_tune">Tune beside the channel</string>
     <string name="offset_tune_detail">Keeps the receiver\'s blind spot out of the picture, where it would show as stripes at the left edge and ghost outlines. Needs sample rate 40</string>
     <string name="blind_spot_repair">Blind spot repair</string>
