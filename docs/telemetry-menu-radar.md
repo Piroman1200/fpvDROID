@@ -17,7 +17,7 @@ Implemented in the first code slice:
 - Unit tests for registry filtering/freshness/bounds, channel-switch sequencing/timeouts/rollback (including failed-retune recovery), radar bearing/near-range geometry including magnetic-declination correction, CRSF frame parsing including standalone vario, all three barometer payload variants, RPM, temperature, per-cell voltage, and signed RSSI, Betaflight VTX-table response parsing, and exact VTX command framing/checksum; Robolectric tests for Telemetry defaults, source-Off behaviour, and expanded discovery.
 
 Not implemented yet:
-- ELRS Backpack Bluetooth transport and HDZero telemetry transport adapters. The Backpack Wi-Fi receiver currently uses the default UDP port 14550; support for a user-configured send port is not exposed yet.
+- ELRS Backpack Bluetooth transport and HDZero telemetry transport adapters. The Backpack Wi-Fi receiver defaults to UDP port 14550; the Telemetry page now exposes a validated, persisted local listen-port setting that must match the TX Backpack's configured destination port.
 - Betaflight MSP connection and live VTX-table discovery. Request/response parsing and the command encoder are implemented, but there is no verified live transport from the app to the FC yet. The stock TX Backpack Wi-Fi UDP listener is not a generic MSP command tunnel: upstream firmware routes received UDP payloads through its MAVLink GCS parser, while CRSF telemetry is broadcast outward. Therefore the app must not send MSP commands to the telemetry UDP port and assume they reach Betaflight.
 - The Channels page now handles long-press on an individual band/channel tile: it selects that exact band/channel and calls the activity. The activity explicitly reports that aircraft VTX control is unavailable; it does not retune the SDR independently or claim a successful coordinated switch. Wiring the transaction to a verified FC MSP transport and programmable SDR receiver retune remains outstanding.
 - HDZero's existing VRX data-link status packet is now exposed to the telemetry registry (FC name, VTX format code, raw temperature level, font/camera IDs, FC-lock and aspect-ratio codes, firmware version). HDZero GPS/position ingestion is still not connected, so the radar currently has a usable drone-position input only when the selected ELRS Backpack feed provides CRSF GPS.
@@ -25,7 +25,7 @@ Not implemented yet:
 
 CRSF decoding follows the current ExpressLRS/Betaflight frame definitions: VARIO is vertical speed only (not altitude); BARO_ALTITUDE supports altitude-only, Betaflight's logarithmically packed 1-byte vertical speed, and the ELRS signed 16-bit vertical-speed variant; RSSI byte magnitudes are presented as negative dBm values.
 
-The radar path is now wired end to end for a valid ELRS CRSF GPS feed plus Android location/orientation permissions. The radar path is wired for a valid ELRS CRSF GPS feed plus Android location/orientation permissions. Channel-tile long-press selection is wired, but it currently stops with an explicit unsupported-transport message; end-to-end channel switching is not operational.
+The radar path is wired for a valid ELRS CRSF GPS feed plus Android location/orientation permissions. Channel-tile long-press selection is wired, but it currently stops with an explicit unsupported-transport message; end-to-end channel switching is not operational.
 
 ## Goals
 
