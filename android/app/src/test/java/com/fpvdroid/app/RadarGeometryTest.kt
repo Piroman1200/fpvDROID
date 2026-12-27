@@ -27,7 +27,7 @@ class RadarGeometryTest {
     fun targetToScreenRightProducesPositiveHorizontalCorrection() {
         val result = RadarGeometry.calculate(
             RadarGeoPoint(0.0, 0.0),
-            RadarGeoPoint(0.001, 0.0),
+            RadarGeoPoint(0.0, 0.001),
             identity,
         )!!
 
