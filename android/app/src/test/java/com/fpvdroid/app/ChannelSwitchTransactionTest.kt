@@ -186,4 +186,17 @@ class ChannelSwitchTransactionTest {
         assertTrue(tx.state is ChannelSwitchState.Failed)
     }
 
+    @Test
+    fun videoLockAtTheSecondDeadlineIsAccepted() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+        tx.update(videoLocked = false, nowMs = 100)
+
+        tx.update(videoLocked = true, nowMs = 2100)
+
+        assertEquals(ChannelSwitchState.Complete(target), tx.state)
+        assertEquals(listOf(target), control.vtxCommands)
+    }
+
 }
