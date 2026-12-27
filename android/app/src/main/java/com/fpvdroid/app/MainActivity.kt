@@ -108,6 +108,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private var sweepOn = false
     /** Last measured spectrum, retained after leaving the Spectrum tab for channel recommendations. */
     private var lastSpectrum: Spectrum? = null
+    private var lastSpectrumSpan: Pair<Int, Int>? = null
 
     private lateinit var usbCheck: UsbCheck
     /** Debug: the [soak] test is under way, which goes on with the app away. */
@@ -621,7 +622,16 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private fun refresh() {
         if (!::menu.isInitialized) return
         val running = link.state == UsbLink.State.RUNNING
-        if (!running) usbCheck.poll()
+        val currentSpan = Plans.of(settings).span
+        if (lastSpectrumSpan != currentSpan) {
+            lastSpectrum = null
+            lastSpectrumSpan = currentSpan
+        }
+        if (!running) {
+            lastSpectrum = null
+            lastSpectrumSpan = null
+            usbCheck.poll()
+        }
         val base = if (running) radioState() else linkState()
         dvr.update(base.videoStd, watchingOnScreen())
         dev.poll()   // whatever the adapter is doing: a capture is cut short by its closing
@@ -634,8 +644,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     /** What the radio has seen of the span the Spectrum tab shows. */
     private fun spectrum(): Spectrum? {
         val (lo, hi) = Plans.of(settings).span
-        Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))?.let { lastSpectrum = it }
-        return lastSpectrum
+        val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
+        lastSpectrum = parsed
+        return parsed
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
