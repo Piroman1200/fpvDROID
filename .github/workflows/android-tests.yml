@@ -49,3 +49,15 @@ jobs:
       # This deliberately does not assemble or publish an APK.
       - name: Native compile and Android unit tests
         run: nix-shell --run "cd android && gradle --no-daemon -q externalNativeBuildDebug testDebugUnitTest"
+
+      - name: Show Android unit-test failure details
+        if: failure()
+        run: |
+          if [ -d android/app/build/test-results/testDebugUnitTest ]; then
+            while IFS= read -r report; do
+              echo "===== $report ====="
+              sed -n "1,240p" "$report"
+            done < <(find android/app/build/test-results/testDebugUnitTest -type f -name "*.xml")
+          else
+            echo "No Gradle unit-test XML reports were produced."
+          fi
