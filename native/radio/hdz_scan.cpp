@@ -59,6 +59,7 @@ std::optional<Pilot> try_hdz(const HdzTry &t, const std::vector<std::complex<flo
         const int crop_x = (mode.w - crop_w) / 2;
         const int x = crop_x + x0 * crop_w / snap_w, x1 = crop_x + (x0 + 1) * crop_w / snap_w;
         const int count = (x1 - x) * (y1 - y0);
+        if (count <= 0) continue;
         unsigned sums[3] = {static_cast<unsigned>(count / 2), static_cast<unsigned>(count / 2),
                             static_cast<unsigned>(count / 2)};
         for (int sy = y0; sy < y1; ++sy)
