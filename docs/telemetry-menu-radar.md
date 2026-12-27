@@ -11,15 +11,18 @@ Implemented in the first code slice:
 - A pure radar geometry core that converts phone/drone GPS positions and a display-remapped Android rotation matrix into screen-space guidance, with bounded distance gain and a shared 20 m position/size/opacity transition.
 - A CRC-checked CRSF telemetry decoder for GPS, battery, link-statistics, attitude, and flight-mode frames, including resynchronization after corrupt frames.
 - An ELRS TX Backpack Wi-Fi UDP receiver: it listens on the Backpack's default telemetry destination port 14550, unwraps MSPv2 function 0x0011 (`MSP_ELRS_BACKPACK_CRSF_TLM`), validates the MSP checksum, then decodes the encapsulated CRSF frames. The listener is started only while the app is foregrounded and Backpack telemetry is needed by discovery or radar.
+- A lifecycle-bound Android radar sensor adapter: requests coarse/fine location only while radar is enabled, listens to the rotation-vector sensor, remaps orientation for the current display rotation, and rejects stale/inaccurate location, stale drone telemetry, and unreliable orientation samples.
+- A lightweight radar overlay above the video SurfaceView. It draws range rings and direction guidance, expands the dot to the radar diameter while approaching the 20 m threshold, and hides with the menu or when radar is disabled. Location permission denial does not repeatedly trigger permission prompts.
 - Unit tests for registry filtering/freshness/bounds, channel-switch sequencing/timeouts/rollback (including failed-retune recovery), radar bearing/near-range geometry, and CRSF frame parsing; Robolectric tests for Telemetry defaults, source-Off behaviour, and expanded discovery.
 
 Not implemented yet:
 - ELRS Backpack Bluetooth transport and HDZero telemetry transport adapters. The Backpack Wi-Fi receiver currently uses the default UDP port 14550; support for a user-configured send port is not exposed yet.
 - Betaflight MSP connection, VTX-table discovery, and the production VTX command sender.
 - Wiring the channel-switch transaction to the Channels tiles and the SDR receiver.
-- Phone location/orientation integration and radar rendering.
+- HDZero GPS/position ingestion is not connected, so the radar currently has a usable drone-position input only when the selected ELRS Backpack feed provides CRSF GPS.
+- Hardware validation of compass/orientation sign conventions and the overlay's visual placement is still required.
 
-The UI and transaction core are groundwork, not a claim that end-to-end telemetry or channel switching is already operational.
+The radar path is now wired end to end for a valid ELRS CRSF GPS feed plus Android location/orientation permissions. The UI and channel-switch transaction core are still groundwork; end-to-end channel switching is not operational.
 
 ## Goals
 
