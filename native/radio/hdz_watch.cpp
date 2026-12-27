@@ -526,9 +526,23 @@ HdzWatch::Status HdzWatch::status() const {
   s.link_packets = _osd.packets, s.link_bad = _osd.bad;
   s.blocks = _judged.blocks.load(std::memory_order_relaxed), s.bad_blocks = _judged.bad.load(std::memory_order_relaxed);
   s.osd_cols = _osd.cols, s.osd_rows = _osd.rows;
-  // ("BTFL"; ff ff ff ff without one. Bytes off the air: only what a JSON string takes as it is)
-  for (int i = 1; i < 5 && _osd.have_status; i++)
-    if (const uint8_t c = _osd.status[i]; c > 0x20 && c < 0x7f && c != '"' && c != '\\') s.fc += static_cast<char>(c);
+  if (_osd.have_status) {
+    s.have_link_status = true;
+    s.video_format = _osd.status[0];
+    // Status byte 6 is 0x80 + the VTX temperature level; retain the raw level, not a guessed Celsius value.
+    if (_osd.status[6] >= 0x80) s.temperature_level = _osd.status[6] - 0x80;
+    s.font_id = _osd.status[7];
+    s.camera_id = _osd.status[9];
+    s.fc_lock = _osd.status[10];
+    s.aspect_ratio_code = _osd.status[11];
+    s.firmware_major = _osd.status[12];
+    s.firmware_minor = _osd.status[13];
+    s.firmware_patch = _osd.status[14];
+    // ("BTFL"; ff ff ff ff without one. Bytes off the air: only what a JSON string takes as it is)
+    for (int i = 1; i < 5; i++)
+      if (const uint8_t ch = _osd.status[i]; ch > 0x20 && ch < 0x7f && ch != '"' && ch != '\\')
+        s.fc += static_cast<char>(ch);
+  }
   return s;
 }
 
