@@ -142,4 +142,21 @@ class ChannelSwitchTransactionTest {
         assertEquals(listOf(target, original), control.receiverTunes)
         assertEquals(listOf(target, original), control.vtxCommands)
     }
+    @Test
+    fun signalDropAtTheTwoSecondDeadlineIsAccepted() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 2000)
+
+        assertEquals(listOf(target), control.receiverTunes)
+        assertTrue(tx.state is ChannelSwitchState.WaitingForVideo)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonPositiveTimeout() {
+        ChannelSwitchTransaction(FakeControl(original), timeoutMs = 0)
+    }
+
 }
