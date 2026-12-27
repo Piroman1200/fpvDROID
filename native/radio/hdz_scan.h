@@ -35,6 +35,6 @@ std::vector<HdzTry> hdz_tries(const BandMap &band);
 // lock-on reads ~10 ms, then tracks). Through a fresh front end: the channel's pilot when that locks, seen at now_ms.
 constexpr double kHdzCapture = 0.03;  // s
 std::optional<Pilot> try_hdz(const HdzTry &t, const std::vector<std::complex<float>> &x, double centre_hz,
-                             int64_t now_ms);
+                             int64_t now_ms, std::vector<uint8_t> *snapshot = nullptr);
 
 }  // namespace kp
