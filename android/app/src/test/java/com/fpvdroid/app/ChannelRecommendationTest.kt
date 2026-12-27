@@ -351,4 +351,29 @@ class ChannelRecommendationTest {
         assertEquals(5866, recommendation!!.channel.mhz)
     }
 
+
+    @Test
+    fun usRegionStaysInsideItsChannels() {
+        val bins = FloatArray(321) { i -> if (5635 + i in 5700..5900) 10f else 0f }
+        val pick = ChannelRecommendation.best(spectrum(db = bins), hdzero = false, region = RecommendationRegion.US)
+        assertNotNull(pick)
+        assertTrue(pick!!.channel.mhz in 5658..5917)
+    }
+
+    @Test
+    fun euRegionExcludesChannelsWithoutSevenMhzEdgeMargin() {
+        val bins = FloatArray(321) { i -> if (5635 + i in 5715..5735) 0f else 20f }
+        val pick = ChannelRecommendation.best(spectrum(db = bins), hdzero = false, region = RecommendationRegion.EU)
+        assertNotNull(pick)
+        assertTrue(pick!!.channel.mhz in 5732..5868)
+    }
+
+    @Test
+    fun filterOffStillKeepsEdgeChannelsAsALastResort() {
+        val pilot = Signal(5648.0, 5668.0, SignalKind.DIGITAL, "R1")
+        val pick = ChannelRecommendation.best(spectrum(signals = listOf(pilot)), hdzero = false)
+        assertNotNull(pick)
+        assertEquals(5917, pick!!.channel.mhz)
+    }
+
 }
