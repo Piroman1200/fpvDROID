@@ -175,3 +175,10 @@ Use the requested **20 m** threshold for the visual transition:
 - The dot's size, position, and opacity transition together around 20 m and reverse above 20 m without threshold flicker.
 - Disabling radar releases sensor/location resources; disabling telemetry source stops ingestion.
 - Tests cover source changes, stale/missing data, sensor/permission failures, channel-switch sequencing/timeouts, geometry, and near-range animation.
+
+
+### HDZero data-link status telemetry
+
+- The native HDZero decoder already receives the VTX status packet alongside OSD characters. The radio status now exposes its documented fields: FC name, video-format code, raw VTX temperature level, OSD font ID, camera ID, FC-lock status code, aspect-ratio code, and three-part firmware version.
+- When **HDZero** is selected as the telemetry source and discovery is enabled, these fields are published to the bounded telemetry registry. Numeric status codes remain raw because the current decoder documentation does not define their complete value mappings; the temperature field is explicitly a level, not degrees Celsius.
+- This is VTX/data-link metadata, not a replacement for flight-controller GPS, battery, or other CRSF telemetry. The HDZero OSD character grid is still not semantically decoded into arbitrary user-configured OSD fields.
