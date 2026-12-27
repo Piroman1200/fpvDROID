@@ -1576,18 +1576,24 @@ static void the_scans_try() {
     return x;
   };
   // a VTX on R5 (5806 MHz), in the step tuned for R5 (the grid point 5805 MHz)
-  const std::optional<Pilot> p = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30), 5805e6, 1234);
+  std::vector<uint8_t> picture;
+  const std::optional<Pilot> p = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30), 5805e6, 1234, &picture);
   CHECK(p && p->kind == Kind::Hdz && p->mhz == 5806 && p->name == "R5" && p->std_name == "HDZero");
+  CHECK(picture.size() == 240u * 180u * 4u);
   CHECK(p && p->snr_db == 28 && p->evm_db < -20 && p->seen_ms == 1234);
   if (g_verbose && p) std::printf("scan try: R5 evm %.1f dB\n", p->evm_db);
   // the same VTX in the step tuned for F4 (5800 MHz): 6 MHz off the channel tried
   CHECK(!try_hdz({{"F4", 5800e6}, 28.f}, capture(6e6, 30), 5800e6, 1234));
   CHECK(!try_hdz({{"R5", 5806e6}, 0.f}, capture(1e6, -40), 5805e6, 1234));  // noise
   // a VTX in 540p90 crop or 1080p30 is found the same way (the lock is the carriers', whatever the frames)
-  const std::optional<Pilot> p90 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k540p90crop), 5805e6, 1234);
+  std::vector<uint8_t> picture90;
+  const std::optional<Pilot> p90 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k540p90crop), 5805e6, 1234, &picture90);
   CHECK(p90 && p90->kind == Kind::Hdz && p90->mhz == 5806);
-  const std::optional<Pilot> p30 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k1080p30), 5805e6, 1234);
+  CHECK(picture90.size() == 240u * 180u * 4u);
+  std::vector<uint8_t> picture30;
+  const std::optional<Pilot> p30 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k1080p30), 5805e6, 1234, &picture30);
   CHECK(p30 && p30->kind == Kind::Hdz && p30->mhz == 5806);
+  CHECK(picture30.size() == 240u * 180u * 4u);
 }
 
 // A clean signal in 540p90 crop: after the lock and the frames that settle the mode, every frame comes, 90 a second,
