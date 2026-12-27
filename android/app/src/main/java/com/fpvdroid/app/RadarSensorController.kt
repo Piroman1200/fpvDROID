@@ -7,16 +7,14 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.location.GeomagneticField
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.SystemClock
 
-/**
- * Lifecycle-bound phone location/orientation adapter for RadarGeometry.
- * Requires location permission; rejects stale, inaccurate, or unreliable inputs instead of drawing false guidance.
- */
+/** Lifecycle-bound phone location/orientation adapter for RadarGeometry. */
 class RadarSensorController(
     context: Context,
     private val displayRotation: () -> Int,
@@ -88,12 +86,7 @@ class RadarSensorController(
 
     override fun onLocationChanged(location: Location) {
         if (!active) return
-        // A missing accuracy estimate is not evidence of a good fix. Keep the last
-        // accepted location and let its normal age limit expire instead of replacing
-        // it with an unqualified or inaccurate sample.
-        if (acceptsLocationAccuracy(location.hasAccuracy(), location.accuracy)) {
-            phoneLocation = location
-        }
+        if (acceptsLocationAccuracy(location.hasAccuracy(), location.accuracy)) phoneLocation = location
         publish()
     }
 
@@ -146,8 +139,15 @@ class RadarSensorController(
             onGuidance(null)
             return
         }
-        val phone = RadarGeoPoint(loc.latitude, loc.longitude, loc.altitude.takeIf { loc.hasAltitude() })
-        onGuidance(RadarGeometry.calculate(phone, target, matrix))
+        val altitude = loc.altitude.takeIf { loc.hasAltitude() }
+        val phone = RadarGeoPoint(loc.latitude, loc.longitude, altitude)
+        val declination = GeomagneticField(
+            loc.latitude.toFloat(),
+            loc.longitude.toFloat(),
+            altitude?.toFloat() ?: 0f,
+            System.currentTimeMillis(),
+        ).declination.toDouble()
+        onGuidance(RadarGeometry.calculate(phone, target, matrix, northDeclinationDegrees = declination))
     }
 
     companion object {
