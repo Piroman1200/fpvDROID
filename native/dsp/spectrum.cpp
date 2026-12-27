@@ -382,6 +382,7 @@ VideoCheck check_video(const cf *x, size_t n, double fs, double offset_hz, const
         const int x0s = crop_x + x0 * crop_w / snap_w;
         const int x1s = crop_x + (x0 + 1) * crop_w / snap_w;
         const int count = (x1s - x0s) * (y1 - y0);
+        if (count <= 0) continue;
         unsigned sums[3] = {static_cast<unsigned>(count / 2), static_cast<unsigned>(count / 2),
                             static_cast<unsigned>(count / 2)};
         for (int sy = y0; sy < y1; ++sy)
