@@ -36,7 +36,7 @@ class CrsfTelemetryParserTest {
 
     @Test
     fun skipsCorruptFramesAndResynchronizes() {
-        val bad = frame(0x21, "BAD".toByteArray()).also { it[it.lastIndex] = 0 }
+        val bad = frame(0x21, "BAD".toByteArray()).also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0x01).toByte() }
         val good = frame(0x21, "ACRO".toByteArray())
         val samples = CrsfTelemetryParser.parseDatagram(bad + good)
         assertEquals(1, samples.size)

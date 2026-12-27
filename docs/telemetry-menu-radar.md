@@ -9,7 +9,8 @@ Implemented in the first code slice:
 - A bounded, source-scoped telemetry discovery registry with stable ordering and stale-value detection.
 - A deterministic channel-switch transaction core with the two 2-second windows, serialized requests, and rollback to the original VTX/VRX channel. A failed target retune now also attempts to restore the original receiver channel, covering partially applied hardware retunes.
 - A pure radar geometry core that converts phone/drone GPS positions and a display-remapped Android rotation matrix into screen-space guidance, with bounded distance gain and a shared 20 m position/size/opacity transition.
-- Unit tests for registry filtering/freshness/bounds, channel-switch sequencing/timeouts/rollback (including failed-retune recovery), and radar bearing/near-range geometry; Robolectric tests for Telemetry defaults, source-Off behaviour, and expanded discovery.
+- A CRC-checked CRSF telemetry decoder for GPS, battery, link-statistics, attitude, and flight-mode frames, including resynchronization after corrupt frames. This is the protocol parser only; the UDP socket/lifecycle adapter is still pending.
+- Unit tests for registry filtering/freshness/bounds, channel-switch sequencing/timeouts/rollback (including failed-retune recovery), radar bearing/near-range geometry, and CRSF frame parsing; Robolectric tests for Telemetry defaults, source-Off behaviour, and expanded discovery.
 
 Not implemented yet:
 - ELRS Backpack Wi-Fi/Bluetooth and HDZero telemetry transport adapters.
