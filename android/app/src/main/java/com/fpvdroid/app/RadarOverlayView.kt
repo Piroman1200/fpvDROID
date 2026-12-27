@@ -50,7 +50,7 @@ class RadarOverlayView(context: Context) : View(context) {
         dot.alpha = (g.alpha.coerceIn(0f, 1f) * 255).toInt()
         val x = cx + g.x.coerceIn(-1f, 1f) * radius
         val y = cy + g.y.coerceIn(-1f, 1f) * radius
-        val dotRadius = (5f * density * g.dotScale).coerceAtMost(radius)
+        val dotRadius = (5f * density + (radius - 5f * density) * g.nearBlend.coerceIn(0f, 1f))
         canvas.drawCircle(x, y, dotRadius, dot)
         if (g.alpha > 0.05f) {
             text.textAlign = Paint.Align.RIGHT
