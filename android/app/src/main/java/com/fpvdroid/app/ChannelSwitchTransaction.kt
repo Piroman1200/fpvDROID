@@ -66,7 +66,7 @@ class ChannelSwitchTransaction(
     fun update(videoLocked: Boolean, nowMs: Long) {
         when (val current = state) {
             is ChannelSwitchState.WaitingForSignalDrop -> when {
-                !videoLocked -> {
+                !videoLocked && nowMs <= current.deadlineMs -> {
                     if (!control.tuneReceiver(current.target)) {
                         // A failed retune may have partially changed hardware state. Always issue an explicit restore.
                         rollback(current.original, "Could not retune the receiver to the requested channel.", restoreReceiver = true)
@@ -80,7 +80,7 @@ class ChannelSwitchTransaction(
                     rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
             }
             is ChannelSwitchState.WaitingForVideo -> when {
-                videoLocked -> setState(ChannelSwitchState.Complete(current.target))
+                videoLocked && nowMs <= current.deadlineMs -> setState(ChannelSwitchState.Complete(current.target))
                 nowMs >= current.deadlineMs ->
                     rollback(current.original, "Video did not return within 2 seconds.", restoreReceiver = true)
             }
