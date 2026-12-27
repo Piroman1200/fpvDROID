@@ -225,6 +225,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private lateinit var gainPicker: Segmented
     private var gainApplied = s.gainDb   // the manual gain the radio was last told
     private lateinit var gainDivider: View
+    private lateinit var recommendationRegionRow: SettingRow
+    private lateinit var recommendationRegionDivider: View
+    private var recommendationSweepCount = -1
+    private var recommendationRegionUsed: RecommendationRegion? = null
     private val stats = label(ctx, "", 12.5f, Skin.TEXT_2)
     private lateinit var devOptions: DevOptions
 
@@ -824,6 +828,27 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         p.addView(gainRow)
         showGainRow()
         p.addView(divider(context))
+        p.addView(SettingRow(context, str(R.string.recommend_best_channel), str(R.string.recommend_best_channel_detail),
+            Toggle(context, s.recommendBestChannel) { enabled ->
+                s.recommendBestChannel = enabled
+                recommendation = null
+                recommendationSweepCount = -1
+                syncChannel()
+                renderBody(state)
+            }))
+        recommendationRegionDivider = divider(context)
+        p.addView(recommendationRegionDivider)
+        recommendationRegionRow = SettingRow(context, str(R.string.recommendation_region),
+            str(R.string.recommendation_region_detail),
+            Segmented(context, RecommendationRegion.entries.map { str(it.label) }, s.recommendationRegion.ordinal) { i ->
+                s.recommendationRegion = RecommendationRegion.entries[i]
+                recommendation = null
+                recommendationSweepCount = -1
+                renderBody(state)
+            }.sized(dpi(216f)))
+        p.addView(recommendationRegionRow)
+        showRows(s.recommendBestChannel, listOf(recommendationRegionDivider, recommendationRegionRow))
+        p.addView(divider(context))
         stats.setLineSpacing(dp(3f), 1f)
         p.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
         devOptions = DevOptions(p, on)
@@ -916,10 +941,20 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         // Analog and HDZero have different occupied widths and candidate sets; never carry hysteresis across systems.
         if (recommendationHdz != s.hdzero) {
             recommendation = null
+            recommendationSweepCount = -1
             recommendationHdz = s.hdzero
         }
-        recommendation = if (st.radioReady) ChannelRecommendation.best(st.spectrum?.takeIf { it.sweeps > 0 }, s.hdzero, recommendation) else null
-        bestChannelText.sayOrGo(recommendation?.let { str(R.string.best_channel, it.channel.name, it.band.toString()) })
+        val measured = st.spectrum?.takeIf { it.sweeps > 0 && !it.empty }
+        if (!s.recommendBestChannel || !st.radioReady || measured == null) {
+            recommendation = null
+            recommendationSweepCount = -1
+        } else if (recommendationSweepCount != measured.sweeps ||
+            recommendationRegionUsed != s.recommendationRegion) {
+            recommendation = ChannelRecommendation.best(measured, s.hdzero, recommendation, s.recommendationRegion)
+            recommendationSweepCount = measured.sweeps
+            recommendationRegionUsed = s.recommendationRegion
+        }
+        bestChannelText.sayOrGo(recommendation?.let { str(R.string.best_channel, it.channel.name) })
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
         for (tile in tiles) {
             tile.recommended = tile.channel?.let(::isRecommended) == true
