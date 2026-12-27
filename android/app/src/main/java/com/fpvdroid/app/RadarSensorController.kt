@@ -7,16 +7,14 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.GeomagneticField
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.SystemClock
 
-/**
- * Lifecycle-bound phone location/orientation adapter for RadarGeometry.
- * Requires location permission; rejects stale, inaccurate, or unreliable inputs instead of drawing false guidance.
- */
+/** Lifecycle-bound phone location/orientation adapter for RadarGeometry. */
 class RadarSensorController(
     context: Context,
     private val displayRotation: () -> Int,
@@ -28,7 +26,11 @@ class RadarSensorController(
     private val rotationSensor = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         ?: sensors.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
     @Volatile private var phoneLocation: Location? = null
-    @Volatile private var rotation: FloatArray? = null
+    @Volatile private var phonePoint: RadarGeoPoint? = null
+    @Volatile private var northDeclinationDegrees = 0.0
+    private val rawRotation = FloatArray(9)
+    private val remappedRotation = FloatArray(9)
+    @Volatile private var hasRotation = false
     @Volatile private var rotationAtNs = 0L
     @Volatile private var rotationReliable = false
     @Volatile private var drone: RadarGeoPoint? = null
@@ -71,6 +73,7 @@ class RadarSensorController(
         } catch (_: RuntimeException) {
             // A provider can disappear while the app is starting; the remaining source may still work.
         }
+        phoneLocation?.let(::setPhoneLocation)
         publish()
         return true
     }
@@ -79,21 +82,18 @@ class RadarSensorController(
         active = false
         sensors.unregisterListener(this)
         try { locations.removeUpdates(this) } catch (_: SecurityException) { }
-        rotation = null
+        hasRotation = false
         rotationAtNs = 0L
         rotationReliable = false
         phoneLocation = null
+        phonePoint = null
+        northDeclinationDegrees = 0.0
         onGuidance(null)
     }
 
     override fun onLocationChanged(location: Location) {
         if (!active) return
-        // A missing accuracy estimate is not evidence of a good fix. Keep the last
-        // accepted location and let its normal age limit expire instead of replacing
-        // it with an unqualified or inaccurate sample.
-        if (acceptsLocationAccuracy(location.hasAccuracy(), location.accuracy)) {
-            phoneLocation = location
-        }
+        if (acceptsLocationAccuracy(location.hasAccuracy(), location.accuracy)) setPhoneLocation(location)
         publish()
     }
 
@@ -105,17 +105,15 @@ class RadarSensorController(
     override fun onSensorChanged(event: SensorEvent) {
         if (!active || (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR &&
                 event.sensor.type != Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)) return
-        val raw = FloatArray(9)
-        SensorManager.getRotationMatrixFromVector(raw, event.values)
-        val remapped = FloatArray(9)
+        SensorManager.getRotationMatrixFromVector(rawRotation, event.values)
         val axes = when (displayRotation()) {
             android.view.Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
             android.view.Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
             android.view.Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
             else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
         }
-        SensorManager.remapCoordinateSystem(raw, axes.first, axes.second, remapped)
-        rotation = remapped
+        SensorManager.remapCoordinateSystem(rawRotation, axes.first, axes.second, remappedRotation)
+        hasRotation = true
         rotationAtNs = event.timestamp
         rotationReliable = event.accuracy != SensorManager.SENSOR_STATUS_UNRELIABLE
         publish()
@@ -129,25 +127,37 @@ class RadarSensorController(
         }
     }
 
+    private fun setPhoneLocation(location: Location) {
+        val altitude = location.altitude.takeIf { location.hasAltitude() }
+        phonePoint = RadarGeoPoint(location.latitude, location.longitude, altitude)
+        northDeclinationDegrees = GeomagneticField(
+            location.latitude.toFloat(),
+            location.longitude.toFloat(),
+            altitude?.toFloat() ?: 0f,
+            System.currentTimeMillis(),
+        ).declination.toDouble()
+        phoneLocation = location
+    }
+
     private fun publish() {
         if (!active) return
         val nowMs = SystemClock.elapsedRealtime()
         val loc = phoneLocation
-        val matrix = rotation
+        val phone = phonePoint
         val target = drone
         val locAge = loc?.let { System.currentTimeMillis() - it.time } ?: Long.MAX_VALUE
         val orientationAge = (SystemClock.elapsedRealtimeNanos() - rotationAtNs) / 1_000_000L
         val targetAge = nowMs - droneAtMs
         if (loc == null || !loc.hasAccuracy() || loc.accuracy > MAX_LOCATION_ACCURACY_M ||
-            locAge !in 0..MAX_LOCATION_AGE_MS || matrix == null || !rotationReliable ||
-            orientationAge !in 0..MAX_ORIENTATION_AGE_MS || target == null ||
+            locAge !in 0..MAX_LOCATION_AGE_MS || !hasRotation || !rotationReliable ||
+            orientationAge !in 0..MAX_ORIENTATION_AGE_MS || phone == null || target == null ||
             targetAge !in 0..MAX_DRONE_AGE_MS
         ) {
             onGuidance(null)
             return
         }
-        val phone = RadarGeoPoint(loc.latitude, loc.longitude, loc.altitude.takeIf { loc.hasAltitude() })
-        onGuidance(RadarGeometry.calculate(phone, target, matrix))
+        onGuidance(RadarGeometry.calculate(phone, target, remappedRotation,
+            northDeclinationDegrees = northDeclinationDegrees))
     }
 
     companion object {

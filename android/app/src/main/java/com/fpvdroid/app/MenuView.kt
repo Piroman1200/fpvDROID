@@ -105,6 +105,8 @@ class MenuView(
     interface Listener {
         /** A channel was picked ([Settings.channelMhz] and [Settings.band] are already set). */
         fun onTune()
+        /** A channel tile was long-pressed; the exact tile is already selected in Settings. */
+        fun onChannelLongPress(channel: Channel) {}
         fun onScan()
         fun onRecord()
         /** A view setting changed (aspect, scaling, size, screen brightness, goggles). */
@@ -612,6 +614,13 @@ class MenuView(
                     s.band = ch.band
                     syncChannel()
                     on.onTune()
+                }
+                tile.setOnLongClickListener {
+                    val ch = tile.channel ?: return@setOnLongClickListener false
+                    s.choose(ch, ch.mhz.toDouble(), s.hdzero)
+                    syncChannel()
+                    on.onChannelLongPress(ch)
+                    true
                 }
                 line.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply { if (c > 0) marginStart = dpi(8f) })
             }

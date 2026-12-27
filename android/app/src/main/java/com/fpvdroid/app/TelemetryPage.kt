@@ -3,8 +3,11 @@ package com.fpvdroid.app
 import android.app.AlertDialog
 import android.graphics.Color
 import android.view.View
+import android.widget.EditText
+import android.text.InputType
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 /** The Telemetry settings page and its live list of parameters observed by [TelemetryRegistry]. */
 class TelemetryPage(
@@ -18,6 +21,10 @@ class TelemetryPage(
         setOnClickListener { chooseSource() }
     }
     private val sourceRow: SettingRow
+    private val portButton = PillButton(ctx, s.backpackUdpPort.toString()).apply { setOnClickListener { chooseBackpackPort() } }
+    private val portRow = SettingRow(ctx, ctx.getString(R.string.telemetry_backpack_port),
+        ctx.getString(R.string.telemetry_backpack_port_detail), portButton)
+    private val portDivider = divider(ctx)
     private val discoveryRow: SettingRow
     private val radarRow: SettingRow
     private val discoveryToggle: Toggle
@@ -62,6 +69,8 @@ class TelemetryPage(
         page.addView(divider(ctx))
         page.addView(radarRow)
         page.addView(divider(ctx))
+        page.addView(portRow)
+        page.addView(portDivider)
         page.addView(listHeader)
         if (s.discoverTelemetry) (listHeader.control as SectionArrow).setOpen(true, notify = false)
         render(emptyList())
@@ -111,12 +120,39 @@ class TelemetryPage(
         val available = s.telemetrySource != TelemetrySource.OFF
         discoveryRow.setAvailable(available)
         radarRow.setAvailable(available)
+        val backpack = s.telemetrySource == TelemetrySource.ELRS_BACKPACK
+        portRow.visibility = if (backpack) View.VISIBLE else View.GONE
+        portDivider.visibility = if (backpack) View.VISIBLE else View.GONE
     }
 
     private fun updateListVisibility() {
         val enabled = s.discoverTelemetry && s.telemetrySource != TelemetrySource.OFF
         listHeader.visibility = if (enabled) View.VISIBLE else View.GONE
         showRows(enabled && (listHeader.control as SectionArrow).isOpen, listViews)
+    }
+
+    private fun chooseBackpackPort() {
+        val input = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(s.backpackUdpPort.toString())
+            setSelection(text.length)
+            setPadding(page.dpi(20f), page.dpi(12f), page.dpi(20f), page.dpi(8f))
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(R.string.telemetry_backpack_port)
+            .setView(input)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val port = input.text.toString().toIntOrNull()
+                if (port == null || port !in 1..65535) {
+                    Toast.makeText(ctx, R.string.telemetry_invalid_port, Toast.LENGTH_LONG).show()
+                } else {
+                    s.backpackUdpPort = port
+                    portButton.text = port.toString()
+                    changed()
+                }
+            }
+            .show()
     }
 
     private fun chooseSource() {
@@ -150,6 +186,7 @@ class TelemetryPage(
 
     fun sync() {
         sourceButton.text = ctx.getString(s.telemetrySource.label)
+        portButton.text = s.backpackUdpPort.toString()
         discoveryToggle.set(s.discoverTelemetry, animate = false)
         radarToggle.set(s.radarMode, animate = false)
         updateAvailability()

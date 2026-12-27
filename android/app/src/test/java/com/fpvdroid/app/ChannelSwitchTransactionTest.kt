@@ -38,9 +38,10 @@ class ChannelSwitchTransactionTest {
         assertEquals(listOf(target), control.vtxCommands)
         assertTrue(tx.state is ChannelSwitchState.WaitingForSignalDrop)
 
-        tx.update(videoLocked = true, nowMs = 2099)
+        tx.update(videoLocked = true, nowMs = 1800)
         assertTrue(tx.state is ChannelSwitchState.WaitingForSignalDrop)
-        tx.update(videoLocked = false, nowMs = 2100)
+        tx.update(videoLocked = false, nowMs = 1900)
+        tx.update(videoLocked = false, nowMs = 2020)
         assertEquals(listOf(target), control.receiverTunes)
         assertTrue(tx.state is ChannelSwitchState.WaitingForVideo)
         tx.update(videoLocked = true, nowMs = 2200)
@@ -69,6 +70,7 @@ class ChannelSwitchTransactionTest {
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
 
         tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
 
         assertEquals(listOf(target, original), control.receiverTuneAttempts)
         assertEquals(listOf(target, original), control.vtxCommands)
@@ -82,10 +84,11 @@ class ChannelSwitchTransactionTest {
         val tx = ChannelSwitchTransaction(control)
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
         tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
         assertEquals(listOf(target), control.receiverTunes)
-        tx.update(videoLocked = false, nowMs = 2099)
+        tx.update(videoLocked = false, nowMs = 2219)
         assertTrue(tx.isBusy)
-        tx.update(videoLocked = false, nowMs = 2100)
+        tx.update(videoLocked = false, nowMs = 2220)
         assertEquals(listOf(target, original), control.receiverTuneAttempts)
         assertEquals(listOf(target), control.receiverTunes)
         assertEquals(listOf(target, original), control.vtxCommands)
@@ -136,10 +139,101 @@ class ChannelSwitchTransactionTest {
         val tx = ChannelSwitchTransaction(control)
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
         tx.update(videoLocked = false, nowMs = 100)
-        tx.update(videoLocked = false, nowMs = 2100)
+        tx.update(videoLocked = false, nowMs = 220)
+        tx.update(videoLocked = false, nowMs = 2220)
         val failed = tx.state as ChannelSwitchState.Failed
         assertFalse(failed.rollbackCommandsAccepted)
-        assertEquals(listOf(target, original), control.receiverTunes)
+        assertEquals(listOf(target, original), control.receiverTuneAttempts)
+        assertEquals(listOf(target), control.receiverTunes)
         assertEquals(listOf(target, original), control.vtxCommands)
     }
+    @Test
+    fun stableSignalDropConfirmedAtTheDeadlineIsAccepted() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 1880)
+        tx.update(videoLocked = false, nowMs = 2000)
+
+        assertEquals(listOf(target), control.receiverTunes)
+        assertTrue(tx.state is ChannelSwitchState.WaitingForVideo)
+    }
+
+    @Test
+    fun unconfirmedSignalDropAtTheTwoSecondDeadlineRollsBack() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 2000)
+
+        assertTrue(control.receiverTuneAttempts.isEmpty())
+        assertEquals(listOf(target, original), control.vtxCommands)
+        assertTrue(tx.state is ChannelSwitchState.Failed)
+    }
+
+    @Test
+    fun transientVideoDropIsIgnoredUntilLossIsStable() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = true, nowMs = 150)
+        assertTrue(control.receiverTuneAttempts.isEmpty())
+        tx.update(videoLocked = false, nowMs = 200)
+        tx.update(videoLocked = false, nowMs = 320)
+
+        assertEquals(listOf(target), control.receiverTunes)
+        assertTrue(tx.state is ChannelSwitchState.WaitingForVideo)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonPositiveTimeout() {
+        ChannelSwitchTransaction(FakeControl(original), timeoutMs = 0)
+    }
+
+    @Test
+    fun signalDropAfterDeadlineRollsBackInsteadOfRetuningLate() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 2001)
+
+        assertTrue(control.receiverTuneAttempts.isEmpty())
+        assertEquals(listOf(target, original), control.vtxCommands)
+        assertTrue(tx.state is ChannelSwitchState.Failed)
+    }
+
+    @Test
+    fun videoLockAfterReacquisitionDeadlineDoesNotCompleteLate() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+        tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
+
+        tx.update(videoLocked = true, nowMs = 2221)
+
+        assertEquals(listOf(target, original), control.receiverTuneAttempts)
+        assertEquals(listOf(target, original), control.vtxCommands)
+        assertTrue(tx.state is ChannelSwitchState.Failed)
+    }
+
+    @Test
+    fun videoLockAtTheSecondDeadlineIsAccepted() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+        tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
+
+        tx.update(videoLocked = true, nowMs = 2220)
+
+        assertEquals(ChannelSwitchState.Complete(target), tx.state)
+        assertEquals(listOf(target), control.vtxCommands)
+    }
+
 }

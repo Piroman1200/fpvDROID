@@ -46,6 +46,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private val engine = Engine.get()
     private val telemetry = TelemetryRegistry()
     private var backpackTelemetryReceiver: BackpackUdpTelemetryReceiver? = null
+    private var backpackTelemetryPort: Int? = null
     @Volatile private var dronePosition: RadarGeoPoint? = null
     @Volatile private var dronePositionReceivedAtMs: Long = 0L
     private var radarController: RadarSensorController? = null
@@ -307,6 +308,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onDestroy() {
         backpackTelemetryReceiver?.close()
         backpackTelemetryReceiver = null
+        backpackTelemetryPort = null
         radarController?.stop()
         radarController = null
         dvr.close()
@@ -480,6 +482,15 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         tune(fresh = true)
     }
 
+    override fun onChannelLongPress(channel: Channel) {
+        // The channel tile is selected directly by MenuView. Do not retune the SDR or claim an aircraft
+        // change until a verified phone-to-FC MSP transport and programmable VRX path are available.
+        showChannel()
+        val message = "Selected ${channel.name} (${channel.mhz} MHz). Aircraft VTX control is unavailable: no flight-controller MSP connection is configured."
+        engine.log("channel switch: $message")
+        toast(message)
+    }
+
     override fun onSweep(on: Boolean) {
         sweepOn = on && menu.isOpen
         syncSweep()
@@ -528,11 +539,16 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (!needed) {
             backpackTelemetryReceiver?.close()
             backpackTelemetryReceiver = null
+            backpackTelemetryPort = null
             return
         }
-        if (backpackTelemetryReceiver?.isRunning == true) return
+        val requestedPort = settings.backpackUdpPort
+        if (backpackTelemetryReceiver?.isRunning == true && backpackTelemetryPort == requestedPort) return
         backpackTelemetryReceiver?.close()
+        backpackTelemetryReceiver = null
+        backpackTelemetryPort = null
         backpackTelemetryReceiver = BackpackUdpTelemetryReceiver(
+            port = requestedPort,
             onSample = { sample, receivedAtMs ->
                 sample.fields.forEach { field ->
                     telemetry.observe(
@@ -544,14 +560,18 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                         receivedAtMs = receivedAtMs,
                     )
                 }
-                sample.dronePosition?.let {
-                    dronePosition = it
+                sample.dronePosition?.let { position ->
+                    dronePosition = position
                     dronePositionReceivedAtMs = receivedAtMs
-                    radarController?.updateDrone(it, receivedAtMs)
+                    // UDP samples arrive on the receiver worker. Radar guidance updates
+                    // the overlay, so marshal the controller callback onto the UI thread.
+                    ui.post { radarController?.updateDrone(position, receivedAtMs) }
                 }
             },
             onError = { message -> engine.log("telemetry: $message") },
-        ).also { it.start() }
+        ).also { receiver ->
+            if (receiver.start()) backpackTelemetryPort = requestedPort
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
