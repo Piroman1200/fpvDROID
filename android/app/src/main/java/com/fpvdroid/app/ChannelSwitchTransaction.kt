@@ -19,6 +19,7 @@ sealed interface ChannelSwitchState {
         val original: Channel,
         val target: Channel,
         val deadlineMs: Long,
+        val unlockedSinceMs: Long? = null,
     ) : ChannelSwitchState
     data class WaitingForVideo(
         val original: Channel,
