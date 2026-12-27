@@ -19,6 +19,7 @@ class BackpackUdpTelemetryReceiver(
     private val onError: (String) -> Unit = {},
 ) : AutoCloseable {
     private val running = AtomicBoolean(false)
+    val isRunning: Boolean get() = running.get()
     @Volatile private var socket: DatagramSocket? = null
     @Volatile private var worker: Thread? = null
 
