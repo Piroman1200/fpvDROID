@@ -39,16 +39,18 @@ class CrsfTelemetryParserTest {
         val vario = frame(0x07, byteArrayOf(0x00, 0xFA.toByte())) // +250 cm/s
         val packedBarometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0x20))
         val barometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0xFF.toByte(), 0x83.toByte()))
+        val altitudeOnlyBarometer = frame(0x09, byteArrayOf(0x04, 0xB0.toByte()))
         val airspeed = frame(0x0A, byteArrayOf(0x00, 0x7B))
-        val samples = CrsfTelemetryParser.parseDatagram(vario + packedBarometer + barometer + airspeed)
+        val samples = CrsfTelemetryParser.parseDatagram(vario + packedBarometer + barometer + altitudeOnlyBarometer + airspeed)
 
-        assertEquals(4, samples.size)
+        assertEquals(5, samples.size)
         assertEquals("2.50", samples[0].fields.single().value)
         assertEquals("100.0", samples[1].fields.first { it.id == "barometer.altitude" }.value)
         assertEquals("1.30", samples[1].fields.first { it.id == "barometer.vertical_speed" }.value)
         assertEquals("100.0", samples[2].fields.first { it.id == "barometer.altitude" }.value)
         assertEquals("-1.25", samples[2].fields.first { it.id == "barometer.vertical_speed" }.value)
-        assertEquals("12.3", samples[3].fields.single().value)
+        assertEquals("200.0", samples[3].fields.single().value)
+        assertEquals("12.3", samples[4].fields.single().value)
     }
 
     @Test
