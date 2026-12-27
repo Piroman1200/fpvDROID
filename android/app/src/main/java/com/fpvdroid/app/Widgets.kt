@@ -349,7 +349,9 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
     /** The recommended option, highlighted independently of the current selection. */
     var recommended: Int? = null
         set(value) {
-            field = value?.takeIf { it in labels.indices }
+            val next = value?.takeIf { it in labels.indices }
+            if (field == next) return
+            field = next
             invalidate()
         }
 
