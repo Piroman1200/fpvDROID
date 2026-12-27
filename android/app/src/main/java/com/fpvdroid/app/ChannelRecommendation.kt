@@ -151,7 +151,8 @@ internal data class ChannelRecommendation(
                 // Only an active recognized signal represents this carrier. An inactive/stale signal must
                 // not suppress a carrier that is currently visible in the sweep.
                 if (spectrum.signals.any {
-                    it.active && overlapFraction(carrierLo, carrierHi, it.loMhz, it.hiMhz) > 0.5
+                    it.active && it.kind != SignalKind.WIFI &&
+                        overlapFraction(carrierLo, carrierHi, it.loMhz, it.hiMhz) > 0.5
                 }) continue
                 val overlap = overlapFraction(lo - GUARD_BAND_MHZ, hi + GUARD_BAND_MHZ, carrierLo, carrierHi)
                 if (overlap > 0.0) {
