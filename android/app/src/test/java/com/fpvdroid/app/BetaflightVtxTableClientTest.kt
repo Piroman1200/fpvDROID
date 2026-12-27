@@ -37,32 +37,41 @@ class BetaflightVtxTableClientTest {
         if (table) 1 else 0, 1, 8, 1,
     )
 
-    private fun bandPayload(frequencies: List<Int> = listOf(5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917)): ByteArray {
+    private fun bandPayload(
+        frequencies: List<Int> = listOf(5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917),
+    ): ByteArray {
         val name = "Raceband".toByteArray(Charsets.US_ASCII)
         val out = ArrayList<Byte>()
-        out += 1
-        out += name.size
-        name.forEach { out += it }
-        out += 'R'.code
-        out += 1
-        out += frequencies.size
+        out.add(1)
+        out.add(name.size.toByte())
+        name.forEach { out.add(it) }
+        out.add('R'.code.toByte())
+        out.add(1)
+        out.add(frequencies.size.toByte())
         frequencies.forEach { frequency ->
-            out += frequency and 0xff
-            out += (frequency ushr 8) and 0xff
+            out.add((frequency and 0xff).toByte())
+            out.add((frequency ushr 8).toByte())
         }
-        return out.map { it.toByte() }.toByteArray()
+        return out.toByteArray()
     }
+
+    private fun snapshotResponses(
+        apiMajor: Int = 1,
+        apiMinor: Int = 42,
+        config: ByteArray = configPayload(),
+        band: ByteArray = bandPayload(),
+    ) = listOf(
+        response(1, byteArrayOf(0, apiMajor.toByte(), apiMinor.toByte())),
+        response(88, config),
+        response(137, band),
+    )
 
     private fun snapshotTransport(
         apiMajor: Int = 1,
         apiMinor: Int = 42,
         config: ByteArray = configPayload(),
         band: ByteArray = bandPayload(),
-    ) = FakeTransport(
-        response(1, byteArrayOf(0, apiMajor.toByte(), apiMinor.toByte())),
-        response(88, config),
-        response(137, band),
-    )
+    ) = FakeTransport(*snapshotResponses(apiMajor, apiMinor, config, band).toTypedArray())
 
     @Test
     fun readsApiConfigAndVtxBandAsOneSnapshot() {
@@ -74,8 +83,10 @@ class BetaflightVtxTableClientTest {
         assertEquals("Raceband", snapshot?.bands?.single()?.name)
         assertEquals(5732, snapshot?.bands?.single()?.frequencyFor(3))
         assertEquals(listOf(1, 88, 137), transport.writes.map { it[4].toInt() and 0xff })
-        assertArrayEquals(byteArrayOf('$'.code.toByte(), 'M'.code.toByte(), '<'.code.toByte(), 1, 137.toByte(), 1, 137.toByte()),
-            transport.writes[2])
+        assertArrayEquals(
+            byteArrayOf('$'.code.toByte(), 'M'.code.toByte(), '<'.code.toByte(), 1, 137.toByte(), 1, 137.toByte()),
+            transport.writes[2],
+        )
     }
 
     @Test
@@ -86,7 +97,8 @@ class BetaflightVtxTableClientTest {
 
     @Test
     fun sendsTargetChannelOnlyAfterTableResolutionAndApiValidation() {
-        val transport = snapshotTransport() +Response response(89, byteArrayOf())
+        val responses = snapshotResponses() + response(89, byteArrayOf())
+        val transport = FakeTransport(*responses.toTypedArray())
         val client = BetaflightVtxTableClient(BetaflightMspClient(transport))
 
         assertTrue(client.setChannel(Channel('R', 3, 5732)))
@@ -108,7 +120,8 @@ class BetaflightVtxTableClientTest {
 
     @Test
     fun refusesCustomTableFrequencyMismatchWithoutSendingSetCommand() {
-        val transport = snapshotTransport(band = bandPayload().also { it[14] = 0x44 })
+        val custom = bandPayload(frequencies = listOf(5658, 5695, 5700, 5769, 5806, 5843, 5880, 5917))
+        val transport = snapshotTransport(band = custom)
         assertFalse(BetaflightVtxTableClient(BetaflightMspClient(transport)).setChannel(Channel('R', 3, 5732)))
         assertFalse(transport.writes.any { (it[4].toInt() and 0xff) == 89 })
     }
@@ -123,10 +136,8 @@ class BetaflightVtxTableClientTest {
 
     @Test
     fun reportsBetaflightCommandRejection() {
-        val transport = snapshotTransport() +Response response(89, byteArrayOf(), error = true)
+        val responses = snapshotResponses() + response(89, byteArrayOf(), error = true)
+        val transport = FakeTransport(*responses.toTypedArray())
         assertFalse(BetaflightVtxTableClient(BetaflightMspClient(transport)).setChannel(Channel('R', 3, 5732)))
     }
-
-    private infix fun FakeTransport.plusResponse(response: ByteArray): FakeTransport =
-        FakeTransport(*(writes.toTypedArray()), response)
 }
