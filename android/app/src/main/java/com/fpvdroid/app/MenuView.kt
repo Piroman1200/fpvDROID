@@ -661,7 +661,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         }
         // a row with no channel goes, and the rows left share the height (onMeasure)
         for ((r, row) in tileRows.withIndex()) row.visibility = if (r * TILES_PER_ROW < list.size) View.VISIBLE else View.GONE
-        bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
+        bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band.takeIf { s.recommendBestChannel })
         spectrumPage.sync()
     }
 
@@ -963,6 +963,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             st.scanning -> str(R.string.scan_progress, st.scanStep, st.scanSteps)
             !st.radioReady -> ""
             st.scanFoundNothing -> str(R.string.scan_found_nothing)
+            s.recommendBestChannel && st.found.isNotEmpty() && recommendation == null ->
+                str(R.string.recommendation_scan_again)
             st.found.isEmpty() -> str(R.string.scan_hint)
             else -> ""
         })
