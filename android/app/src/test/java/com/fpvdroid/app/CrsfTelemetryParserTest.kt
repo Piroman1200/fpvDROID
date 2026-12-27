@@ -7,8 +7,8 @@ class CrsfTelemetryParserTest {
     @Test
     fun decodesGpsPositionAndFields() {
         val payload = byteArrayOf(
-            0x07, 0x5B, 0xCD.toByte(), 0x50, // 12.3456784 degrees latitude
-            0x08, 0x58, 0x6A, 0x00, // 14.0000000 degrees longitude
+            0x07, 0x5B, 0xCD.toByte(), 0x10, // 12.3456784 degrees latitude
+            0x08, 0x58, 0x3B, 0x00, // 14.0000000 degrees longitude
             0x00, 0xFA.toByte(), // 25.0 km/h
             0x30, 0x39, // 123.45 degrees
             0x04, 0xB0.toByte(), // 200 m altitude (raw + 1000)
