@@ -25,6 +25,9 @@ class BackpackTelemetryDatagramParserTest {
 
         assertTrue(BackpackTelemetryDatagramParser.parseDatagram(unrelated).isEmpty())
         assertTrue(BackpackTelemetryDatagramParser.parseDatagram(corrupt).isEmpty())
+        val valid = mspFrame(BackpackTelemetryDatagramParser.CRSF_TELEMETRY_FUNCTION, crsf)
+        assertEquals("ACRO", BackpackTelemetryDatagramParser.parseDatagram(corrupt + valid)
+            .single().fields.single().value)
     }
 
     @Test
@@ -34,6 +37,11 @@ class BackpackTelemetryDatagramParserTest {
         val decoded = BackpackTelemetryDatagramParser.parseDatagram(first + second)
 
         assertEquals(listOf("ANGLE", "ACRO"), decoded.map { it.fields.single().value })
+    }
+
+    @Test
+    fun usesTheDvbS2Crc8CheckValue() {
+        assertEquals(0xBC, crc8("123456789".toByteArray(), 0, 9))
     }
 
     private fun mspFrame(function: Int, payload: ByteArray): ByteArray {
