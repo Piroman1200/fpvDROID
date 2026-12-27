@@ -480,6 +480,15 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         tune(fresh = true)
     }
 
+    override fun onChannelLongPress(channel: Channel) {
+        // The channel tile is selected directly by MenuView. Do not retune the SDR or claim an aircraft
+        // change until a verified phone-to-FC MSP transport and programmable VRX path are available.
+        showChannel()
+        val message = "Selected ${channel.name} (${channel.mhz} MHz). Aircraft VTX control is unavailable: no flight-controller MSP connection is configured."
+        engine.log("channel switch: $message")
+        toast(message)
+    }
+
     override fun onSweep(on: Boolean) {
         sweepOn = on && menu.isOpen
         syncSweep()
