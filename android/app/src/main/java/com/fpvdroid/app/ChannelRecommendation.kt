@@ -23,7 +23,7 @@ internal data class ChannelRecommendation(
             if (spectrum == null || spectrum.empty || spectrum.binMhz <= 0.0) return null
             val candidates = if (hdzero) {
                 HdzBand.entries.flatMap { hdzBand ->
-                    hdzBand.channels.map { channel -> hdzBand.home to channel }
+                    hdzBand.channels.map { channel -> channel.band to channel }
                 }
             } else {
                 Channels.bands.flatMap { (candidateBand, _) ->
