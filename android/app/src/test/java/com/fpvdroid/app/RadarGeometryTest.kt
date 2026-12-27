@@ -27,12 +27,12 @@ class RadarGeometryTest {
     }
 
     @Test
-    fun eastPositiveDeclinationRotatesTrueNorthIntoMagneticEast() {
+    fun eastPositiveDeclinationRotatesTrueNorthTowardMagneticWest() {
         val result = RadarGeometry.calculate(
             RadarGeoPoint(0.0, 0.0), RadarGeoPoint(0.001, 0.0), identity,
             northDeclinationDegrees = 90.0,
         )!!
-        assertTrue("East-positive declination must rotate true north toward screen-right.", result.x > 0f)
+        assertTrue("East-positive declination puts true north west of magnetic north.", result.x < 0f)
         assertEquals(0f, result.y, 0.0001f)
     }
 
