@@ -196,7 +196,7 @@ class ChannelRecommendationTest {
         val interior = ChannelRecommendation.score(spectrum(), centreMhz = 5769.0, widthMhz = 20.0)
         val edge = ChannelRecommendation.score(spectrum(), centreMhz = 5945.0, widthMhz = 20.0)
         val noGuard = ChannelRecommendation.score(
-            Spectrum(5759.0, 1.0, FloatArray(21), emptyList(), 1, emptyList()),
+            Spectrum(5759.0, 1.0, FloatArray(21), emptyList(), sweeps = 1, signals = emptyList()),
             centreMhz = 5769.0,
             widthMhz = 20.0,
         )
@@ -282,4 +282,46 @@ class ChannelRecommendationTest {
         )
         assertEquals(first!!.channel, second?.channel)
         assertEquals(first.band, second?.band)
-    }\n}\n
+    }
+
+    @Test
+    fun groupFlyingR1R3R6DoesNotRecommendAnImdCollision() {
+        val active = listOf(5658, 5732, 5843)
+        val measured = spectrum(signals = active.map {
+            Signal(it - 10.0, it + 10.0, SignalKind.DIGITAL, "Pilot")
+        })
+        val recommendation = ChannelRecommendation.best(
+            measured, hdzero = false, region = RecommendationRegion.EU,
+        )
+        assertNotNull(recommendation)
+        val all = active + recommendation!!.channel.mhz
+        for (f1 in all) for (f2 in all) {
+            if (f1 == f2) continue
+            val product = 2 * f1 - f2
+            assertTrue(
+                "2*$f1-$f2=$product lands on an active pilot (pick=${recommendation.channel.mhz})",
+                active.none { kotlin.math.abs(product - it) <= 10 },
+            )
+        }
+    }
+
+    @Test
+    fun euRegionNeverRecommendsOutsideItsFrequencyWindow() {
+        val active = listOf(Signal(5648.0, 5668.0, SignalKind.DIGITAL, "R1"))
+        val recommendation = ChannelRecommendation.best(
+            spectrum(signals = active), hdzero = false, region = RecommendationRegion.EU,
+        )
+        assertNotNull(recommendation)
+        assertTrue(recommendation!!.channel.mhz in 5725..5875)
+    }
+
+    @Test
+    fun allMeasuredRegionCanUseChannelsOutsideEuWindow() {
+        val recommendation = ChannelRecommendation.best(
+            spectrum(), hdzero = false, region = RecommendationRegion.ALL,
+        )
+        assertNotNull(recommendation)
+        assertTrue(recommendation!!.channel.mhz !in 5725..5875)
+    }
+
+}
