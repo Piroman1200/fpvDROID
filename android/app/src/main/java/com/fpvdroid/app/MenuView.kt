@@ -202,7 +202,9 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private val tiles = List(12) { ChannelTile(ctx) }
     private val tileRows = ArrayList<LinearLayout>()
     private lateinit var scanButton: PillButton
+    private val bestChannelText = label(ctx, "", 12.5f, Skin.ACCENT, medium = true)
     private val scanText = label(ctx, "", 12.5f, Skin.TEXT_2)
+    private var recommendation: ChannelRecommendation? = null
     private val foundRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private var foundShown: List<Found>? = null
 
@@ -609,7 +611,11 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val scan = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         scanButton = PillButton(context, str(R.string.scan)).apply { setOnClickListener { on.onScan() } }
         scan.addView(scanButton, LinearLayout.LayoutParams(-2, dpi(SCAN_ROW_DP)))
-        scan.addView(scanText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dpi(14f) })
+        scan.addView(bestChannelText, LinearLayout.LayoutParams(-2, -2).apply {
+            marginStart = dpi(12f)
+            marginEnd = dpi(12f)
+        })
+        scan.addView(scanText, LinearLayout.LayoutParams(-2, -2))
         val chips = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -645,6 +651,9 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             val ch = list.getOrNull(i)
             tile.channel = ch
             tile.chosen = ch?.mhz == s.channelMhz
+            tile.recommended = ch != null && recommendation?.let {
+                (if (s.hdzero) HdzBand.of(it.band) == HdzBand.of(s.band) else it.band == s.band) && it.channel == ch
+            } == true
             tile.bars = ch?.let { barsOn(it) } ?: 0
         }
         // a row with no channel goes, and the rows left share the height (onMeasure)
@@ -898,6 +907,14 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
         scanButton.isEnabled = st.radioReady && !st.scanning
         scanButton.say(str(if (st.scanning) R.string.scan_running else R.string.scan))
+        recommendation = if (st.radioReady) ChannelRecommendation.best(st.spectrum?.takeIf { it.sweeps > 0 }, s.hdzero) else null
+        bestChannelText.sayOrGo(recommendation?.let { "Best channel: ${it.channel.name}" })
+        bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
+        for (tile in tiles) {
+            tile.recommended = tile.channel != null && recommendation?.let {
+                (if (s.hdzero) HdzBand.of(it.band) == HdzBand.of(s.band) else it.band == s.band) && it.channel == tile.channel
+            } == true
+        }
         scanText.sayOrGo(when {
             st.scanning -> str(R.string.scan_progress, st.scanStep, st.scanSteps)
             !st.radioReady -> ""
