@@ -55,6 +55,20 @@ Create a separate left-side menu entry named **Telemetry**. Its right-side setti
    - When enabled and the required location/orientation data are valid, show a circular radar overlay on the FPV feed.
    - If the selected telemetry source does not provide a valid drone position, keep radar unavailable and show a clear unavailable/stale state rather than displaying a misleading direction.
 
+## Betaflight VTX protocol findings
+
+The app now has a read-only parser and MSPv1 request builder for `MSP_VTX_CONFIG` (command 88). It exposes the FC's raw band/channel indices, current frequency, device readiness, and optional VTX-table counts. The raw indices are deliberately not mapped to fpvDROID's channel list until the FC's own VTX table has been retrieved and validated.
+
+Important protocol limitation: the current Betaflight MSP reference marks the band and channel fields in `MSP_VTX_CONFIG` as response values, and the corresponding fields in `MSP_SET_VTX_CONFIG` as read-only. That command is therefore not a valid band/channel setter. The protocol reference lists `MSP_SET_VTX_CONFIG` as setting power and pit-mode-related fields, not the selected band/channel. Do not implement channel switching by writing guessed band/channel bytes into command 89.
+
+Consequences:
+- Reading the currently configured VTX band/channel is now a separate, test-covered protocol component.
+- A production channel-change sender remains blocked on a verified FC transport and a supported channel-selection mechanism (for example, a confirmed CRSF VTX-channel frame path or a Betaflight-supported command path for the exact firmware/VTX combination).
+- The Backpack telemetry UDP listener remains receive-only. Its MAVLink GCS receive path is not a Betaflight MSP command tunnel.
+- Until that transport and setter are verified, the UI must not claim that a VTX channel change was sent or succeeded.
+
+Reference: [Betaflight MSP Protocol Reference](https://betaflight.com/docs/development/MSP-Protocol-Reference-Dev), commands 88 and 89.
+
 ## Channel selection and Betaflight/VRX coordination
 
 Add channel switching to the existing channel-selection UI; do not create a duplicate channel picker in the Telemetry settings.
