@@ -11,7 +11,7 @@ import android.widget.LinearLayout
  * one shown at a time. Both tabs build theirs here, added to their row [head], so that they are as large and sit in
  * the same place on either. [pick]: the band to be in, when one is picked (the tab keeps it in [Settings]).
  */
-internal class BandPickers(head: LinearLayout, private val s: Settings, pick: (Char) -> Unit) {
+internal class BandPickers(private val head: LinearLayout, private val s: Settings, pick: (Char) -> Unit) {
     private val analog = Segmented(head.context, Channels.bands.map { it.first.toString() }, Channels.indexOf(s.band)) { i ->
         pick(Channels.bands[i].first)
     }.apply { label = head.context.getString(R.string.picker_band) }
