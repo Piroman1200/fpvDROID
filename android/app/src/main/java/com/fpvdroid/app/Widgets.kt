@@ -735,7 +735,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
             val freqBaseline = height * 0.82f
             val nameMetrics = name.fontMetrics
             val freqMetrics = freq.fontMetrics
-            val freqText = "${ch.mhz} MHz"
+            val freqText = "${ch.mhz}"
             nameBox.set(left - dp(3f), max(0f, nameBaseline + nameMetrics.ascent - dp(3f)),
                 min(width - dp(3f), left + name.measureText(ch.name) + dp(5f)),
                 min(height.toFloat(), nameBaseline + nameMetrics.descent + dp(3f)))
