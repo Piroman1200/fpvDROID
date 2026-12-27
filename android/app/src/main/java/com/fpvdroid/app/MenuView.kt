@@ -666,6 +666,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     }
 
     private fun isRecommended(ch: Channel): Boolean {
+        if (!s.recommendBestChannel) return false
         val best = recommendation ?: return false
         return (if (s.hdzero) HdzBand.of(best.band) == HdzBand.of(s.band) else best.band == s.band) &&
             best.channel == ch
