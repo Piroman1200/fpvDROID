@@ -1,6 +1,8 @@
 package com.fpvdroid.app
 
+import android.graphics.Color
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 
 /**
@@ -16,10 +18,27 @@ internal class BandPickers(head: LinearLayout, private val s: Settings, pick: (C
     private val hdz = Segmented(head.context, HdzBand.entries.map { it.title }, HdzBand.of(s.band).ordinal) { i ->
         pick(HdzBand.entries[i].pickedOn(s.band))
     }.apply { label = head.context.getString(R.string.picker_hdzero_band) }
+    private val analogFrame = recommendationFrame(head, analog)
+    private val hdzFrame = recommendationFrame(head, hdz)
 
     init {
-        head.addView(analog, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
-        head.addView(hdz, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
+        head.addView(analogFrame, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
+        head.addView(hdzFrame, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
+    }
+
+    /** Mark the recommended band picker without changing its selected state or touch behaviour. */
+    fun recommend(system: ChannelSystem, band: Char?) {
+        val analogBest = system == ChannelSystem.ANALOG && band != null
+        val hdzBest = system == ChannelSystem.HDZERO && band != null
+        analogFrame.background = if (analogBest) rounded(Color.TRANSPARENT, headRadius(), Skin.ACCENT, head.dpi(2f)) else null
+        hdzFrame.background = if (hdzBest) rounded(Color.TRANSPARENT, headRadius(), Skin.ACCENT, head.dpi(2f)) else null
+    }
+
+    private fun headRadius() = analog.dp(10f)
+
+    private fun recommendationFrame(head: LinearLayout, child: View) = FrameLayout(head.context).apply {
+        setPadding(head.dpi(2f), head.dpi(2f), head.dpi(2f), head.dpi(2f))
+        addView(child, FrameLayout.LayoutParams(-1, -1))
     }
 
     /** They follow [Settings.band]; the one for [system] shows (neither for DJI: it has no bands). */
