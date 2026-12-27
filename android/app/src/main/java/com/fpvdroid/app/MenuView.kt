@@ -205,6 +205,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private val bestChannelText = label(ctx, "", 12.5f, Skin.ACCENT, medium = true)
     private val scanText = label(ctx, "", 12.5f, Skin.TEXT_2)
     private var recommendation: ChannelRecommendation? = null
+    private var recommendationHdz: Boolean? = null
     private val foundRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private var foundShown: List<Found>? = null
 
@@ -912,6 +913,11 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
         scanButton.isEnabled = st.radioReady && !st.scanning
         scanButton.say(str(if (st.scanning) R.string.scan_running else R.string.scan))
+        // Analog and HDZero have different occupied widths and candidate sets; never carry hysteresis across systems.
+        if (recommendationHdz != s.hdzero) {
+            recommendation = null
+            recommendationHdz = s.hdzero
+        }
         recommendation = if (st.radioReady) ChannelRecommendation.best(st.spectrum?.takeIf { it.sweeps > 0 }, s.hdzero, recommendation) else null
         bestChannelText.sayOrGo(recommendation?.let { str(R.string.best_channel, it.channel.name, it.band.toString()) })
         bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
