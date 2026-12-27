@@ -145,7 +145,7 @@ internal data class ChannelRecommendation(
 
             for (carrier in spectrum.carriers) {
                 if (carrier.kind == SignalKind.WIFI) continue
-                val half = (carrier.widthMhz.takeIf { it > 0.0 } ?: 10.0) / 2.0
+                val half = (carrier.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0) / 2.0
                 val carrierLo = carrier.mhz - half
                 val carrierHi = carrier.mhz + half
                 // Only an active recognized signal represents this carrier. An inactive/stale signal must
@@ -175,17 +175,18 @@ internal data class ChannelRecommendation(
             val activeSignals = spectrum.signals.filter {
                 it.active && it.kind != SignalKind.WIFI && it.hiMhz > it.loMhz
             }.map { VideoPilot((it.loMhz + it.hiMhz) / 2.0, it.hiMhz - it.loMhz) }
-            val carriers = spectrum.carriers.filter { carrier ->
-                carrier.kind != SignalKind.WIFI && carrier.widthMhz > 0.0 &&
-                    spectrum.signals.none { signal ->
-                        signal.active && signal.kind != SignalKind.WIFI &&
-                            overlapFraction(
-                                carrier.mhz - carrier.widthMhz / 2.0,
-                                carrier.mhz + carrier.widthMhz / 2.0,
-                                signal.loMhz, signal.hiMhz,
-                            ) > 0.5
-                    }
-            }.map { VideoPilot(it.mhz, it.widthMhz) }
+            val carriers = spectrum.carriers.mapNotNull { carrier ->
+                if (carrier.kind == SignalKind.WIFI || !carrier.mhz.isFinite()) return@mapNotNull null
+                val width = carrier.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
+                val represented = spectrum.signals.any { signal ->
+                    signal.active && signal.kind != SignalKind.WIFI &&
+                        overlapFraction(
+                            carrier.mhz - width / 2.0, carrier.mhz + width / 2.0,
+                            signal.loMhz, signal.hiMhz,
+                        ) > 0.5
+                }
+                if (represented) null else VideoPilot(carrier.mhz, width)
+            }
             return activeSignals + carriers
         }
 
