@@ -71,6 +71,9 @@
     <string name="telemetry_discovered">Discovered parameters</string>
     <string name="telemetry_waiting">Waiting for telemetry data…</string>
     <string name="telemetry_stale">Stale: %1$s</string>
+    <string name="telemetry_backpack_port">Backpack UDP listen port</string>
+    <string name="telemetry_backpack_port_detail">Must match the TX Backpack telemetry destination port.</string>
+    <string name="telemetry_invalid_port">Enter a UDP port from 1 to 65535.</string>
 
     <!-- ======================================================================== Channel tab -->
     <string name="picker_system">System</string>
