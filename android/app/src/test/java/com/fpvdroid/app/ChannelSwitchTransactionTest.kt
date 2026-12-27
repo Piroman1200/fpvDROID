@@ -159,4 +159,31 @@ class ChannelSwitchTransactionTest {
         ChannelSwitchTransaction(FakeControl(original), timeoutMs = 0)
     }
 
+    @Test
+    fun signalDropAfterDeadlineRollsBackInsteadOfRetuningLate() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 2001)
+
+        assertTrue(control.receiverTuneAttempts.isEmpty())
+        assertEquals(listOf(target, original), control.vtxCommands)
+        assertTrue(tx.state is ChannelSwitchState.Failed)
+    }
+
+    @Test
+    fun videoLockAfterReacquisitionDeadlineDoesNotCompleteLate() {
+        val control = FakeControl(original)
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+        tx.update(videoLocked = false, nowMs = 100)
+
+        tx.update(videoLocked = true, nowMs = 2101)
+
+        assertEquals(listOf(target, original), control.receiverTuneAttempts)
+        assertEquals(listOf(target, original), control.vtxCommands)
+        assertTrue(tx.state is ChannelSwitchState.Failed)
+    }
+
 }
