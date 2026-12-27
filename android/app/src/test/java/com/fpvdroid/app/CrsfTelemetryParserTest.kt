@@ -35,6 +35,67 @@ class CrsfTelemetryParserTest {
     }
 
     @Test
+    fun decodesVarioBarometerAndAirspeed() {
+        val vario = frame(0x07, byteArrayOf(0x00, 0xFA.toByte())) // +250 cm/s
+        val packedBarometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0x20))
+        val barometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0xFF.toByte(), 0x83.toByte()))
+        val altitudeOnlyBarometer = frame(0x09, byteArrayOf(0x04, 0xB0.toByte()))
+        val airspeed = frame(0x0A, byteArrayOf(0x00, 0x7B))
+        val samples = CrsfTelemetryParser.parseDatagram(vario + packedBarometer + barometer + altitudeOnlyBarometer + airspeed)
+
+        assertEquals(5, samples.size)
+        assertEquals("2.50", samples[0].fields.single().value)
+        assertEquals("100.0", samples[1].fields.first { it.id == "barometer.altitude" }.value)
+        assertEquals("1.30", samples[1].fields.first { it.id == "barometer.vertical_speed" }.value)
+        assertEquals("100.0", samples[2].fields.first { it.id == "barometer.altitude" }.value)
+        assertEquals("-1.25", samples[2].fields.first { it.id == "barometer.vertical_speed" }.value)
+        assertEquals("200.0", samples[3].fields.single().value)
+        assertEquals("12.3", samples[4].fields.single().value)
+    }
+
+    @Test
+    fun decodesRpmTemperatureAndCellVoltageFrames() {
+        val rpm = frame(0x0C, byteArrayOf(0, 0x00, 0x27, 0x10, 0xFF.toByte(), 0xFF.toByte(), 0x9C.toByte()))
+        val temperature = frame(0x0D, byteArrayOf(0, 0x00, 0xFA.toByte(), 0xFF.toByte(), 0xCE.toByte()))
+        val cells = frame(0x0E, byteArrayOf(0, 0x0F, 0x0A, 0x0E, 0xA6.toByte()))
+        val samples = CrsfTelemetryParser.parseDatagram(rpm + temperature + cells)
+
+        assertEquals(3, samples.size)
+        assertEquals("10000", samples[0].fields.first { it.id == "rpm.source0.motor1" }.value)
+        assertEquals("-100", samples[0].fields.first { it.id == "rpm.source0.motor2" }.value)
+        assertEquals("25.0", samples[1].fields.first { it.id == "temperature.source0.sensor1" }.value)
+        assertEquals("-5.0", samples[1].fields.first { it.id == "temperature.source0.sensor2" }.value)
+        assertEquals("3.850", samples[2].fields.first { it.id == "battery.source0.cell1" }.value)
+        assertEquals("3.750", samples[2].fields.first { it.id == "battery.source0.cell2" }.value)
+    }
+
+    @Test
+    fun rejectsMalformedVariableLengthAndTruncatedSensorFrames() {
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x07, byteArrayOf(0, 1, 2))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0, 1, 2, 3, 4))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0C, byteArrayOf(0, 1, 2, 3, 4))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0D, byteArrayOf(0, 1, 2))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0E, byteArrayOf(0, 1, 2))).isEmpty())
+    }
+
+
+    @Test
+    fun decodesSignedLinkRssiAndOptionalElrsSecondDownlinkAntenna() {
+        val link = frame(0x14, byteArrayOf(
+            60, 70, 95, 0xF6.toByte(), 1, 2, 3, 80, 90, 0xF8.toByte(), 77,
+        ))
+        val fields = CrsfTelemetryParser.parseDatagram(link).single().fields
+        assertEquals("-60", fields.first { it.id == "link.uplink_rssi1" }.value)
+        assertEquals("-70", fields.first { it.id == "link.uplink_rssi2" }.value)
+        assertEquals("-80", fields.first { it.id == "link.downlink_rssi" }.value)
+        assertEquals("-77", fields.first { it.id == "link.downlink_rssi2" }.value)
+        assertEquals("-10", fields.first { it.id == "link.uplink_snr" }.value)
+        assertEquals("-8", fields.first { it.id == "link.downlink_snr" }.value)
+    }
+
+    @Test
     fun skipsCorruptFramesAndResynchronizes() {
         val bad = frame(0x21, "BAD".toByteArray()).also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0x01).toByte() }
         val good = frame(0x21, "ACRO".toByteArray())

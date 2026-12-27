@@ -47,6 +47,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private val telemetry = TelemetryRegistry()
     private var backpackTelemetryReceiver: BackpackUdpTelemetryReceiver? = null
     @Volatile private var dronePosition: RadarGeoPoint? = null
+    @Volatile private var dronePositionReceivedAtMs: Long = 0L
+    private var radarController: RadarSensorController? = null
+    private var radarPermissionRequested = false
+    private var radarPermissionDenied = false
     private lateinit var settings: Settings
     private val words = StatusWords(this)
     private lateinit var dvr: DvrControl
@@ -57,6 +61,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     private lateinit var root: FrameLayout
     private lateinit var video: SurfaceView
+    private lateinit var radarOverlay: RadarOverlayView
     private lateinit var menu: MenuView
     private lateinit var hint: PictureButton
     /**
@@ -231,6 +236,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         super.onStart()
         foreground = true
         syncBackpackTelemetryReceiver()
+        syncRadarController()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)   // cleared in onStop: why there
         ui.removeCallbacks(closeInBackground)
         ui.removeCallbacks(poll)
@@ -266,6 +272,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onStop() {
         foreground = false
         syncBackpackTelemetryReceiver()
+        syncRadarController()
         // the screen is held on only while the app is on it: on a phone with no lock screen the window counts as
         // shown while the display sleeps, and the window manager kept its wake lock in the app's name all that time
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -300,6 +307,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onDestroy() {
         backpackTelemetryReceiver?.close()
         backpackTelemetryReceiver = null
+        radarController?.stop()
+        radarController = null
         dvr.close()
         dev.close()
         usbCheck.close()
@@ -487,8 +496,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun onTelemetrySettingsChanged() {
         engine.log("telemetry: source ${settings.telemetrySource}, discovery ${settings.discoverTelemetry}, radar ${settings.radarMode}")
-        if (settings.telemetrySource != TelemetrySource.ELRS_BACKPACK) dronePosition = null
+        if (settings.telemetrySource != TelemetrySource.ELRS_BACKPACK) {
+            dronePosition = null
+            dronePositionReceivedAtMs = 0L
+        }
         syncBackpackTelemetryReceiver()
+        syncRadarController()
         refresh()
     }
 
@@ -515,14 +528,63 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                         receivedAtMs = receivedAtMs,
                     )
                 }
-                sample.dronePosition?.let { dronePosition = it }
+                sample.dronePosition?.let {
+                    dronePosition = it
+                    dronePositionReceivedAtMs = receivedAtMs
+                    radarController?.updateDrone(it, receivedAtMs)
+                }
             },
             onError = { message -> engine.log("telemetry: $message") },
         ).also { it.start() }
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) =
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         mic.answered(requestCode)
+        if (requestCode == RADAR_LOCATION_REQUEST) {
+            radarPermissionRequested = false
+            if (grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED }) {
+                radarPermissionDenied = false
+                syncRadarController()
+            } else {
+                radarPermissionDenied = true
+                engine.log("radar: location permission denied; guidance unavailable")
+                radarOverlayOrNull()?.showGuidance(null)
+            }
+        }
+    }
+
+    private fun radarOverlayOrNull() = if (::radarOverlay.isInitialized) radarOverlay else null
+
+    /** Start phone sensors only while the radar is enabled and the activity is foregrounded. */
+    private fun syncRadarController() {
+        val needed = foreground && settings.radarMode && settings.telemetrySource != TelemetrySource.OFF &&
+            ::menu.isInitialized && menu.pictureFull
+        if (!needed) {
+            if (!settings.radarMode || settings.telemetrySource == TelemetrySource.OFF) radarPermissionDenied = false
+            radarController?.stop()
+            if (::radarOverlay.isInitialized) radarOverlay.visibility = View.GONE
+            return
+        }
+        if (!::radarOverlay.isInitialized) return
+        radarOverlay.visibility = if (::menu.isInitialized && menu.pictureFull) View.VISIBLE else View.GONE
+        val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            if (!radarPermissionRequested && !radarPermissionDenied) {
+                radarPermissionRequested = true
+                requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION), RADAR_LOCATION_REQUEST)
+            }
+            radarOverlay.showGuidance(null)
+            return
+        }
+        val controller = radarController ?: RadarSensorController(this,
+            displayRotation = { shownOn()?.rotation ?: Surface.ROTATION_0 },
+            onGuidance = { guidance -> radarOverlay.showGuidance(guidance) },
+        ).also { radarController = it }
+        controller.updateDrone(dronePosition, dronePositionReceivedAtMs)
+        controller.start()
+    }
 
     // ---------------------------------------------------------------------------------------- developer options
     override fun onCapture(seconds: Double, again: Boolean) {
@@ -668,6 +730,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val base = if (running) radioState() else linkState()
         dvr.update(base.videoStd, watchingOnScreen())
         dev.poll()   // whatever the adapter is doing: a capture is cut short by its closing
+        if (::radarOverlay.isInitialized) {
+            radarOverlay.visibility = if (foreground && settings.radarMode && menu.pictureFull) View.VISIBLE else View.GONE
+            syncRadarController()
+        }
         val st = base.copy(
             record = dvr.state,
             dev = dev.state,
@@ -946,6 +1012,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             }
         })
         root.addView(video, FrameLayout.LayoutParams(-1, -1))
+        radarOverlay = RadarOverlayView(this).apply {
+            visibility = View.GONE
+            isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        root.addView(radarOverlay, FrameLayout.LayoutParams(-1, -1))
 
         hint = PictureButton(this, getString(R.string.menu_button)).apply {
             alpha = 0f
@@ -1029,6 +1101,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     companion object {
+        private const val RADAR_LOCATION_REQUEST = 7401
         const val HINT_MS = 3000L
         const val BACKGROUND_CLOSE_MS = 30000L
 
