@@ -663,6 +663,9 @@ class ChannelTile(ctx: Context) : View(ctx) {
         set(v) { field = v; contentDescription = v?.let { context.getString(R.string.a11y_channel, it.name, it.mhz) }; invalidate() }
     var bars = 0
         set(v) { if (field != v) { field = v; invalidate() } }
+    /** The spectrum's cleanest measured channel in the current band. */
+    var recommended = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     var chosen = false
         set(v) {
             if (field == v) return
@@ -703,6 +706,13 @@ class ChannelTile(ctx: Context) : View(ctx) {
         c.drawText("${ch.mhz}", left, mid + dp(17f), freq)
         drawBars(c, paint, width - dp(13f), mid + dp(8f), dp(3.2f), bars,
             Skin.mix(Skin.ACCENT, Color.rgb(0, 150, 115), sel), Skin.mix(Skin.FILL_STRONG, Color.argb(50, 0, 0, 0), sel))
+        if (recommended) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2f)
+            paint.color = Skin.ACCENT
+            box.set(dp(1.5f), dp(1.5f), width - dp(1.5f), height - dp(1.5f))
+            c.drawRoundRect(box, r, r, paint)
+        }
     }
 
     override fun drawableStateChanged() {
