@@ -612,11 +612,6 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         refresh()
     }
 
-    companion object {
-        /** A recommendation is based on recent measurements, not an old sweep left on screen indefinitely. */
-        private const val SPECTRUM_CACHE_MAX_AGE_MS = 30_000L
-    }
-
     // ---------------------------------------------------------------------------------------- status
     private val poll = object : Runnable {
         override fun run() {
@@ -1007,6 +1002,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     companion object {
+        /** A recommendation is based on recent measurements, not an old sweep left on screen indefinitely. */
+        private const val SPECTRUM_CACHE_MAX_AGE_MS = 30_000L
         const val HINT_MS = 3000L
         const val BACKGROUND_CLOSE_MS = 30000L
 
