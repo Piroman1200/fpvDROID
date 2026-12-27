@@ -1,6 +1,8 @@
 package com.fpvdroid.app
 
+import android.graphics.Color
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 
 /**
@@ -9,7 +11,7 @@ import android.widget.LinearLayout
  * one shown at a time. Both tabs build theirs here, added to their row [head], so that they are as large and sit in
  * the same place on either. [pick]: the band to be in, when one is picked (the tab keeps it in [Settings]).
  */
-internal class BandPickers(head: LinearLayout, private val s: Settings, pick: (Char) -> Unit) {
+internal class BandPickers(private val head: LinearLayout, private val s: Settings, pick: (Char) -> Unit) {
     private val analog = Segmented(head.context, Channels.bands.map { it.first.toString() }, Channels.indexOf(s.band)) { i ->
         pick(Channels.bands[i].first)
     }.apply { label = head.context.getString(R.string.picker_band) }
@@ -17,9 +19,25 @@ internal class BandPickers(head: LinearLayout, private val s: Settings, pick: (C
         pick(HdzBand.entries[i].pickedOn(s.band))
     }.apply { label = head.context.getString(R.string.picker_hdzero_band) }
 
+    private val analogFrame = recommendationFrame(head, analog)
+    private val hdzFrame = recommendationFrame(head, hdz)
+
     init {
-        head.addView(analog, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
-        head.addView(hdz, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
+        head.addView(analogFrame, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
+        head.addView(hdzFrame, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
+    }
+
+    /** Mark the recommended band picker without changing its selected state or touch behaviour. */
+    fun recommend(system: ChannelSystem, band: Char?) {
+        val analogBest = system == ChannelSystem.ANALOG && band != null
+        val hdzBest = system == ChannelSystem.HDZERO && band != null
+        analogFrame.background = if (analogBest) rounded(Color.TRANSPARENT, head.dpi(10f), Skin.ACCENT, head.dpi(2f)) else null
+        hdzFrame.background = if (hdzBest) rounded(Color.TRANSPARENT, head.dpi(10f), Skin.ACCENT, head.dpi(2f)) else null
+    }
+
+    private fun recommendationFrame(head: LinearLayout, child: View) = FrameLayout(head.context).apply {
+        setPadding(head.dpi(2f), head.dpi(2f), head.dpi(2f), head.dpi(2f))
+        addView(child, FrameLayout.LayoutParams(-1, -1))
     }
 
     /** They follow [Settings.band]; the one for [system] shows (neither for DJI: it has no bands). */
