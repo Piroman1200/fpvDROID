@@ -21,17 +21,17 @@ class ChannelRecommendationTest {
 
     @Test
     fun recommendationAvoidsAnActiveVideoChannelAcrossItsOccupiedWidth() {
-        // R4 (5769 MHz) is the otherwise preferred clean channel. The transmitter occupies its full
-        // 20 MHz channel; the recommendation must move to a channel outside the interferer's guard band.
-        val measured = spectrum(signals = listOf(Signal(5759.0, 5779.0, SignalKind.DIGITAL, "Video")))
+        // R1 (5658 MHz) is the quiet-spectrum tie-break winner. Put the interferer on R1 itself:
+        // without real avoidance logic, the recommendation would remain on that channel.
+        val measured = spectrum(signals = listOf(Signal(5648.0, 5668.0, SignalKind.DIGITAL, "Video")))
         val recommendation = ChannelRecommendation.best(measured, hdzero = false)
-        val interfered = ChannelRecommendation.score(measured, centreMhz = 5769.0, widthMhz = 20.0)
-        val clean = ChannelRecommendation.score(measured, centreMhz = 5732.0, widthMhz = 20.0)
+        val interfered = ChannelRecommendation.score(measured, centreMhz = 5658.0, widthMhz = 20.0)
+        val clean = ChannelRecommendation.score(measured, centreMhz = 5769.0, widthMhz = 20.0)
         assertNotNull(recommendation)
         assertNotNull(interfered)
         assertNotNull(clean)
         assertTrue(interfered!! > clean!!)
-        assertTrue(recommendation!!.channel.mhz != 5769)
+        assertTrue(recommendation!!.channel.mhz != 5658)
     }
 
     @Test
