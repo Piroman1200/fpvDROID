@@ -15,10 +15,14 @@ data class CrsfTelemetrySample(val fields: List<CrsfField>, val dronePosition: R
  */
 object CrsfTelemetryParser {
     private const val TYPE_GPS = 0x02
+    private const val TYPE_GPS_TIME = 0x03
     private const val TYPE_VARIO = 0x07
     private const val TYPE_BATTERY = 0x08
     private const val TYPE_BARO_ALTITUDE = 0x09
     private const val TYPE_AIRSPEED = 0x0A
+    private const val TYPE_RPM = 0x0C
+    private const val TYPE_TEMPERATURE = 0x0D
+    private const val TYPE_CELLS = 0x0E
     private const val TYPE_LINK_STATISTICS = 0x14
     private const val TYPE_ATTITUDE = 0x1E
     private const val TYPE_FLIGHT_MODE = 0x21
@@ -57,11 +61,9 @@ object CrsfTelemetryParser {
 
         when (type) {
             TYPE_VARIO -> {
-                if (payloadLength < 4) return null
-                val rawAltitude = uint16(data, payload)
-                val altitudeMeters = decodeCrsfAltitude(rawAltitude)
-                val verticalSpeed = int16(data, payload + 2) / 100.0
-                fields += CrsfField("vario.altitude", "Barometric altitude", format(altitudeMeters, 1), "m")
+                // VARIO is a standalone signed cm/s value; it does not carry altitude.
+                if (payloadLength != 2) return null
+                val verticalSpeed = int16(data, payload) / 100.0
                 fields += CrsfField("vario.vertical_speed", "Vertical speed", format(verticalSpeed, 2), "m/s")
             }
             TYPE_GPS -> {
@@ -83,12 +85,17 @@ object CrsfTelemetryParser {
                 fields += CrsfField("gps.satellites", "GPS satellites", satellites.toString())
             }
             TYPE_BARO_ALTITUDE -> {
-                if (payloadLength < 2) return null
+                // Altitude-only (2 B) and altitude + signed vertical speed (4 B) variants.
+                if (payloadLength != 2 && payloadLength != 4) return null
                 val altitudeMeters = decodeCrsfAltitude(uint16(data, payload))
                 fields += CrsfField("barometer.altitude", "Barometric altitude", format(altitudeMeters, 1), "m")
+                if (payloadLength == 4) {
+                    val verticalSpeed = int16(data, payload + 2) / 100.0
+                    fields += CrsfField("barometer.vertical_speed", "Barometric vertical speed", format(verticalSpeed, 2), "m/s")
+                }
             }
             TYPE_AIRSPEED -> {
-                if (payloadLength < 2) return null
+                if (payloadLength != 2) return null
                 val speedKmh = uint16(data, payload) / 10.0
                 fields += CrsfField("airspeed", "Airspeed", format(speedKmh, 1), "km/h")
             }
@@ -102,6 +109,48 @@ object CrsfTelemetryParser {
                 fields += CrsfField("battery.current", "Battery current", format(current, 1), "A")
                 fields += CrsfField("battery.capacity", "Consumed capacity", capacity.toString(), "mAh")
                 fields += CrsfField("battery.remaining", "Battery remaining", remaining.toString(), "%")
+            }
+            TYPE_RPM -> {
+                if (payloadLength < 4 || (payloadLength - 1) % 3 != 0) return null
+                val source = data[payload].toInt() and 0xff
+                val count = (payloadLength - 1) / 3
+                for (motor in 0 until count) {
+                    val rpm = int24(data, payload + 1 + motor * 3)
+                    fields += CrsfField(
+                        "rpm.source$source.motor${motor + 1}",
+                        "RPM source $source motor ${motor + 1}",
+                        rpm.toString(),
+                        "rpm",
+                    )
+                }
+            }
+            TYPE_TEMPERATURE -> {
+                if (payloadLength < 3 || (payloadLength - 1) % 2 != 0) return null
+                val source = data[payload].toInt() and 0xff
+                val count = (payloadLength - 1) / 2
+                for (sensor in 0 until count) {
+                    val temperature = int16(data, payload + 1 + sensor * 2) / 10.0
+                    fields += CrsfField(
+                        "temperature.source$source.sensor${sensor + 1}",
+                        "Temperature source $source sensor ${sensor + 1}",
+                        format(temperature, 1),
+                        "°C",
+                    )
+                }
+            }
+            TYPE_CELLS -> {
+                if (payloadLength < 3 || (payloadLength - 1) % 2 != 0) return null
+                val source = data[payload].toInt() and 0xff
+                val count = (payloadLength - 1) / 2
+                for (cell in 0 until count) {
+                    val voltage = uint16(data, payload + 1 + cell * 2) / 1000.0
+                    fields += CrsfField(
+                        "battery.source$source.cell${cell + 1}",
+                        "Battery source $source cell ${cell + 1}",
+                        format(voltage, 3),
+                        "V",
+                    )
+                }
             }
             TYPE_LINK_STATISTICS -> {
                 if (payloadLength < 10) return null
@@ -143,10 +192,7 @@ object CrsfTelemetryParser {
         return crc
     }
 
-    /**
-     * CRSF altitude is either decimetres with a +1000 m offset, or metres with bit 15 set.
-     * This encoding is shared by the BARO_ALTITUDE and VARIO frames.
-     */
+    /** CRSF altitude is decimetres with a +1000 m offset, or metres when the high bit is set. */
     private fun decodeCrsfAltitude(raw: Int): Double =
         if (raw and 0x8000 != 0) (raw and 0x7fff).toDouble() else raw / 10.0 - 1000.0
 
@@ -159,6 +205,11 @@ object CrsfTelemetryParser {
     private fun uint24(data: ByteArray, at: Int) =
         ((data[at].toInt() and 0xff) shl 16) or
             ((data[at + 1].toInt() and 0xff) shl 8) or (data[at + 2].toInt() and 0xff)
+
+    private fun int24(data: ByteArray, at: Int): Int {
+        val value = uint24(data, at)
+        return if (value and 0x800000 != 0) value - 0x1000000 else value
+    }
 
     private fun int32(data: ByteArray, at: Int): Long {
         val value = ((data[at].toLong() and 0xff) shl 24) or
