@@ -30,32 +30,42 @@ internal data class ChannelRecommendation(
             val hiMhz get() = centreMhz + widthMhz / 2.0
         }
 
-        fun best(spectrum: Spectrum?, hdzero: Boolean, previous: ChannelRecommendation? = null): ChannelRecommendation? {
+        fun best(\n            spectrum: Spectrum?,\n            hdzero: Boolean,\n            previous: ChannelRecommendation? = null,\n            region: RecommendationRegion = RecommendationRegion.ALL,\n        ): ChannelRecommendation? {
             if (spectrum == null || spectrum.empty || spectrum.binMhz <= 0.0) return null
+            val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
+            val pilots = videoPilots(spectrum) // Build once per sweep, not once for every channel.
             val candidates = if (hdzero) {
                 HdzBand.entries.flatMap { band -> band.channels.map { it.band to it } }
             } else {
                 Channels.bands.flatMap { (band, _) -> Channels.of(band).map { band to it } }
             }
             val ranked = candidates.mapNotNull { (band, channel) ->
-                val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
-                val value = score(spectrum, channel.mhz.toDouble(), width) ?: return@mapNotNull null
+                val centre = channel.mhz.toDouble()
+                if (region.minMhz != null && centre < region.minMhz) return@mapNotNull null
+                if (region.maxMhz != null && centre > region.maxMhz) return@mapNotNull null
+                // A hard exclusion is essential: a capped additive penalty must never let a co-channel or
+                // IMD-unsafe candidate tie with an otherwise usable channel.
+                if (!collisionFree(centre, width, pilots)) return@mapNotNull null
+                val value = score(spectrum, centre, width, pilots) ?: return@mapNotNull null
                 ChannelRecommendation(channel, band, value)
             }.sortedWith(compareBy<ChannelRecommendation> { it.scoreDb }
                 .thenBy { bandPriority(it.band) }
                 .thenBy { it.channel.mhz })
             val cleanest = ranked.firstOrNull() ?: return null
 
-            // With active pilots, measurements commonly differ by fractions of a dB between sweeps.
-            // Treat candidates within the hysteresis window as equivalent and maximize RF clearance.
-            val pilots = videoPilots(spectrum)
+            // Treat scores within 2 dB as equivalent, then maximize minimum edge-to-edge clearance.
+            // If clearance ties, prefer the quieter candidate (ascending score), not the noisier one.
             val preferred = if (pilots.isEmpty()) cleanest else {
                 ranked.asSequence()
                     .filter { it.scoreDb <= cleanest.scoreDb + HYSTERESIS_DB }
-                    .maxWithOrNull(compareBy<ChannelRecommendation> { clearance(it.channel.mhz.toDouble(), if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ, pilots) }
-                        .thenByDescending { -it.scoreDb }
-                        .thenBy { -bandPriority(it.band) }
-                        .thenBy { -it.channel.mhz }) ?: cleanest
+                    .sortedWith(
+                        compareByDescending<ChannelRecommendation> {
+                            clearance(it.channel.mhz.toDouble(), width, pilots)
+                        }.thenBy { it.scoreDb }
+                            .thenBy { bandPriority(it.band) }
+                            .thenBy { it.channel.mhz }
+                    )
+                    .firstOrNull() ?: cleanest
             }
 
             val old = previous?.let { prior ->
@@ -67,7 +77,7 @@ internal data class ChannelRecommendation(
         }
 
         /** Null means the sweep did not measure the complete occupied channel width. */
-        internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? {
+        internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? =\n            score(spectrum, centreMhz, widthMhz, videoPilots(spectrum))\n\n        private fun score(\n            spectrum: Spectrum, centreMhz: Double, widthMhz: Double, pilots: List<VideoPilot>,\n        ): Double? {
             if (!centreMhz.isFinite() || !widthMhz.isFinite() || widthMhz <= 0.0 ||
                 !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0) return null
             val lo = centreMhz - widthMhz / 2.0
