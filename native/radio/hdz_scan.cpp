@@ -54,7 +54,10 @@ std::optional<Pilot> try_hdz(const HdzTry &t, const std::vector<std::complex<flo
     for (int y = 0; y < snap_h; ++y) {
       const int y0 = y * mode.h / snap_h, y1 = (y + 1) * mode.h / snap_h;
       for (int x0 = 0; x0 < snap_w; ++x0) {
-        const int x = x0 * mode.w / snap_w, x1 = (x0 + 1) * mode.w / snap_w;
+        // Keep the 4:3 tile image undistorted: center-crop 16:9 HDZero modes before downscaling.
+        const int crop_w = std::min(mode.w, mode.h * 4 / 3);
+        const int crop_x = (mode.w - crop_w) / 2;
+        const int x = crop_x + x0 * crop_w / snap_w, x1 = crop_x + (x0 + 1) * crop_w / snap_w;
         const int count = (x1 - x) * (y1 - y0);
         unsigned sums[3] = {static_cast<unsigned>(count / 2), static_cast<unsigned>(count / 2),
                             static_cast<unsigned>(count / 2)};
