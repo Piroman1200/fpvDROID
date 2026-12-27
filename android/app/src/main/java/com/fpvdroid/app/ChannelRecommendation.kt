@@ -30,7 +30,12 @@ internal data class ChannelRecommendation(
             val hiMhz get() = centreMhz + widthMhz / 2.0
         }
 
-        fun best(\n            spectrum: Spectrum?,\n            hdzero: Boolean,\n            previous: ChannelRecommendation? = null,\n            region: RecommendationRegion = RecommendationRegion.ALL,\n        ): ChannelRecommendation? {
+        fun best(
+            spectrum: Spectrum?,
+            hdzero: Boolean,
+            previous: ChannelRecommendation? = null,
+            region: RecommendationRegion = RecommendationRegion.ALL,
+        ): ChannelRecommendation? {
             if (spectrum == null || spectrum.empty || spectrum.binMhz <= 0.0) return null
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
             val pilots = videoPilots(spectrum) // Build once per sweep, not once for every channel.
@@ -77,7 +82,12 @@ internal data class ChannelRecommendation(
         }
 
         /** Null means the sweep did not measure the complete occupied channel width. */
-        internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? =\n            score(spectrum, centreMhz, widthMhz, videoPilots(spectrum))\n\n        private fun score(\n            spectrum: Spectrum, centreMhz: Double, widthMhz: Double, pilots: List<VideoPilot>,\n        ): Double? {
+        internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? =
+            score(spectrum, centreMhz, widthMhz, videoPilots(spectrum))
+
+        private fun score(
+            spectrum: Spectrum, centreMhz: Double, widthMhz: Double, pilots: List<VideoPilot>,
+        ): Double? {
             if (!centreMhz.isFinite() || !widthMhz.isFinite() || widthMhz <= 0.0 ||
                 !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0) return null
             val lo = centreMhz - widthMhz / 2.0
