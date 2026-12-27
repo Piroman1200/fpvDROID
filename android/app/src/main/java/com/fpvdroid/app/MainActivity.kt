@@ -46,6 +46,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private val engine = Engine.get()
     private val telemetry = TelemetryRegistry()
     private var backpackTelemetryReceiver: BackpackUdpTelemetryReceiver? = null
+    private var backpackTelemetryPort: Int? = null
     @Volatile private var dronePosition: RadarGeoPoint? = null
     @Volatile private var dronePositionReceivedAtMs: Long = 0L
     private var radarController: RadarSensorController? = null
@@ -307,6 +308,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onDestroy() {
         backpackTelemetryReceiver?.close()
         backpackTelemetryReceiver = null
+        backpackTelemetryPort = null
         radarController?.stop()
         radarController = null
         dvr.close()
@@ -537,12 +539,16 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (!needed) {
             backpackTelemetryReceiver?.close()
             backpackTelemetryReceiver = null
+            backpackTelemetryPort = null
             return
         }
-        if (backpackTelemetryReceiver?.isRunning == true) return
+        val requestedPort = settings.backpackUdpPort
+        if (backpackTelemetryReceiver?.isRunning == true && backpackTelemetryPort == requestedPort) return
         backpackTelemetryReceiver?.close()
+        backpackTelemetryReceiver = null
+        backpackTelemetryPort = null
         backpackTelemetryReceiver = BackpackUdpTelemetryReceiver(
-            port = settings.backpackUdpPort,
+            port = requestedPort,
             onSample = { sample, receivedAtMs ->
                 sample.fields.forEach { field ->
                     telemetry.observe(
@@ -563,7 +569,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 }
             },
             onError = { message -> engine.log("telemetry: $message") },
-        ).also { it.start() }
+        ).also { receiver ->
+            if (receiver.start()) backpackTelemetryPort = requestedPort
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
