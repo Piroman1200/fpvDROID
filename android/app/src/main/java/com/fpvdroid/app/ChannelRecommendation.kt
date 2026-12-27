@@ -36,7 +36,7 @@ internal data class ChannelRecommendation(
             previous: ChannelRecommendation? = null,
             region: RecommendationRegion = RecommendationRegion.ALL,
         ): ChannelRecommendation? {
-            if (spectrum == null || spectrum.empty || spectrum.binMhz <= 0.0) return null
+            if (spectrum == null || spectrum.empty || spectrum.sweeps <= 0 || spectrum.binMhz <= 0.0) return null
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
             val pilots = videoPilots(spectrum) // Build once per sweep, not once for every channel.
             val candidates = if (hdzero) {
@@ -175,11 +175,14 @@ internal data class ChannelRecommendation(
                 it.active && it.kind != SignalKind.WIFI && it.hiMhz > it.loMhz
             }.map { VideoPilot((it.loMhz + it.hiMhz) / 2.0, it.hiMhz - it.loMhz) }
             val carriers = spectrum.carriers.filter { carrier ->
-                carrier.kind != SignalKind.WIFI &&
-                    carrier.widthMhz > 0.0 &&
-                    spectrum.signals.none {
-                        it.active && it.kind != SignalKind.WIFI &&
-                            carrier.mhz >= it.loMhz && carrier.mhz <= it.hiMhz
+                carrier.kind != SignalKind.WIFI && carrier.widthMhz > 0.0 &&
+                    spectrum.signals.none { signal ->
+                        signal.active && signal.kind != SignalKind.WIFI &&
+                            overlapFraction(
+                                carrier.mhz - carrier.widthMhz / 2.0,
+                                carrier.mhz + carrier.widthMhz / 2.0,
+                                signal.loMhz, signal.hiMhz,
+                            ) > 0.5
                     }
             }.map { VideoPilot(it.mhz, it.widthMhz) }
             return activeSignals + carriers
