@@ -77,10 +77,15 @@ enum class SampleRate(val rateSel: Int, val fallsBack: Boolean, val msps: Int, v
     val tunesBeside get() = msps == 40
 }
 
-/** Frequency limits used by the recommender. This is a planning filter, not a transmitter lockout. */
+/**
+ * Frequency limits used by the recommender, on channel centres. This is a planning filter, not a transmitter lockout.
+ * EU leaves 7 MHz at each edge of 5725-5875 MHz; US stays within the 5650-5925 MHz amateur allocation.
+ * ALL disables the regional filter.
+ */
 enum class RecommendationRegion(val label: Int, val minMhz: Int?, val maxMhz: Int?) {
-    EU(R.string.recommendation_region_eu, 5725, 5875),
-    ALL(R.string.recommendation_region_all, null, null);
+    ALL(R.string.recommendation_region_off, null, null),
+    EU(R.string.recommendation_region_eu, 5732, 5868),
+    US(R.string.recommendation_region_us, 5658, 5917);
 
     companion object {
         private val EU_COUNTRIES = setOf(
@@ -88,8 +93,14 @@ enum class RecommendationRegion(val label: Int, val minMhz: Int?, val maxMhz: In
             "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"
         )
 
-        fun deviceDefault(): RecommendationRegion =
-            if (Locale.getDefault().country.uppercase(Locale.ROOT) in EU_COUNTRIES) EU else ALL
+        fun deviceDefault(): RecommendationRegion {
+            val country = Locale.getDefault().country.uppercase(Locale.ROOT)
+            return when (country) {
+                in EU_COUNTRIES -> EU
+                "US" -> US
+                else -> ALL
+            }
+        }
     }
 }
 
