@@ -319,6 +319,8 @@ private:
     double hz;
     // the pilot there, if there is one: x the step's capture, the hardware centre on centre_hz
     std::function<std::optional<Pilot>(const std::vector<cf> &x, double centre_hz)> look;
+    // HDZero: after a short lock check, extend only a locked channel that has not delivered a frame.
+    bool extend_for_picture = false;
   };
   std::vector<ScanTry> hdz_scan_tries();
   std::vector<ScanTry> folded_scan_tries();
