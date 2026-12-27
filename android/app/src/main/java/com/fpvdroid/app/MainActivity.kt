@@ -506,6 +506,33 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     /** Keep the Backpack socket alive only while a foreground feature needs its telemetry. */
+
+    /** Publish only fields explicitly defined by the HDZero data-link status packet. */
+    private fun observeHdzeroLinkTelemetry(status: RadioStatus, receivedAtMs: Long) {
+        val link = status.hdzLink ?: return
+        if (!link.statusAvailable) return
+        val fields = buildList {
+            link.flightController?.let { add(TelemetryField("hdzero.fc", "Flight controller", it)) }
+            link.videoFormat?.let { add(TelemetryField("hdzero.video_format", "VTX video format code", it.toString())) }
+            link.temperatureLevel?.let { add(TelemetryField("hdzero.temperature_level", "VTX temperature level", it.toString())) }
+            link.fontId?.let { add(TelemetryField("hdzero.font_id", "OSD font ID", it.toString())) }
+            link.cameraId?.let { add(TelemetryField("hdzero.camera_id", "Camera ID", it.toString())) }
+            link.flightControllerLock?.let { add(TelemetryField("hdzero.fc_lock", "FC lock status code", it.toString())) }
+            link.aspectRatioCode?.let { add(TelemetryField("hdzero.aspect_ratio_code", "Camera aspect-ratio code", "0x%02X".format(it))) }
+            link.firmware?.let { add(TelemetryField("hdzero.firmware", "VTX firmware version", it)) }
+        }
+        fields.forEach { field ->
+            telemetry.observe(
+                from = TelemetrySource.HDZERO,
+                id = field.id,
+                name = field.name,
+                value = field.value,
+                unit = field.unit,
+                receivedAtMs = receivedAtMs,
+            )
+        }
+    }
+
     private fun syncBackpackTelemetryReceiver() {
         val needed = foreground && settings.telemetrySource == TelemetrySource.ELRS_BACKPACK &&
             (settings.discoverTelemetry || settings.radarMode)
@@ -772,6 +799,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         usbCheck.note(st)
         link.check(st)
         if (link.state != UsbLink.State.RUNNING) return linkState()
+        if (settings.telemetrySource == TelemetrySource.HDZERO && settings.discoverTelemetry && st.hdzero) {
+            observeHdzeroLinkTelemetry(st, android.os.SystemClock.elapsedRealtime())
+        }
         val before = mode
         mode = st.mode   // what the radio says it is doing; `mode` may move on below (the end of a stream test tunes)
         val v = st.video
