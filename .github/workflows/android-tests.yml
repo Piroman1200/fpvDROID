@@ -1,6 +1,17 @@
 name: android-tests
 
 on:
+  push:
+    branches:
+      - 'staged/telemetry-*'
+    paths:
+      - "android/**"
+      - "native/**"
+      - "third_party/**"
+      - "scripts/build-android.sh"
+      - "shell.nix"
+      - "flake.nix"
+      - ".github/workflows/android-tests.yml"
   pull_request:
     paths:
       - "android/**"
