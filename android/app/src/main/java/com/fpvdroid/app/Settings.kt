@@ -77,6 +77,22 @@ enum class SampleRate(val rateSel: Int, val fallsBack: Boolean, val msps: Int, v
     val tunesBeside get() = msps == 40
 }
 
+/** Frequency limits used by the recommender. This is a planning filter, not a transmitter lockout. */
+enum class RecommendationRegion(val label: Int, val minMhz: Int?, val maxMhz: Int?) {
+    EU(R.string.recommendation_region_eu, 5725, 5875),
+    ALL(R.string.recommendation_region_all, null, null);
+
+    companion object {
+        private val EU_COUNTRIES = setOf(
+            "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+            "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"
+        )
+
+        fun deviceDefault(): RecommendationRegion =
+            if (Locale.getDefault().country.uppercase(Locale.ROOT) in EU_COUNTRIES) EU else ALL
+    }
+}
+
 /** Everything the menu sets, kept across launches: each is read when this is made, and kept as soon as it is set. */
 class Settings(private val prefs: SharedPreferences) {
     constructor(ctx: Context) : this(ctx.getSharedPreferences("settings", Context.MODE_PRIVATE))
