@@ -346,6 +346,13 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
     var selected = selected
         private set
 
+    /** The recommended option, highlighted independently of the current selection. */
+    var recommended: Int? = null
+        set(value) {
+            field = value?.takeIf { it in labels.indices }
+            invalidate()
+        }
+
     /** Move to [index] without telling the listener. */
     fun select(index: Int, animate: Boolean = true) {
         if (index == selected && anim == null) return
@@ -398,6 +405,16 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
         paint.color = Color.argb(238, 255, 255, 255)
         box.set(pad + thumb * seg, pad, pad + (thumb + 1) * seg, h - pad)
         c.drawRoundRect(box, (h - 2 * pad) / 2, (h - 2 * pad) / 2, paint)
+        recommended?.let { index ->
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dpi(2f).toFloat()
+            paint.color = Skin.ACCENT
+            val inset = dp(1.5f)
+            box.set(pad + index * seg + inset, pad + inset,
+                pad + (index + 1) * seg - inset, h - pad - inset)
+            c.drawRoundRect(box, (h - 2 * pad) / 2, (h - 2 * pad) / 2, paint)
+            paint.style = Paint.Style.FILL
+        }
         val base = h / 2 - (text.descent() + text.ascent()) / 2
         for (i in labels.indices) {
             text.color = Skin.mix(Skin.TEXT_2, Skin.ON_LIGHT, 1f - abs(thumb - i))
