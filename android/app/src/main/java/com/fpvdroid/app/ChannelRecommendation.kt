@@ -15,7 +15,6 @@ internal data class ChannelRecommendation(
     companion object {
         private const val ANALOG_WIDTH_MHZ = 20.0
         private const val HDZERO_WIDTH_MHZ = 27.0
-        private const val MIN_COVERAGE = 1.0
         private const val GUARD_BAND_MHZ = 5.0
         private const val HYSTERESIS_DB = 2.0
         private const val MAX_INTERFERENCE_PENALTY_DB = 36.0
@@ -56,6 +55,8 @@ internal data class ChannelRecommendation(
             val hi = centreMhz + widthMhz / 2.0
             var corePower = 0.0
             var coreCount = 0
+            var firstCoreIndex = -1
+            var lastCoreIndex = -1
             var guardPower = 0.0
             var guardCount = 0
             for (i in spectrum.db.indices) {
@@ -64,7 +65,12 @@ internal data class ChannelRecommendation(
                 if (!value.isFinite()) continue
                 val power = 10.0.pow(value.toDouble() / 10.0)
                 when {
-                    frequency >= lo && frequency <= hi -> { corePower += power; coreCount++ }
+                    frequency >= lo && frequency <= hi -> {
+                        corePower += power
+                        coreCount++
+                        if (firstCoreIndex < 0) firstCoreIndex = i
+                        lastCoreIndex = i
+                    }
                     frequency >= lo - GUARD_BAND_MHZ && frequency < lo ||
                         frequency > hi && frequency <= hi + GUARD_BAND_MHZ -> {
                         guardPower += power
@@ -72,8 +78,13 @@ internal data class ChannelRecommendation(
                     }
                 }
             }
-            val expected = (widthMhz / spectrum.binMhz).toInt().coerceAtLeast(1)
-            if (coreCount < (expected * MIN_COVERAGE).toInt().coerceAtLeast(1)) return null
+            // A count alone can accept a one-sided or internally gapped sweep. Require measured bins to
+            // reach both occupied-band edges (within half a bin) and form one uninterrupted run.
+            if (firstCoreIndex < 0 || coreCount != lastCoreIndex - firstCoreIndex + 1) return null
+            val firstCoreMhz = spectrum.firstMhz + firstCoreIndex * spectrum.binMhz
+            val lastCoreMhz = spectrum.firstMhz + lastCoreIndex * spectrum.binMhz
+            val halfBin = spectrum.binMhz / 2.0
+            if (firstCoreMhz > lo + halfBin + 1e-9 || lastCoreMhz < hi - halfBin - 1e-9) return null
 
             // Average in linear power. Adjacent energy is included at a lower weight to account for
             // receiver desensitisation without treating it as fully in-channel interference.
