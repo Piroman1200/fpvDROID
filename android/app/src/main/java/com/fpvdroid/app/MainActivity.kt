@@ -557,7 +557,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     /** Start phone sensors only while the radar is enabled and the activity is foregrounded. */
     private fun syncRadarController() {
-        val needed = foreground && settings.radarMode && settings.telemetrySource != TelemetrySource.OFF
+        val needed = foreground && settings.radarMode && settings.telemetrySource != TelemetrySource.OFF &&
+            ::menu.isInitialized && menu.pictureFull
         if (!needed) {
             if (!settings.radarMode || settings.telemetrySource == TelemetrySource.OFF) radarPermissionDenied = false
             radarController?.stop()
@@ -731,7 +732,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         dev.poll()   // whatever the adapter is doing: a capture is cut short by its closing
         if (::radarOverlay.isInitialized) {
             radarOverlay.visibility = if (foreground && settings.radarMode && menu.pictureFull) View.VISIBLE else View.GONE
-            if (radarOverlay.visibility == View.VISIBLE) syncRadarController()
+            syncRadarController()
         }
         val st = base.copy(
             record = dvr.state,
