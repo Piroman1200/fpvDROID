@@ -38,9 +38,10 @@ class ChannelSwitchTransactionTest {
         assertEquals(listOf(target), control.vtxCommands)
         assertTrue(tx.state is ChannelSwitchState.WaitingForSignalDrop)
 
-        tx.update(videoLocked = true, nowMs = 2099)
+        tx.update(videoLocked = true, nowMs = 1800)
         assertTrue(tx.state is ChannelSwitchState.WaitingForSignalDrop)
-        tx.update(videoLocked = false, nowMs = 2100)
+        tx.update(videoLocked = false, nowMs = 1900)
+        tx.update(videoLocked = false, nowMs = 2020)
         assertEquals(listOf(target), control.receiverTunes)
         assertTrue(tx.state is ChannelSwitchState.WaitingForVideo)
         tx.update(videoLocked = true, nowMs = 2200)
@@ -69,6 +70,7 @@ class ChannelSwitchTransactionTest {
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
 
         tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
 
         assertEquals(listOf(target, original), control.receiverTuneAttempts)
         assertEquals(listOf(target, original), control.vtxCommands)
@@ -82,6 +84,7 @@ class ChannelSwitchTransactionTest {
         val tx = ChannelSwitchTransaction(control)
         assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
         tx.update(videoLocked = false, nowMs = 100)
+        tx.update(videoLocked = false, nowMs = 220)
         assertEquals(listOf(target), control.receiverTunes)
         tx.update(videoLocked = false, nowMs = 2219)
         assertTrue(tx.isBusy)
