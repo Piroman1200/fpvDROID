@@ -660,12 +660,19 @@ class ChannelTile(ctx: Context) : View(ctx) {
     private var anim: ValueAnimator? = null
 
     var channel: Channel? = null
-        set(v) { field = v; contentDescription = v?.let { context.getString(R.string.a11y_channel, it.name, it.mhz) }; invalidate() }
+        set(v) { field = v; updateDescription(); invalidate() }
     var bars = 0
         set(v) { if (field != v) { field = v; invalidate() } }
     /** The spectrum's cleanest measured channel in the current band. */
     var recommended = false
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) { if (field != v) { field = v; updateDescription(); invalidate() } }
+
+    private fun updateDescription() {
+        val ch = channel ?: run { contentDescription = null; return }
+        contentDescription = if (recommended)
+            context.getString(R.string.a11y_channel_recommended, ch.name, ch.mhz)
+        else context.getString(R.string.a11y_channel, ch.name, ch.mhz)
+    }
     var chosen = false
         set(v) {
             if (field == v) return
