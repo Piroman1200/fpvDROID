@@ -370,8 +370,10 @@ VideoCheck check_video(const cf *x, size_t n, double fs, double offset_hz, const
   r.depth_mhz = s.blank - s.tip;
   if (r.video && snapshot && !full.empty() && full_w > 0 && full_h > 0) {
     constexpr int snap_w = 240, snap_h = 180;
-    // The channel tile is 4:3. Center-crop wider source frames rather than distorting them.
-    const int crop_w = std::min(full_w, full_h * 4 / 3);
+    // Analog PAL/NTSC frames use non-square pixels: their full 720-pixel width is already 4:3
+    // on a display. Only center-crop genuinely widescreen digital frames such as HDZero.
+    const bool analog = r.std_name == "PAL" || r.std_name == "NTSC";
+    const int crop_w = analog ? full_w : std::min(full_w, full_h * 4 / 3);
     const int crop_x = (full_w - crop_w) / 2;
     snapshot->assign(static_cast<size_t>(snap_w) * snap_h * 4, 0);
     for (int y = 0; y < snap_h; ++y) {
