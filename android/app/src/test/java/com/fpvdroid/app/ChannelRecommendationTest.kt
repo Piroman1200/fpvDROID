@@ -21,16 +21,21 @@ class ChannelRecommendationTest {
 
     @Test
     fun recommendationAvoidsAnActiveVideoChannelAcrossItsOccupiedWidth() {
-        val recommendation = ChannelRecommendation.best(
-            spectrum(signals = listOf(Signal(5658.0, 5678.0, SignalKind.DIGITAL, "Analog video"))),
-            hdzero = false,
-        )
+        // R4 (5769 MHz) is the otherwise preferred clean channel. The transmitter occupies its full
+        // 20 MHz channel; the recommendation must move to a channel outside the interferer's guard band.
+        val measured = spectrum(signals = listOf(Signal(5759.0, 5779.0, SignalKind.DIGITAL, "Video")))
+        val recommendation = ChannelRecommendation.best(measured, hdzero = false)
+        val interfered = ChannelRecommendation.score(measured, centreMhz = 5769.0, widthMhz = 20.0)
+        val clean = ChannelRecommendation.score(measured, centreMhz = 5732.0, widthMhz = 20.0)
         assertNotNull(recommendation)
-        assertTrue(recommendation!!.channel.mhz != 5658)
+        assertNotNull(interfered)
+        assertNotNull(clean)
+        assertTrue(interfered!! > clean!!)
+        assertTrue(recommendation!!.channel.mhz != 5769)
     }
 
     @Test
-    fun unclassifiedAnalogCarrierRaisesTheOccupiedChannelScore() {
+    fun analogVideoCarrierRaisesTheOccupiedChannelScore() {
         val clean = ChannelRecommendation.score(spectrum(), centreMhz = 5769.0, widthMhz = 20.0)
         val carrier = ChannelRecommendation.score(
             spectrum(carriers = listOf(Carrier(5769.0, 20.0, 30f))),
@@ -106,6 +111,27 @@ class ChannelRecommendationTest {
             if (mhz in 5760..5778) 0f else Float.NaN
         }
         assertTrue(ChannelRecommendation.score(spectrum(db = partial), 5769.0, 20.0) == null)
+    }
+
+
+    @Test
+    fun hysteresisKeepsCurrentChannelForSmallGainButSwitchesForClearGain() {
+        val current = ChannelRecommendation(Channel('R', 4, 5769), 'R', 0.0)
+        val smallGainBins = FloatArray(321) { i ->
+            val mhz = 5635 + i
+            if (mhz in 5759..5779) 1.5f else 0f
+        }
+        val smallGain = ChannelRecommendation.best(spectrum(db = smallGainBins), hdzero = false, previous = current)
+        assertEquals(current.channel, smallGain?.channel)
+        assertEquals(current.band, smallGain?.band)
+
+        val clearGainBins = FloatArray(321) { i ->
+            val mhz = 5635 + i
+            if (mhz in 5759..5779) 3.0f else 0f
+        }
+        val clearGain = ChannelRecommendation.best(spectrum(db = clearGainBins), hdzero = false, previous = current)
+        assertNotNull(clearGain)
+        assertTrue(clearGain!!.channel.mhz != current.channel.mhz)
     }
 
     @Test
