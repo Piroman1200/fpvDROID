@@ -45,6 +45,7 @@ import kotlin.math.roundToInt
  */
 class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private val ui = Handler(Looper.getMainLooper())
+    private val snapshotWork = OffUi(ui)
     private val engine = Engine.get()
     private lateinit var settings: Settings
     private val words = StatusWords(this)
@@ -295,6 +296,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     override fun onDestroy() {
+        snapshotWork.close()
+        pendingSnapshotIds.clear()
+        scanPictures.clear()
         dvr.close()
         dev.close()
         usbCheck.close()
@@ -649,21 +653,28 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     private fun requestSnapshot(id: Long) {
         if (id == 0L || scanPictures.containsKey(id) || !pendingSnapshotIds.add(id)) return
-        Thread {
-            val bitmap = engine.snapshot(id)
-                ?.takeIf { it.size == 240 * 180 * 4 }
-                ?.let { bytes -> Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888).apply {
-                    copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
-                } }
-            ui.post {
+        snapshotWork.run(
+            name = "scan-snapshot-$id",
+            work = {
+                engine.snapshot(id)
+                    ?.takeIf { it.size == 240 * 180 * 4 }
+                    ?.let { bytes -> Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888).apply {
+                        copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+                    } }
+            },
+            failed = { e ->
+                engine.log("scan snapshot $id: $e")
+                null
+            },
+            then = { bitmap ->
                 pendingSnapshotIds.remove(id)
                 if (bitmap != null && found.any { it.picId == id }) {
                     scanPictures[id] = bitmap
                     found.firstOrNull { it.picId == id }?.snapshot = bitmap
                     if (::menu.isInitialized && menu.isOpen && menu.tab == Tab.CHANNEL) refresh()
                 }
-            }
-        }.start()
+            },
+        )
     }
 
     private fun radioState(): MenuState {
