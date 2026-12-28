@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
@@ -31,7 +32,11 @@ enum class Tab(val title: Int) {
 }
 
 /** A signal a scan found: analog, or HDZero ([hdz], on its channel). */
-data class Found(val mhz: Double, val name: String, val snrDb: Float, val std: String, val hdz: Boolean = false)
+data class Found(val mhz: Double, val name: String, val snrDb: Float, val std: String,
+                 val hdz: Boolean = false, val picId: Long = 0L) {
+    // Kept outside the primary constructor so image arrival does not change signal-list equality.
+    var snapshot: Bitmap? = null
+}
 
 /** What the menu shows about the adapter and the radio; everything else on it is a [Settings] value. */
 data class MenuState(
@@ -50,6 +55,8 @@ data class MenuState(
     val scanStep: Int = 0,
     val scanSteps: Int = 0,
     val found: List<Found> = emptyList(),
+    /** Last successfully decoded scan snapshot for each channel, retained across scan passes. */
+    val scanSnapshots: Map<Pair<Boolean, Double>, Bitmap> = emptyMap(),
     /** The last scan has ended and saw nothing. */
     val scanFoundNothing: Boolean = false,
     /** A line of numbers for the Signal tab (USB speed, sample rate, CPU, drops). */
@@ -106,6 +113,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         fun onPicture()
         /** A signal setting changed. */
         fun onSignal()
+        /** The automatic scan-video preview switch changed. */
+        fun onVideoPreviewChanged()
+        /** The selected menu tab changed. */
+        fun onTabChanged(tab: Tab) {}
         /**
          * A view slider is being dragged ([on]) or was let go: while it is, the menu steps aside (all but that
          * slider) so the picture can be seen changing, and the picture should be shown full size.
@@ -457,6 +468,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             on.onDvrCount()
         }
         if ((was == Tab.SPECTRUM) != (to == Tab.SPECTRUM)) on.onSweep(to == Tab.SPECTRUM)
+        if (was != to) on.onTabChanged(to)
         val index = to.ordinal
         for ((i, t) in tabViews.withIndex()) {
             val sel = i == index
@@ -673,6 +685,12 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // ------------------------------------------------------------------------------------------ signal
     private fun buildSignalPage(): View {
         val p = page()
+        p.addView(SettingRow(context, str(R.string.video_preview), str(R.string.video_preview_detail),
+            Toggle(context, s.videoPreview == VideoPreview.ON) { enabled ->
+                s.videoPreview = if (enabled) VideoPreview.ON else VideoPreview.OFF
+                on.onVideoPreviewChanged()
+            }))
+        p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]

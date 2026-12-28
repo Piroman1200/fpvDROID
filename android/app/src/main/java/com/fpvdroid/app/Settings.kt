@@ -63,6 +63,8 @@ enum class InfoDetail(val label: Int) {
     NONE(R.string.info_detail_none), MINIMAL(R.string.info_detail_minimal), FULL(R.string.info_detail_full)
 }
 
+enum class VideoPreview { OFF, ON }
+
 /**
  * The sample rate a watch runs at, in the Signal tab's order, [label] its choice there: the radio's [rateSel] and
  * whether a watch at 40 MS/s [fallsBack] to 20 when it keeps dropping out (native Radio::set_watch_rate). Auto is 40
@@ -127,6 +129,13 @@ class Settings(private val prefs: SharedPreferences) {
     // signal
     // before Auto, the rate was a switch ("rate40", on by default): on was 40 with the fallback, which is Auto
     var sampleRate by pref("sample_rate", if (prefs.getBoolean("rate40", true)) SampleRate.AUTO else SampleRate.R20)
+    // New installs start in discovery mode; older ONCE/CONTINUOUS preferences migrate to On.
+    var videoPreview by Pref(
+        when (prefs.getString("video_preview", null)) {
+            "ON", "ONCE", "CONTINUOUS" -> VideoPreview.ON
+            else -> VideoPreview.ON
+        }
+    ) { putString("video_preview", it.name) }
     // a saved Off (antenna A alone) is Best, the cheap one now; before Off, Diversity was a switch ("diversity", on
     // by default): on is Combine, off Best
     var diversity by pref("diversity_mode",

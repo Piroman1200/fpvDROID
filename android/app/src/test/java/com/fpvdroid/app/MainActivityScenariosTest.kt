@@ -113,38 +113,29 @@ class MainActivityScenariosTest : AppHarness() {
 
     // ------------------------------------------------------------------------------------------ 2. first run
     @Test
-    fun firstRunScansAndAdoptsTheChannelTheScanEndsOn() {
+    fun firstRunPreviewScansWithoutSelectingAChannelAndKeepsScanning() {
         plug(adapter(), broadcast = false)
         launch()
         assertEquals(State.RUNNING, link.state)
         assertEquals(1, fake.count("open"))
         assertEquals(listOf(call("scan", 0.0)), fake.calls("scan"))
         assertEquals(0, fake.count("watch"))
-        assertEquals("no channel yet: the card says NO SIGNAL", call("setCardLabel", ""), fake.last("setCardLabel"))
-        advance(300)
-        assertEquals("Scanning", headline)
-
+        assertEquals(call("setCardLabel", ""), fake.last("setCardLabel"))
         fake.finishScan(listOf(FakeEngine.Pilot(5769.2, "R4", 31.0)))
         advance(300)
-        val s = savedSettings()
-        assertEquals(5769, s.channelMhz)
-        assertEquals('R', s.band)
-        assertTrue(headline, headline.contains("R4") && headline.contains("5769"))
-        assertTrue(tile("R4").chosen)
-        assertEquals("the card names the channel the scan chose", call("setCardLabel", "R4"), fake.last("setCardLabel"))
+        assertEquals("preview scan must not persist a selected channel", 0, savedSettings().channelMhz)
+        assertEquals("NO SIGNAL remains until the user selects a tile", call("setCardLabel", ""), fake.last("setCardLabel"))
+        assertEquals("scan restarts for the next discovery pass", 2, fake.count("scan"))
     }
 
     @Test
-    fun firstRunScanThatFindsNothingSaysSo() {
+    fun firstRunPreviewKeepsScanningWhenNoVideoIsFound() {
         plug(adapter(), broadcast = false)
         launch()
         fake.finishScan(emptyList())
         advance(300)
-        assertEquals("Ready", headline)
-        assertTrue(detail, detail.contains("found no video"))
         assertEquals(0, savedSettings().channelMhz)
-        advance(10000)   // an idle radio still streams: nothing to recover from
-        assertEquals(1, fake.count("open"))
+        assertEquals("the discovery scan continues after an empty pass", 2, fake.count("scan"))
     }
 
     // ------------------------------------------------------------------------------------------ 3. saved channel
@@ -787,11 +778,16 @@ class MainActivityScenariosTest : AppHarness() {
 
         fake.clearCalls()
         click(pill(R.string.scan))
-        assertChanges(call("scan", 5800e6))
+        assertChanges(call("setCardLabel", ""), call("scan", 0.0))
+        assertEquals("manual Scan clears the old selection", 0, savedSettings().channelMhz)
         advance(300)
         assertEquals("Scanning", headline)
         assertFalse("Scan is not pressable again while scanning", views(menu).filterIsInstance<PillButton>()
             .first { it.text.toString() == "Scanning" }.isEnabled)
+        fake.finishScan(listOf(FakeEngine.Pilot(5800.0, "F4", 28.0, picId = 55L)))
+        advance(300)
+        assertEquals("manual scan must not select a channel", 0, savedSettings().channelMhz)
+        assertEquals("manual scan continues", 2, fake.count("scan"))
     }
 
     @Test

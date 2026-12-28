@@ -69,6 +69,8 @@ kp_test(antenna_weights CASES)
 # ---- the Spectrum tab, from sweep steps the tests make themselves (on the radio's own plan, radio/sweep.h) ----
 # the band picture; and a watch's live SNR (hdz_dsp: its FFT)
 kp_test(spectrum WITH radio/live_snr.cpp radio/sweep.cpp LINK hdz_dsp)
+# Analog scan snapshots: the short scan capture must finish a PAL or NTSC picture.
+kp_test(scan_snapshot)
 # DJI, HDZero and other digital signals told apart; the Wi-Fi networks
 kp_test(digital WITH radio/sweep.cpp)
 kp_test(wifi WITH radio/sweep.cpp)
