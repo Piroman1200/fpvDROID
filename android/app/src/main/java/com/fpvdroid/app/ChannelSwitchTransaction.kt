@@ -66,16 +66,15 @@ class ChannelSwitchTransaction(
     /** Feed the latest receiver lock state and monotonic time, normally from the activity's status poll. */
     fun update(videoLocked: Boolean, nowMs: Long) {
         when (val current = state) {
-            is ChannelSwitchState.WaitingForSignalDrop -> when {
-                videoLocked -> {
+            is ChannelSwitchState.WaitingForSignalDrop -> {
+                if (videoLocked) {
                     // A brief dropout is not enough evidence that the aircraft changed channel.
                     if (nowMs >= current.deadlineMs) {
                         rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
                     } else if (current.unlockedSinceMs != null) {
                         setState(current.copy(unlockedSinceMs = null))
                     }
-                }
-                else -> {
+                } else {
                     val since = current.unlockedSinceMs ?: nowMs
                     if (nowMs <= current.deadlineMs && nowMs - since >= SIGNAL_DROP_CONFIRM_MS) {
                         if (!control.tuneReceiver(current.target)) {
@@ -92,13 +91,13 @@ class ChannelSwitchTransaction(
                         setState(current.copy(unlockedSinceMs = since))
                     }
                 }
-                nowMs >= current.deadlineMs ->
-                    rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
             }
-            is ChannelSwitchState.WaitingForVideo -> when {
-                videoLocked && nowMs <= current.deadlineMs -> setState(ChannelSwitchState.Complete(current.target))
-                nowMs >= current.deadlineMs ->
+            is ChannelSwitchState.WaitingForVideo -> {
+                if (videoLocked && nowMs <= current.deadlineMs) {
+                    setState(ChannelSwitchState.Complete(current.target))
+                } else if (nowMs >= current.deadlineMs) {
                     rollback(current.original, "Video did not return within 2 seconds.", restoreReceiver = true)
+                }
             }
             else -> Unit
         }
