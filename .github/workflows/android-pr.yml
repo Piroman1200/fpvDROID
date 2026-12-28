@@ -36,6 +36,21 @@ jobs:
           git -C third_party/wifi-sdr submodule update --init external/devourer
       - name: Compile and test Android sources
         run: nix-shell --run 'cd android && gradle --no-daemon externalNativeBuildDebug compileDebugKotlin testDebugUnitTest'
+      - name: Report failed unit tests
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          for path in glob.glob("android/app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is not None:
+                      print(f"{case.get('classname')}::{case.get('name')}: {failure.get('message', '')}")
+                      if failure.text:
+                          print(failure.text)
+          PY
       - name: Build Debug APK
         if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
         run: nix-shell --run 'scripts/build-android.sh debug'
