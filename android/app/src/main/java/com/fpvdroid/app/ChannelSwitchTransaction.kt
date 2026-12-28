@@ -92,6 +92,8 @@ class ChannelSwitchTransaction(
                         setState(current.copy(unlockedSinceMs = since))
                     }
                 }
+                nowMs >= current.deadlineMs ->
+                    rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
             }
             is ChannelSwitchState.WaitingForVideo -> when {
                 videoLocked && nowMs <= current.deadlineMs -> setState(ChannelSwitchState.Complete(current.target))
