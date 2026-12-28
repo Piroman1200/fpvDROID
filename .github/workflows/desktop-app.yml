@@ -25,6 +25,8 @@ concurrency:
 
 jobs:
   app:
+    # Mac packages are still built on main; scarce Mac runners do not hold up pull-request validation.
+    if: ${{ matrix.os != 'macos-15' || github.event_name != 'pull_request' }}
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +128,7 @@ jobs:
   # The Mac package on an Intel Mac: that it is for one, and starts. (The decoders are tested on one by desktop.yml.)
   intel-mac:
     needs: app
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: macos-15-intel
     continue-on-error: true  # (as the Mac's job above; and there is no package where that one failed)
     timeout-minutes: 10
