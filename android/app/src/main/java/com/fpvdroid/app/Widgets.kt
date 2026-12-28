@@ -666,7 +666,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
     private var _snapshot: Bitmap? = null
     var snapshot: Bitmap?
         get() = _snapshot
-        set(v) { if (_snapshot !== v) { _snapshot = v; invalidate() } }
+        set(v) { if (_snapshot !== v) { _snapshot = v; updateLabelTextSizes(); invalidate() } }
     private var sel = 0f
     private var anim: ValueAnimator? = null
 
@@ -690,6 +690,22 @@ class ChannelTile(ctx: Context) : View(ctx) {
         }
 
     init { isClickable = true; isFocusable = true }
+
+    private fun updateLabelTextSizes() {
+        if (_snapshot == null) {
+            name.textSize = sp(19f)
+            freq.textSize = sp(11.5f)
+        } else {
+            // HDZero's three-row layout can be as short as 42 dp.
+            name.textSize = min(sp(16f), height * 0.32f)
+            freq.textSize = min(sp(11.5f), height * 0.25f)
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateLabelTextSizes()
+    }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(dpi(120f), w), resolveSize(dpi(60f), h))
 
@@ -728,9 +744,6 @@ class ChannelTile(ctx: Context) : View(ctx) {
             val left = dp(8f)
             name.color = Color.WHITE
             freq.color = Color.WHITE
-            // Scale the labels to the actual tile height: HDZero's three-row layout can be as short as 42 dp.
-            name.textSize = min(sp(16f), height * 0.32f)
-            freq.textSize = min(sp(11.5f), height * 0.25f)
             val nameBaseline = height * 0.38f
             val freqBaseline = height * 0.82f
             val nameMetrics = name.fontMetrics
@@ -755,8 +768,6 @@ class ChannelTile(ctx: Context) : View(ctx) {
             val left = dp(14f)
             name.color = Skin.mix(Skin.TEXT, Skin.ON_LIGHT, sel)
             freq.color = Skin.mix(Skin.TEXT_2, Color.argb(170, 16, 18, 22), sel)
-            name.textSize = sp(19f)
-            freq.textSize = sp(11.5f)
             val mid = height / 2f
             c.drawText(ch.name, left, mid + dp(1f), name)
             c.drawText("${ch.mhz}", left, mid + dp(17f), freq)
