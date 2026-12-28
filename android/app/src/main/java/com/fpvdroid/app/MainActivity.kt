@@ -445,7 +445,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         settings.videoPreview == VideoPreview.ON && settings.channelMhz <= 0
 
     private fun startPreviewScan(preserveFound: Boolean = false) {
-        if (!previewScanWanted()) return
+        if (manualScanRequested || !previewScanWanted()) return
         if (mode == Mode.SCAN) {
             previewScanInProgress = true
             return
@@ -455,7 +455,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     /** Stop an automatic scan without adopting the scan's strongest transmitter as the user's saved channel. */
     private fun stopPreviewScan() {
-        if (!previewScanInProgress || mode != Mode.SCAN) return
+        if (manualScanRequested || !previewScanInProgress || mode != Mode.SCAN) return
         previewScanInProgress = false
         if (settings.channelMhz > 0) tuneSavedChannel(fresh = true)
         else { engine.idle(); mode = Mode.IDLE }
@@ -487,13 +487,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (link.state != UsbLink.State.RUNNING || testing) return
         when {
             scanOnReturn -> {
-                if (scanOnReturnIsPreview) startPreviewScan()
-                else if (manualScanRequested) startScan(automaticPreview = false)
+                if (scanOnReturnIsPreview) startPreviewScan(preserveFound = true)
+                else if (manualScanRequested) startScan(automaticPreview = false, preserveFound = true)
                 else if (settings.videoPreview == VideoPreview.ON && settings.channelMhz <= 0) startPreviewScan()
                 else { engine.idle(); mode = Mode.IDLE }
                 scanOnReturnIsPreview = false
             }
-            manualScanRequested -> startScan(automaticPreview = false)
+            manualScanRequested -> startScan(automaticPreview = false, preserveFound = true)
             previewScanWanted() -> startPreviewScan()
             sweepWanted() -> startSweep()
             settings.channelMhz > 0 -> tune(fresh = true)
