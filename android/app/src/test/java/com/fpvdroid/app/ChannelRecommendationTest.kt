@@ -311,8 +311,8 @@ class ChannelRecommendationTest {
         val recommendation = ChannelRecommendation.best(
             spectrum(signals = active), hdzero = false, region = RecommendationRegion.EU,
         )
-        assertNotNull(recommendation)
-        assertTrue(recommendation!!.channel.mhz - 10 >= 5732 && recommendation.channel.mhz + 10 <= 5868)
+        val selected = requireNotNull(recommendation)
+        assertTrue(selected.channel.mhz - 10 >= 5732 && selected.channel.mhz + 10 <= 5868)
     }
 
     @Test
@@ -393,16 +393,16 @@ class ChannelRecommendationTest {
     fun usRegionStaysInsideItsChannels() {
         val bins = FloatArray(321) { i -> if (5635 + i in 5700..5900) 10f else 0f }
         val pick = ChannelRecommendation.best(spectrum(db = bins), hdzero = false, region = RecommendationRegion.US)
-        assertNotNull(pick)
-        assertTrue(pick!!.channel.mhz - 10 >= 5650 && pick.channel.mhz + 10 <= 5925)
+        val selected = requireNotNull(pick)
+        assertTrue(selected.channel.mhz - 10 >= 5650 && selected.channel.mhz + 10 <= 5925)
     }
 
     @Test
     fun euRegionExcludesChannelsWithoutSevenMhzEdgeMargin() {
         val bins = FloatArray(321) { i -> if (5635 + i in 5715..5735) 0f else 20f }
         val pick = ChannelRecommendation.best(spectrum(db = bins), hdzero = false, region = RecommendationRegion.EU)
-        assertNotNull(pick)
-        assertTrue(pick!!.channel.mhz - 10 >= 5732 && pick.channel.mhz + 10 <= 5868)
+        val selected = requireNotNull(pick)
+        assertTrue(selected.channel.mhz - 10 >= 5732 && selected.channel.mhz + 10 <= 5868)
     }
 
     @Test
@@ -424,8 +424,8 @@ class ChannelRecommendationTest {
     @Test
     fun euRegionChecksTheFullHdzeroOccupiedWidth() {
         val pick = ChannelRecommendation.best(spectrum(), hdzero = true, region = RecommendationRegion.EU)
-        assertNotNull(pick)
-        assertTrue(pick!!.channel.mhz - 13.5 >= 5732.0 && pick.channel.mhz + 13.5 <= 5868.0)
+        val selected = requireNotNull(pick)
+        assertTrue(selected.channel.mhz - 13.5 >= 5732.0 && selected.channel.mhz + 13.5 <= 5868.0)
     }
 
     @Test
