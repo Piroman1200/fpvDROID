@@ -274,6 +274,9 @@ class FakeEngine : Engine, Recorder {
         if (hdzero) rec("scan", preferHz, "hdzero") else rec("scan", preferHz)
         endClip()
         if (!isOpen) return
+        // Radio::begin_scan clears its previous pass; the activity, not the fake radio, retains session candidates.
+        pilots.clear()
+        seenAt.clear()
         resumeHz = if (preferHz > 0) preferHz else if (mode == "watch") watchHz else 0.0
         resumeHdz = if (preferHz > 0) hdzero else watchHdz
         mode = "scan"
