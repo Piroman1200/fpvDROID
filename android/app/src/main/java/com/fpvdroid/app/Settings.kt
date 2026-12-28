@@ -68,6 +68,10 @@ enum class InfoDetail(val label: Int) {
  * whether a watch at 40 MS/s [fallsBack] to 20 when it keeps dropping out (native Radio::set_watch_rate). Auto is 40
  * that falls back; 40 stays at 40 whatever happens.
  */
+enum class VideoPreview(val label: Int) {
+    OFF(R.string.video_preview_off), ONCE(R.string.video_preview_once), CONTINUOUS(R.string.video_preview_continuous)
+}
+
 enum class SampleRate(val rateSel: Int, val fallsBack: Boolean, val msps: Int, val label: Int) {
     AUTO(1, true, 40, R.string.choice_auto), R40(1, false, 40, R.string.sample_rate_40),
     R20(2, true, 20, R.string.sample_rate_20);   // (20 has nothing to fall back to: the radio's default kept)
@@ -127,6 +131,7 @@ class Settings(private val prefs: SharedPreferences) {
     // signal
     // before Auto, the rate was a switch ("rate40", on by default): on was 40 with the fallback, which is Auto
     var sampleRate by pref("sample_rate", if (prefs.getBoolean("rate40", true)) SampleRate.AUTO else SampleRate.R20)
+    var videoPreview by pref("video_preview", VideoPreview.OFF)
     // a saved Off (antenna A alone) is Best, the cheap one now; before Off, Diversity was a switch ("diversity", on
     // by default): on is Combine, off Best
     var diversity by pref("diversity_mode",
