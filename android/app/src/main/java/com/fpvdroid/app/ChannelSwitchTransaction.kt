@@ -19,6 +19,7 @@ sealed interface ChannelSwitchState {
         val original: Channel,
         val target: Channel,
         val deadlineMs: Long,
+        val unlockedSinceMs: Long? = null,
     ) : ChannelSwitchState
     data class WaitingForVideo(
         val original: Channel,
@@ -41,6 +42,8 @@ class ChannelSwitchTransaction(
     private val timeoutMs: Long = TIMEOUT_MS,
     private val changed: (ChannelSwitchState) -> Unit = {},
 ) {
+    init { require(timeoutMs > 0) { "Channel-switch timeout must be positive." } }
+
     var state: ChannelSwitchState = ChannelSwitchState.Idle
         private set
 
@@ -64,22 +67,33 @@ class ChannelSwitchTransaction(
     fun update(videoLocked: Boolean, nowMs: Long) {
         when (val current = state) {
             is ChannelSwitchState.WaitingForSignalDrop -> {
-                // A drop observed at the deadline is still a valid drop; process signal state before timeout.
-                if (!videoLocked) {
-                    if (!control.tuneReceiver(current.target)) {
-                        // A failed retune may have partially changed hardware state. Always issue an explicit restore.
-                        rollback(current.original, "Could not retune the receiver to the requested channel.", restoreReceiver = true)
-                    } else {
-                        setState(ChannelSwitchState.WaitingForVideo(
-                            current.original, current.target, nowMs + timeoutMs,
-                        ))
+                if (videoLocked) {
+                    // A brief dropout is not enough evidence that the aircraft changed channel.
+                    if (nowMs >= current.deadlineMs) {
+                        rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
+                    } else if (current.unlockedSinceMs != null) {
+                        setState(current.copy(unlockedSinceMs = null))
                     }
-                } else if (nowMs >= current.deadlineMs) {
-                    rollback(current.original, "The old video signal did not drop within 2 seconds.", restoreReceiver = false)
+                } else {
+                    val since = current.unlockedSinceMs ?: nowMs
+                    if (nowMs <= current.deadlineMs && nowMs - since >= SIGNAL_DROP_CONFIRM_MS) {
+                        if (!control.tuneReceiver(current.target)) {
+                            // A failed retune may have partially changed hardware state. Always issue an explicit restore.
+                            rollback(current.original, "Could not retune the receiver to the requested channel.", restoreReceiver = true)
+                        } else {
+                            setState(ChannelSwitchState.WaitingForVideo(
+                                current.original, current.target, nowMs + timeoutMs,
+                            ))
+                        }
+                    } else if (nowMs >= current.deadlineMs) {
+                        rollback(current.original, "The old video signal did not remain lost long enough within 2 seconds.", restoreReceiver = false)
+                    } else if (current.unlockedSinceMs == null) {
+                        setState(current.copy(unlockedSinceMs = since))
+                    }
                 }
             }
             is ChannelSwitchState.WaitingForVideo -> {
-                if (videoLocked) {
+                if (videoLocked && nowMs <= current.deadlineMs) {
                     setState(ChannelSwitchState.Complete(current.target))
                 } else if (nowMs >= current.deadlineMs) {
                     rollback(current.original, "Video did not return within 2 seconds.", restoreReceiver = true)
@@ -107,6 +121,8 @@ class ChannelSwitchTransaction(
     }
 
     companion object {
+        /** Ignore short lock losses (e.g. a decoder re-acquisition blip) before retuning the VRX. */
+        const val SIGNAL_DROP_CONFIRM_MS = 120L
         const val TIMEOUT_MS = 2000L
     }
 }

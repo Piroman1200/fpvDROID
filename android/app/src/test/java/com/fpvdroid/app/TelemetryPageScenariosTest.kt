@@ -59,4 +59,20 @@ class TelemetryPageScenariosTest : MenuScenarioSteps() {
         assertFalse(control(R.string.telemetry_discover).isEnabled)
         assertFalse(control(R.string.telemetry_radar).isEnabled)
     }
+    @Test
+    fun backpackUdpListenPortCanBeConfiguredAndPersisted() {
+        Settings(app).apply { telemetrySource = TelemetrySource.ELRS_BACKPACK }
+        running()
+        showTab(R.string.tab_telemetry)
+
+        click(control(R.string.telemetry_backpack_port))
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val input = viewsIn(requireNotNull(dialog.window).decorView).filterIsInstance<android.widget.EditText>().single()
+        input.setText("14600")
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick()
+        settle()
+
+        assertEquals(14600, savedSettings().backpackUdpPort)
+    }
+
 }

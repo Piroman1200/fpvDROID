@@ -140,6 +140,7 @@ class Settings(private val prefs: SharedPreferences) {
     var telemetrySource by pref("telemetry_source", TelemetrySource.OFF)
     var discoverTelemetry by pref("discover_telemetry", false)
     var radarMode by pref("radar_mode", false)
+    var backpackUdpPort by pref("backpack_udp_port", 14550)
     // spectrum: whose channels it marks (Plans)
     var spectrumSystem by pref("spectrum_marks", ChannelSystem.ANALOG)
     var djiModel by pref("dji_model", 0)                     // Plans.djiModels
