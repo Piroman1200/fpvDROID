@@ -105,7 +105,7 @@ class BetaflightVtxTableClientTest {
         val write = transport.writes.last()
         assertEquals(89, write[4].toInt() and 0xff)
         assertEquals(11, write[3].toInt() and 0xff)
-        assertEquals(1, write[5].toInt() and 0xff) // legacy encoded band/channel: (1-1)*8 + (3-1)
+        assertEquals(2, write[5].toInt() and 0xff) // legacy encoded band/channel: (1-1)*8 + (3-1)
         assertEquals(1, write[12].toInt() and 0xff) // explicit band
         assertEquals(3, write[13].toInt() and 0xff) // explicit channel
         assertEquals(5732, (write[14].toInt() and 0xff) or ((write[15].toInt() and 0xff) shl 8))
