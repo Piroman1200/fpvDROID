@@ -444,13 +444,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private fun previewScanWanted() =
         settings.videoPreview == VideoPreview.ON && settings.channelMhz <= 0
 
-    private fun startPreviewScan() {
+    private fun startPreviewScan(preserveFound: Boolean = false) {
         if (!previewScanWanted()) return
         if (mode == Mode.SCAN) {
             previewScanInProgress = true
             return
         }
-        startScan(automaticPreview = true)
+        startScan(automaticPreview = true, preserveFound = preserveFound)
     }
 
     /** Stop an automatic scan without adopting the scan's strongest transmitter as the user's saved channel. */
@@ -581,22 +581,42 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onScan() {
         // Manual Scan explicitly clears the saved selection and discovers channels until one is chosen.
         settings.channelMhz = 0
+        found = emptyList()
         showChannel()
         manualScanRequested = true
         startScan(automaticPreview = false)
     }
 
-    private fun startScan(automaticPreview: Boolean) {
+    private fun startScan(automaticPreview: Boolean, preserveFound: Boolean = false) {
         if (link.state != UsbLink.State.RUNNING || testing) return
         scanOnReturn = false
         scanOnReturnIsPreview = false
         previewScanInProgress = automaticPreview
         noVideoFound = false
         scanStartedAt = android.os.SystemClock.elapsedRealtime()
-        found = emptyList()   // the current pass starts afresh; cached tile snapshots remain available
+        if (!preserveFound) found = emptyList()
         engine.scan(channelHz(), settings.hdzero)
         mode = Mode.SCAN
         refresh()
+    }
+
+    /** Merge scan passes by video system and channel, retaining the best signal and any decoded preview. */
+    private fun mergeFound(previous: List<Found>, current: List<Found>): List<Found> {
+        val merged = previous.toMutableList()
+        for (next in current) {
+            val at = merged.indexOfFirst {
+                it.hdz == next.hdz && abs(it.mhz - next.mhz) < Channels.SAME_CHANNEL_MHZ
+            }
+            if (at < 0) {
+                merged += next
+            } else {
+                val old = merged[at]
+                next.snapshot = next.snapshot ?: old.snapshot
+                if (next.snrDb >= old.snrDb - 2f) merged[at] = next
+                else if (old.snapshot == null) old.snapshot = next.snapshot
+            }
+        }
+        return merged.sortedByDescending { it.snrDb }
     }
 
     override fun onView() {
@@ -798,13 +818,16 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         // it empties the list when its own thread takes a scan up, and before this activity's first scan the list
         // may be one from before.
         val sinceScan = android.os.SystemClock.elapsedRealtime() - scanStartedAt
-        found = if (scanStartedAt == 0L) emptyList() else st.pilots
+        val currentFound = if (scanStartedAt == 0L) emptyList() else st.pilots
             .filter { it.mhz > 0 && it.ageS * 1000 <= sinceScan + 1500 }   // seen in this scan
             .map { pilot ->
                 Found(pilot.mhz, pilot.name, pilot.snrDb, pilot.std, pilot.hdz, pilot.picId).apply {
                     snapshot = scanPictures[pilot.picId] ?: scanSnapshots[snapshotKey(pilot.mhz, pilot.hdz)]
                 }
             }
+        // Discovery sessions span multiple scan passes. Keep candidates (and their snapshots) available while the
+        // next pass runs; a newly seen result refreshes its channel's entry rather than making the picker go blank.
+        found = if (manualScanRequested || previewScanInProgress) mergeFound(found, currentFound) else currentFound
         // Fetch the relatively large JNI snapshot off the UI thread, and only while the Channel tab can display it.
         if (menu.isOpen && menu.tab == Tab.CHANNEL && mode == Mode.SCAN) {
             found.asSequence().map { it.picId }.filter { it != 0L }.distinct().forEach(::requestSnapshot)
@@ -819,9 +842,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             previewScanInProgress = false
             noVideoFound = found.isEmpty()
             when {
-                manualScanRequested -> startScan(automaticPreview = false)
+                manualScanRequested -> startScan(automaticPreview = false, preserveFound = true)
                 wasPreviewScan && sweepWanted() -> startSweep()
-                wasPreviewScan && previewScanWanted() -> startPreviewScan()
+                wasPreviewScan && previewScanWanted() -> startPreviewScan(preserveFound = true)
                 wasPreviewScan && settings.channelMhz > 0 -> tuneSavedChannel(fresh = true)
                 wasPreviewScan -> { engine.idle(); mode = Mode.IDLE }
                 else -> {
