@@ -697,12 +697,6 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // ------------------------------------------------------------------------------------------ signal
     private fun buildSignalPage(): View {
         val p = page()
-        p.addView(SettingRow(context, str(R.string.video_preview), str(R.string.video_preview_detail),
-            Toggle(context, s.videoPreview == VideoPreview.ON) { enabled ->
-                s.videoPreview = if (enabled) VideoPreview.ON else VideoPreview.OFF
-                on.onVideoPreviewChanged()
-            }))
-        p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]
@@ -748,6 +742,13 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             }.apply { spoken = { str(R.string.db, it.roundToInt()) } }.sized(dpi(216f)))
         p.addView(gainRow)
         showGainRow()
+        p.addView(divider(context))
+        // Keep the preview toggle after the gain controls so it does not push the frequently used slider below the fold.
+        p.addView(SettingRow(context, str(R.string.video_preview), str(R.string.video_preview_detail),
+            Toggle(context, s.videoPreview == VideoPreview.ON) { enabled ->
+                s.videoPreview = if (enabled) VideoPreview.ON else VideoPreview.OFF
+                on.onVideoPreviewChanged()
+            }))
         p.addView(divider(context))
         stats.setLineSpacing(dp(3f), 1f)
         p.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
