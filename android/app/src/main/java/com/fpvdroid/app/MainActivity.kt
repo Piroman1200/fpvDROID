@@ -537,7 +537,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 stopPreviewScan()
             }
         } else if (settings.videoPreview == VideoPreview.ONCE && tab == Tab.CHANNEL &&
-            !oncePreviewCancelled && mode != Mode.SCAN && mode != Mode.WATCH) {
+            !oncePreviewCancelled && !previewScanInProgress) {
             startPreviewScan()
         }
         refresh()
@@ -1101,7 +1101,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (settings.videoPreview == VideoPreview.CONTINUOUS && menu.tab == Tab.CHANNEL) {
             continuousPreviewPausedByTune = false
             startPreviewScan()
-        } else if (settings.videoPreview == VideoPreview.ONCE && menu.tab == Tab.CHANNEL && !oncePreviewCancelled) {
+        } else if (settings.videoPreview == VideoPreview.ONCE && menu.tab == Tab.CHANNEL &&
+            !oncePreviewCancelled && !previewScanInProgress) {
             startPreviewScan()
         }
         refresh()
@@ -1111,7 +1112,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (!menu.isOpen) return
         updates.close()   // it comes up over the menu the app starts with, never over the picture
         menu.close()   // all but its status line, which stays over the picture while it has something to say
-        stopPreviewScan()
+        if (settings.videoPreview == VideoPreview.CONTINUOUS) stopPreviewScan()
         tellRefresh()   // from here on the screen's rate is the one it flies at
         menuAuto = false
         sweepOn = false
