@@ -177,10 +177,7 @@
 
     <!-- ======================================================================== Signal tab -->
     <string name="video_preview">Video Preview</string>
-    <string name="video_preview_detail">Off: manual scans only. Once: one scan. Continuous: scan while the Channel tab is open; choosing a channel pauses it until you leave and return</string>
-    <string name="video_preview_off">Off</string>
-    <string name="video_preview_once">Once</string>
-    <string name="video_preview_continuous">Continuous</string>
+    <string name="video_preview_detail">When on, scan all channels until you select one. The live feed then appears in the preview; decoded snapshots stay in their channel squares</string>
     <string name="sample_rate">SDR sample rate MS/s</string>
     <string name="sample_rate_detail">40 captures more data and can improve signal slightly. 20 is easier on the USB link. Auto runs at 40 and falls back to 20 if 40 keeps dropping out</string>
     <string name="sample_rate_40" translatable="false">40</string>
