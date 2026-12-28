@@ -176,12 +176,12 @@
     <string name="hdzero_hide_detail">Corrupted video blocks are repaired to fit the picture around them, or show the previous frame. Off saves processing</string>
 
     <!-- ======================================================================== Signal tab -->
-    <string name="sample_rate">SDR sample rate MS/s</string>
     <string name="video_preview">Video Preview</string>
-    <string name="video_preview_detail">Show scan snapshots, then keep scanning, or turn previews off</string>
+    <string name="video_preview_detail">Off: manual scans only. Once: one scan. Continuous: scan while the Channel tab is open; choosing a channel pauses it until you leave and return</string>
     <string name="video_preview_off">Off</string>
     <string name="video_preview_once">Once</string>
     <string name="video_preview_continuous">Continuous</string>
+    <string name="sample_rate">SDR sample rate MS/s</string>
     <string name="sample_rate_detail">40 captures more data and can improve signal slightly. 20 is easier on the USB link. Auto runs at 40 and falls back to 20 if 40 keeps dropping out</string>
     <string name="sample_rate_40" translatable="false">40</string>
     <string name="sample_rate_20" translatable="false">20</string>
