@@ -111,6 +111,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * picked, another tab is opened or the menu is closed. Opening the menu again does not start it by itself.
      */
     private var sweepOn = false
+    /** Once stops after one full scan or when the user manually chooses a channel. */
+    private var oncePreviewCancelled = false
 
     private lateinit var usbCheck: UsbCheck
     /** Debug: the [soak] test is under way, which goes on with the app away. */
@@ -445,6 +447,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (link.state != UsbLink.State.RUNNING || testing) return
         when {
             scanOnReturn -> onScan()
+            settings.videoPreview != VideoPreview.OFF && !oncePreviewCancelled -> onScan()
             sweepWanted() -> startSweep()
             settings.channelMhz > 0 -> tune(fresh = true)
             firstRun -> onScan()
@@ -465,6 +468,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     // ---------------------------------------------------------------------------------------- MenuView.Listener
     override fun onTune() {
+        if (settings.videoPreview == VideoPreview.ONCE) oncePreviewCancelled = true
         sweepOn = false   // a channel picked on the Spectrum tab: the picture it was looking for
         showChannel()
         tune(fresh = true)
@@ -550,6 +554,20 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun onSignal() {
         if (applySignal()) retune()
+    }
+
+    override fun onVideoPreviewChanged() {
+        oncePreviewCancelled = false
+        when (settings.videoPreview) {
+            VideoPreview.OFF -> {
+                if (mode == Mode.SCAN) {
+                    if (settings.channelMhz > 0) tune(fresh = true)
+                    else { engine.idle(); mode = Mode.IDLE }
+                }
+            }
+            VideoPreview.ONCE, VideoPreview.CONTINUOUS -> onScan()
+        }
+        refresh()
     }
 
     /** A view slider is being dragged, or was let go: while it is, the picture fills the screen, so the change can be judged. */
@@ -712,7 +730,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 }
             }
         // Fetch the relatively large JNI snapshot off the UI thread, and only while the Channel tab can display it.
-        if (menu.isOpen && menu.tab == Tab.CHANNEL) {
+        if (settings.videoPreview != VideoPreview.OFF && menu.isOpen && menu.tab == Tab.CHANNEL) {
             found.asSequence().map { it.picId }.filter { it != 0L }.distinct().forEach(::requestSnapshot)
         }
         val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
@@ -723,7 +741,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
             noVideoFound = found.isEmpty()
             if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
-            if (sweepWanted()) startSweep()
+            when {
+                settings.videoPreview == VideoPreview.CONTINUOUS -> onScan()
+                sweepWanted() -> startSweep()
+            }
         }
         usbCheck.poll()
         if (soaking && st.mode == Mode.IDLE) {   // (its result is in the log)
