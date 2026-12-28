@@ -838,11 +838,12 @@ class MainActivityScenariosTest : AppHarness() {
         assertChanges(call("setCardLabel", "HDZero F4"), call("watch", 5800e6, true, "hdzero"))
         fake.clearCalls()
         click(pill(R.string.scan))
-        assertChanges(call("scan", 5800e6, "hdzero"))
+        assertChanges(call("setCardLabel", ""), call("scan", 0.0, "hdzero"))
         fake.finishScan(emptyList())
         advance(300)
         fake.clearCalls()
         pick(systemPicker(), 0, 2)
+        click(tile("F4"))   // a channel must be explicitly selected after Manual Scan
         assertChanges(call("setCardLabel", "F4"), call("watch", 5800e6, true))
         assertFalse(savedSettings().hdzero)
     }
@@ -904,44 +905,51 @@ class MainActivityScenariosTest : AppHarness() {
     }
 
     @Test
-    fun aScanThatEndsOnHdzeroAdoptsItAndAnHdzeroChipWatchesIt() {
+    fun aManualScanKeepsItsCandidatesUntilAnHdzeroChipIsSelected() {
         running()
         layOut()
+        fake.clearCalls()
         click(pill(R.string.scan))
+        assertEquals(listOf(call("scan", 0.0)), fake.calls("scan"))
         fake.finishScan(listOf(FakeEngine.Pilot(5806.0, "R5", 20.0, "HDZero", hdz = true),
             FakeEngine.Pilot(5732.0, "R3", 31.0)))
-        advance(300)   // the scan asked for F2, which it did not see: the strongest, R3 (analog)
-        assertFalse(savedSettings().hdzero)
-        assertEquals(5732, savedSettings().channelMhz)
-        fake.clearCalls()
+        advance(300)
+        assertEquals("manual discovery does not auto-select the strongest result", 0, savedSettings().channelMhz)
+        assertTrue("the scan continues", fake.mode == "scan")
         val chip = views(menu).filterIsInstance<FoundChip>().first { it.contentDescription == "HDZ R5" }
+        fake.clearCalls()
         click(chip)
         assertChanges(call("setCardLabel", "HDZero R5"), call("watch", 5806e6, true, "hdzero"))
         assertTrue(savedSettings().hdzero)
         assertEquals(5806, savedSettings().channelMhz)
-        // a scan from there that sees it again stays on it, as HDZero; the headline says so
+        // A second manual pass also waits for an explicit selection.
         fake.clearCalls()
         click(pill(R.string.scan))
-        assertChanges(call("scan", 5806e6, "hdzero"))
+        assertEquals(listOf(call("setCardLabel", ""), call("scan", 0.0, "hdzero")), fake.calls("radioCalls"))
         fake.finishScan(listOf(FakeEngine.Pilot(5806.0, "R5", 20.0, "HDZero", hdz = true)))
         advance(300)
+        assertEquals(0, savedSettings().channelMhz)
+        val again = views(menu).filterIsInstance<FoundChip>().first { it.contentDescription == "HDZ R5" }
+        click(again)
         assertTrue(savedSettings().hdzero)
-        assertTrue(headline, headline.contains("HDZero") && headline.contains("R5"))
+        assertEquals(5806, savedSettings().channelMhz)
     }
 
-    /** HDZero found on its Lowband (an unlocked VTX on L3): the scan ends on it, and the Channel tab shows the Lowband. */
+    /** HDZero found on its Lowband: manual discovery waits for the user to select its result chip. */
     @Test
-    fun aScanThatEndsOnHdzeroOnTheLowbandAdoptsItThere() {
+    fun aManualScanCanSelectAnHdzeroLowbandCandidate() {
         running()
         layOut()
         click(pill(R.string.scan))
         fake.finishScan(listOf(FakeEngine.Pilot(5436.0, "L3", 22.0, "HDZero", hdz = true)))
         advance(300)
+        assertEquals(0, savedSettings().channelMhz)
+        val chip = views(menu).filterIsInstance<FoundChip>().first { it.contentDescription == "HDZ L3" }
+        click(chip)
         assertTrue(savedSettings().hdzero)
         assertEquals(5436, savedSettings().channelMhz)
         assertEquals('L', savedSettings().band)
         assertTrue(headline, headline.contains("HDZero") && headline.contains("L3"))
-        assertTrue(views(menu).filterIsInstance<FoundChip>().any { it.contentDescription == "HDZ L3" })
     }
 
     // ------------------------------------------------------------------------------------------ 12. lifecycle
@@ -1027,13 +1035,13 @@ class MainActivityScenariosTest : AppHarness() {
         running()
         click(pill(R.string.scan))
         settle()
-        assertEquals(listOf(call("scan", f2)), fake.calls("scan"))
+        assertEquals(listOf(call("scan", 0.0)), fake.calls("scan"))
         controller.pause().stop()
         settle()
         fake.clearCalls()
         controller.restart().resume()
         settle()
-        assertEquals("the scan is run again, not silently dropped", listOf(call("scan", f2)), fake.calls("scan"))
+        assertEquals("the scan is run again, not silently dropped", listOf(call("scan", 0.0)), fake.calls("scan"))
     }
 
     @Test
