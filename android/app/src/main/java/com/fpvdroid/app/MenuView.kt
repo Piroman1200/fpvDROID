@@ -57,6 +57,8 @@ data class MenuState(
     val scanStep: Int = 0,
     val scanSteps: Int = 0,
     val found: List<Found> = emptyList(),
+    /** Last successfully decoded scan snapshot for each channel, retained across scan passes. */
+    val scanSnapshots: Map<Pair<Boolean, Double>, Bitmap> = emptyMap(),
     /** The last scan has ended and saw nothing. */
     val scanFoundNothing: Boolean = false,
     /** A line of numbers for the Signal tab (USB speed, sample rate, CPU, drops). */
@@ -113,6 +115,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         fun onSignal()
         /** The automatic scan-video preview mode changed. */
         fun onVideoPreviewChanged()
+        /** The selected menu tab changed. */
+        fun onTabChanged(tab: Tab) {}
         /**
          * A view slider is being dragged ([on]) or was let go: while it is, the menu steps aside (all but that
          * slider) so the picture can be seen changing, and the picture should be shown full size.
@@ -485,6 +489,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             on.onDvrCount()
         }
         if ((was == Tab.SPECTRUM) != (to == Tab.SPECTRUM)) on.onSweep(to == Tab.SPECTRUM)
+        if (was != to) on.onTabChanged(to)
         val index = to.ordinal
         for ((i, t) in tabViews.withIndex()) {
             val sel = i == index
@@ -669,10 +674,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // A stronger detection without a decoded frame must not hide a usable snapshot from another pilot
     // on the same channel and system.
     private fun snapshotOn(ch: Channel): Bitmap? =
-        if (s.videoPreview == VideoPreview.OFF) null else
-            state.found.asSequence()
-                .filter { it.hdz == s.hdzero && it.snapshot != null && abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }
-                .maxByOrNull { it.snrDb }?.snapshot
+        state.found.asSequence()
+            .filter { it.hdz == s.hdzero && it.snapshot != null && abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }
+            .maxByOrNull { it.snrDb }?.snapshot
+            ?: state.scanSnapshots[s.hdzero to ch.mhz.toDouble()]
 
     private fun barsOn(ch: Channel): Int = foundOn(ch)?.let { barsFor(it.snrDb).coerceAtLeast(1) } ?: 0
 
