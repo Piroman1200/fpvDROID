@@ -739,8 +739,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     private fun snapshotKey(mhz: Double, hdz: Boolean): Pair<Boolean, Double> {
-        val channel = Channels.nearest(mhz, settings.band, Channels.SAME_CHANNEL_MHZ)
-        return hdz to (channel?.mhz?.toDouble() ?: mhz.roundToInt().toDouble())
+        val channelMhz = if (hdz) {
+            HdzBand.of(settings.band).channels.minByOrNull { abs(it.mhz - mhz) }?.mhz
+        } else {
+            Channels.nearest(mhz, settings.band, Channels.SAME_CHANNEL_MHZ)?.mhz
+        }
+        return hdz to (channelMhz?.toDouble() ?: mhz.roundToInt().toDouble())
     }
 
     private fun requestSnapshot(id: Long) {
