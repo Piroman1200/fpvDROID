@@ -125,7 +125,8 @@ class ChannelSwitchTransactionTest {
         tx.update(videoLocked = false, nowMs = 2100)
         val failed = tx.state as ChannelSwitchState.Failed
         assertFalse(failed.rollbackCommandsAccepted)
-        assertEquals(listOf(target, original), control.receiverTunes)
+        assertEquals(listOf(target), control.receiverTunes)
+        assertEquals(listOf(target, original), control.receiverTuneAttempts)
         assertEquals(listOf(target, original), control.vtxCommands)
     }
 }
