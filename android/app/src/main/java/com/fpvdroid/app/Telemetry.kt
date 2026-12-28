@@ -7,6 +7,8 @@ enum class TelemetrySource(val label: Int) {
     HDZERO(R.string.system_hdzero),
 }
 
+data class TelemetryField(val id: String, val name: String, val value: String, val unit: String = "")
+
 data class TelemetryReading(
     val id: String,
     val name: String,

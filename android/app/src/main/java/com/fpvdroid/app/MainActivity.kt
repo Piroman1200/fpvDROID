@@ -506,6 +506,22 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     /** Keep the Backpack socket alive only while a foreground feature needs its telemetry. */
+
+    /** Publish only fields explicitly defined by the HDZero data-link status packet. */
+    private fun observeHdzeroLinkTelemetry(status: RadioStatus, receivedAtMs: Long) {
+        val link = status.hdzLink ?: return
+        HdzeroTelemetryAdapter.fields(link).forEach { field ->
+            telemetry.observe(
+                from = TelemetrySource.HDZERO,
+                id = field.id,
+                name = field.name,
+                value = field.value,
+                unit = field.unit,
+                receivedAtMs = receivedAtMs,
+            )
+        }
+    }
+
     private fun syncBackpackTelemetryReceiver() {
         val needed = foreground && settings.telemetrySource == TelemetrySource.ELRS_BACKPACK &&
             (settings.discoverTelemetry || settings.radarMode)
@@ -772,6 +788,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         usbCheck.note(st)
         link.check(st)
         if (link.state != UsbLink.State.RUNNING) return linkState()
+        if (settings.telemetrySource == TelemetrySource.HDZERO && settings.discoverTelemetry && st.hdzero) {
+            observeHdzeroLinkTelemetry(st, android.os.SystemClock.elapsedRealtime())
+        }
         val before = mode
         mode = st.mode   // what the radio says it is doing; `mode` may move on below (the end of a stream test tunes)
         val v = st.video

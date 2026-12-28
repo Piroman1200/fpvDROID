@@ -65,4 +65,15 @@ class RadarGeometryTest {
             identity.copyOf().apply { this[0] = Float.NaN },
         ))
     }
+    @Test
+    fun locationFixMustHaveFiniteAccuracyWithinLimit() {
+        assertTrue(RadarSensorController.acceptsLocationAccuracy(true, 10f))
+        assertTrue(RadarSensorController.acceptsLocationAccuracy(true, 50f))
+        assertFalse(RadarSensorController.acceptsLocationAccuracy(false, 1f))
+        assertFalse(RadarSensorController.acceptsLocationAccuracy(true, 50.1f))
+        assertFalse(RadarSensorController.acceptsLocationAccuracy(true, Float.NaN))
+        assertFalse(RadarSensorController.acceptsLocationAccuracy(true, Float.POSITIVE_INFINITY))
+        assertFalse(RadarSensorController.acceptsLocationAccuracy(true, -1f))
+    }
+
 }

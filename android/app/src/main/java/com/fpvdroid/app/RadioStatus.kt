@@ -195,6 +195,21 @@ class RadioStatus private constructor(s: JSONObject) {
     /** null: not an HDZero watch (or its status does not count them). */
     val hdzBlocks: Blocks? = s.optJSONObject("hdz")?.takeIf { it.has("blocks") }
         ?.let { Blocks(it.optLong("blocks"), it.optLong("bad_blocks")) }
+    /** HDZero's VTX-to-goggles data-link status; null when not watching HDZero. */
+    val hdzLink: HdzeroLink? = s.optJSONObject("link")?.takeIf { it.has("status_available") }?.let { HdzeroLink(it) }
+    /** Raw HDZero VTX data-link status packet; values with -1 were not present in the packet. */
+    class HdzeroLink(o: JSONObject) {
+        val statusAvailable = o.optBoolean("status_available")
+        val flightController = o.optString("fc").takeIf { it.isNotBlank() }
+        val videoFormat = o.optInt("video_format", -1).takeIf { it >= 0 }
+        val temperatureLevel = o.optInt("temperature_level", -1).takeIf { it >= 0 }
+        val fontId = o.optInt("font_id", -1).takeIf { it >= 0 }
+        val cameraId = o.optInt("camera_id", -1).takeIf { it >= 0 }
+        val flightControllerLock = o.optInt("fc_lock", -1).takeIf { it >= 0 }
+        val aspectRatioCode = o.optInt("aspect_ratio_code", -1).takeIf { it >= 0 }
+        val firmware = o.optString("firmware").takeIf { it.isNotBlank() }
+    }
+
     /** null: none in the status, or antenna A alone (the radio's "off": an adapter with one path, or before a watch's first bank). */
     val antennas: Antennas? = s.optJSONObject("antennas")?.let { o ->
         val d = o.optString("diversity")

@@ -19,7 +19,7 @@ Not implemented yet:
 - ELRS Backpack Bluetooth transport and HDZero telemetry transport adapters. The Backpack Wi-Fi receiver currently uses the default UDP port 14550; support for a user-configured send port is not exposed yet.
 - Betaflight MSP connection, VTX-table discovery, and the production VTX command sender. The stock TX Backpack Wi-Fi UDP listener is not a generic MSP command tunnel: upstream firmware routes received UDP payloads through its MAVLink GCS parser, while CRSF telemetry is broadcast outward. Therefore the app must not send MSP commands to the telemetry UDP port and assume they reach Betaflight.
 - Wiring the channel-switch transaction to the Channels tiles and the SDR receiver.
-- HDZero GPS/position ingestion is not connected, so the radar currently has a usable drone-position input only when the selected ELRS Backpack feed provides CRSF GPS.
+- HDZero's existing VRX data-link status packet is now exposed to the telemetry registry (FC name, VTX format code, raw temperature level, font/camera IDs, FC-lock and aspect-ratio codes, firmware version). HDZero GPS/position ingestion is still not connected, so the radar currently has a usable drone-position input only when the selected ELRS Backpack feed provides CRSF GPS.
 - Hardware validation of compass/orientation sign conventions and the overlay's visual placement is still required.
 
 CRSF decoding follows the current ExpressLRS/Betaflight frame definitions: VARIO is vertical speed only (not altitude); BARO_ALTITUDE supports altitude-only, Betaflight's logarithmically packed 1-byte vertical speed, and the ELRS signed 16-bit vertical-speed variant; RSSI byte magnitudes are presented as negative dBm values.
@@ -175,3 +175,10 @@ Use the requested **20 m** threshold for the visual transition:
 - The dot's size, position, and opacity transition together around 20 m and reverse above 20 m without threshold flicker.
 - Disabling radar releases sensor/location resources; disabling telemetry source stops ingestion.
 - Tests cover source changes, stale/missing data, sensor/permission failures, channel-switch sequencing/timeouts, geometry, and near-range animation.
+
+
+### HDZero data-link status telemetry
+
+- The native HDZero decoder already receives the VTX status packet alongside OSD characters. The radio status now exposes its documented fields: FC name, video-format code, raw VTX temperature level, OSD font ID, camera ID, FC-lock status code, aspect-ratio code, and three-part firmware version.
+- When **HDZero** is selected as the telemetry source and discovery is enabled, these fields are published to the bounded telemetry registry. Numeric status codes remain raw because the current decoder documentation does not define their complete value mappings; the temperature field is explicitly a level, not degrees Celsius.
+- This is VTX/data-link metadata, not a replacement for flight-controller GPS, battery, or other CRSF telemetry. The HDZero OSD character grid is still not semantically decoded into arbitrary user-configured OSD fields. The temperature value is a raw level, not degrees Celsius; all other numeric status codes are kept raw until their full mappings are verified.
