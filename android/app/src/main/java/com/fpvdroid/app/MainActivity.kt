@@ -108,6 +108,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private var scanOnReturn = false       // a scan is owed: the first one, or one the background cut short
     private var scanOnReturnIsPreview = false
     private var previewScanInProgress = false
+    /** Explicit Scan-button session: keep discovering until the user selects a channel. */
+    private var manualScanRequested = false
     private var scanStartedAt = 0L         // when the last scan began (elapsedRealtime); 0: none this session
     private var statusBroken = false
     /**
@@ -483,9 +485,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (link.state != UsbLink.State.RUNNING || testing) return
         when {
             scanOnReturn -> {
-                if (scanOnReturnIsPreview) startPreviewScan() else onScan()
+                if (scanOnReturnIsPreview) startPreviewScan()
+                else if (manualScanRequested) startScan(automaticPreview = false)
+                else if (settings.videoPreview == VideoPreview.ON && settings.channelMhz <= 0) startPreviewScan()
+                else { engine.idle(); mode = Mode.IDLE }
                 scanOnReturnIsPreview = false
             }
+            manualScanRequested -> startScan(automaticPreview = false)
             previewScanWanted() -> startPreviewScan()
             sweepWanted() -> startSweep()
             settings.channelMhz > 0 -> tune(fresh = true)
@@ -507,8 +513,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     // ---------------------------------------------------------------------------------------- MenuView.Listener
     override fun onTune() {
-        // Selecting a channel ends the automatic scan and hands the receiver to its live feed.
+        // Selecting a channel ends either discovery scan and hands the receiver to its live feed.
         previewScanInProgress = false
+        manualScanRequested = false
         sweepOn = false   // a channel picked on the Spectrum tab: the picture it was looking for
         showChannel()
         tune(fresh = true)
@@ -569,7 +576,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             toast(getString(R.string.dev_no_folder_app, DevFolder.PATH))
     }
 
-    override fun onScan() = startScan(automaticPreview = false)
+    override fun onScan() {
+        // Manual Scan explicitly clears the saved selection and discovers channels until one is chosen.
+        settings.channelMhz = 0
+        showChannel()
+        manualScanRequested = true
+        startScan(automaticPreview = false)
+    }
 
     private fun startScan(automaticPreview: Boolean) {
         if (link.state != UsbLink.State.RUNNING || testing) return
@@ -802,16 +815,16 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             val wasPreviewScan = previewScanInProgress
             previewScanInProgress = false
             noVideoFound = found.isEmpty()
-            if (wasPreviewScan) {
-                when {
-                    sweepWanted() -> startSweep()
-                    previewScanWanted() -> startPreviewScan()
-                    settings.channelMhz > 0 -> tuneSavedChannel(fresh = true)
-                    else -> { engine.idle(); mode = Mode.IDLE }
+            when {
+                manualScanRequested -> startScan(automaticPreview = false)
+                wasPreviewScan && sweepWanted() -> startSweep()
+                wasPreviewScan && previewScanWanted() -> startPreviewScan()
+                wasPreviewScan && settings.channelMhz > 0 -> tuneSavedChannel(fresh = true)
+                wasPreviewScan -> { engine.idle(); mode = Mode.IDLE }
+                else -> {
+                    if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
+                    if (sweepWanted()) startSweep()
                 }
-            } else {
-                if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
-                if (sweepWanted()) startSweep()
             }
         }
         usbCheck.poll()
