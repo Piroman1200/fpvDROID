@@ -714,8 +714,10 @@ class ChannelTile(ctx: Context) : View(ctx) {
         val r = dp(14f)
         val inset = dp(0.75f)
         box.set(inset, inset, width - inset, height - inset)
+        // Keep the channel tile itself transparent so the live FPV picture remains visible behind it.
+        // Only the outline and compact label / signal badges provide contrast.
         paint.style = Paint.Style.FILL
-        paint.color = Skin.mix(if (isPressed) Skin.FILL_STRONG else Skin.FILL, Color.argb(235, 255, 255, 255), sel)
+        paint.color = if (isPressed) Color.argb(28, 255, 255, 255) else Color.TRANSPARENT
         c.drawRoundRect(box, r, r, paint)
         val bitmap = _snapshot
         if (bitmap != null) {
@@ -766,14 +768,29 @@ class ChannelTile(ctx: Context) : View(ctx) {
         } else {
             // Preserve the original tile appearance and label placement when no snapshot is available.
             val left = dp(14f)
-            name.color = Skin.mix(Skin.TEXT, Skin.ON_LIGHT, sel)
-            freq.color = Skin.mix(Skin.TEXT_2, Color.argb(170, 16, 18, 22), sel)
+            name.color = Color.WHITE
+            freq.color = Color.WHITE
             val mid = height / 2f
-            c.drawText(ch.name, left, mid + dp(1f), name)
-            c.drawText("${ch.mhz}", left, mid + dp(17f), freq)
-            drawBars(c, paint, width - dp(13f), mid + dp(8f), dp(3.2f), bars,
-                Skin.mix(Skin.ACCENT, Color.rgb(0, 150, 115), sel),
-                Skin.mix(Skin.FILL_STRONG, Color.argb(50, 0, 0, 0), sel))
+            val nameBaseline = mid + dp(1f)
+            val freqBaseline = mid + dp(17f)
+            nameBox.set(left - dp(3f), nameBaseline + name.fontMetrics.ascent - dp(3f),
+                left + name.measureText(ch.name) + dp(5f), nameBaseline + name.fontMetrics.descent + dp(3f))
+            freqBox.set(left - dp(3f), freqBaseline + freq.fontMetrics.ascent - dp(3f),
+                left + freq.measureText("${ch.mhz}") + dp(5f), freqBaseline + freq.fontMetrics.descent + dp(3f))
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(155, 8, 11, 15)
+            c.drawRoundRect(nameBox, dp(5f), dp(5f), paint)
+            c.drawRoundRect(freqBox, dp(5f), dp(5f), paint)
+            c.drawText(ch.name, left, nameBaseline, name)
+            c.drawText("${ch.mhz}", left, freqBaseline, freq)
+            val barsRight = width - dp(13f)
+            val barsBottom = mid + dp(8f)
+            val barsUnit = dp(3.2f)
+            paint.color = Color.argb(155, 8, 11, 15)
+            box.set(barsRight - dp(28f), barsBottom - dp(19f), barsRight + dp(6f), barsBottom + dp(5f))
+            c.drawRoundRect(box, dp(7f), dp(7f), paint)
+            drawBars(c, paint, barsRight, barsBottom, barsUnit, bars,
+                Skin.ACCENT, Skin.FILL_STRONG)
         }
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1f)
