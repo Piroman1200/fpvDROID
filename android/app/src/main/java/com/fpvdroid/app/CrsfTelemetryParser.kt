@@ -32,7 +32,11 @@ object CrsfTelemetryParser {
                 continue
             }
             val totalLength = frameLength + 2
-            if (offset + totalLength > length) break
+            if (offset + totalLength > length) {
+                // A false frame-length candidate inside corrupt payload must not hide a later frame.
+                offset++
+                continue
+            }
             val crcIndex = offset + totalLength - 1
             if (crc8(data, offset + 2, crcIndex) == (data[crcIndex].toInt() and 0xff)) {
                 decodeFrame(data, offset, totalLength)?.let(samples::add)
