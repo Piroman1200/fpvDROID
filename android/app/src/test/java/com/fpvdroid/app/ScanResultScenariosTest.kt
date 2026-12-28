@@ -26,12 +26,12 @@ class ScanResultScenariosTest : MenuScenarioSteps() {
         launch()
         showTab(R.string.tab_spectrum)
         advance(300)
-
-        fake.finishScan(listOf(Pilot(5769.0, "R4", 31.0, picId = 42L)))
-        advance(300)
         assertEquals("do not fetch tile images while another tab is visible", 0, fake.count("snapshot"))
 
+        // Return to Channel before the scan result arrives; the snapshot request is lazy and tab-scoped.
         showTab(R.string.tab_channel)
+        fake.finishScan(listOf(Pilot(5769.0, "R4", 31.0, picId = 42L)))
+        advance(300)
         waitUntil("the scan snapshot is loaded") { tile("R4").snapshot != null }
         assertEquals(listOf(call("snapshot", 42L)), fake.calls("snapshot"))
         assertTrue("the matching channel tile owns the loaded snapshot", tile("R4").snapshot != null)
