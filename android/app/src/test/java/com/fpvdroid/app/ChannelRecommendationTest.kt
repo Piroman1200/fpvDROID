@@ -356,7 +356,7 @@ class ChannelRecommendationTest {
     @Test
     fun hysteresisSwitchesWhenTheCurrentChannelBecomesMuchCloserToANewPilot() {
         val current = ChannelRecommendation(Channel('R', 4, 5769), 'R', 0.0)
-        val measured = spectrum(signals = listOf(Signal(5780.0, 5800.0, SignalKind.DIGITAL, "Nearby pilot")))
+        val measured = spectrum(signals = listOf(Signal(5785.0, 5805.0, SignalKind.DIGITAL, "Nearby pilot")))
         val pick = ChannelRecommendation.best(measured, hdzero = false, previous = current)
         assertNotNull(pick)
         assertTrue(pick!!.channel != current.channel)
