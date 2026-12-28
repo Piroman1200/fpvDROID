@@ -90,7 +90,7 @@ class ChannelSwitchTransactionTest {
         assertTrue(tx.isBusy)
         tx.update(videoLocked = false, nowMs = 2220)
         assertEquals(listOf(target, original), control.receiverTuneAttempts)
-        assertEquals(listOf(target), control.receiverTunes)
+        assertEquals(listOf(target, original), control.receiverTunes)
         assertEquals(listOf(target, original), control.receiverTuneAttempts)
         assertEquals(listOf(target, original), control.vtxCommands)
         val failed = tx.state as ChannelSwitchState.Failed
