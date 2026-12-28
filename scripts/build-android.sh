@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 # Android APK. Run inside nix-shell.
 #   scripts/build-android.sh           -> android/app/build/outputs/apk/debug/...
-#   scripts/build-android.sh debug-unsigned -> unsigned Debug APK (debugUnsigned variant)
 #   scripts/build-android.sh release   -> android/app/build/outputs/apk/release/...
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 type=${1:-debug}
 case "$type" in
   debug) task=assembleDebug; variant=debug ;;
-  debug-unsigned) task=assembleDebugUnsigned; variant=debugUnsigned ;;
   release) task=assembleRelease; variant=release ;;
-  *) echo "usage: $0 [debug|debug-unsigned|release]" >&2; exit 2 ;;
+  *) echo "usage: $0 [debug|release]" >&2; exit 2 ;;
 esac
 cd "$ROOT/android"
 gradle --no-daemon "$task"
