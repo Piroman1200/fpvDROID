@@ -63,15 +63,15 @@ enum class InfoDetail(val label: Int) {
     NONE(R.string.info_detail_none), MINIMAL(R.string.info_detail_minimal), FULL(R.string.info_detail_full)
 }
 
+enum class VideoPreview(val label: Int) {
+    OFF(R.string.video_preview_off), ONCE(R.string.video_preview_once), CONTINUOUS(R.string.video_preview_continuous)
+}
+
 /**
  * The sample rate a watch runs at, in the Signal tab's order, [label] its choice there: the radio's [rateSel] and
  * whether a watch at 40 MS/s [fallsBack] to 20 when it keeps dropping out (native Radio::set_watch_rate). Auto is 40
  * that falls back; 40 stays at 40 whatever happens.
  */
-enum class VideoPreview(val label: Int) {
-    OFF(R.string.video_preview_off), ONCE(R.string.video_preview_once), CONTINUOUS(R.string.video_preview_continuous)
-}
-
 enum class SampleRate(val rateSel: Int, val fallsBack: Boolean, val msps: Int, val label: Int) {
     AUTO(1, true, 40, R.string.choice_auto), R40(1, false, 40, R.string.sample_rate_40),
     R20(2, true, 20, R.string.sample_rate_20);   // (20 has nothing to fall back to: the radio's default kept)
