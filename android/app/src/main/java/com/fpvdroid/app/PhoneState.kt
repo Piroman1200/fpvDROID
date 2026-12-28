@@ -58,11 +58,13 @@ class PhoneState(context: Context, private val log: (String) -> Unit,
      * one is [READ_EVERY_MS] old. [now]: ms of the uptime clock.
      */
     fun reading(now: Long): PhoneReading? {
+        // Return the snapshot that existed at entry; the worker may finish before execute() returns.
+        val previous = last
         if (now - readAt >= READ_EVERY_MS) {
             readAt = now
             worker.execute { last = try { read() } catch (e: Exception) { null } }
         }
-        return last
+        return previous
     }
 
     private fun read(): PhoneReading {
