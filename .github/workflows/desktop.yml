@@ -58,6 +58,7 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel]  # arm64, x86-64
     runs-on: ${{ matrix.os }}
+    continue-on-error: true  # GitHub's scarce Mac runners are advisory; Windows and decoder jobs remain required.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
