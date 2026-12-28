@@ -86,6 +86,10 @@ std::optional<Pilot> try_hdz(const HdzTry &t, const std::vector<std::complex<flo
   pl.evm_db = static_cast<float>(st.evm_db);
   pl.seen_ms = now_ms;
   pl.band = band;
+  // Keep the decoded frame with the pilot so Radio can expose it through the snapshot ID API.
+  // The scan's caller does not need a second copy of this 240 x 180 RGBA buffer.
+  if (snapshot && !snapshot->empty())
+    pl.pic = std::make_shared<const std::vector<uint8_t>>(std::move(*snapshot));
   return pl;
 }
 
