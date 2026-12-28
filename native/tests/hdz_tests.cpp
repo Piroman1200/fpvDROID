@@ -1561,14 +1561,15 @@ static void hdz_tries_from_the_band_picture() {
 // the hardware centre on the 5 MHz grid): the VTX's channel gives its pilot; its neighbour 6 MHz away (F4 beside R5,
 // the nearest two of HDZero's channels) and noise alone give none.
 static void the_scans_try() {
-  const auto capture = [](double offset_hz, double snr_db, const hdz::Mode &mode = hdz::k720p60) {
+  const auto capture = [](double offset_hz, double snr_db, const hdz::Mode &mode = hdz::k720p60,
+                          double seconds = kHdzCapture) {
     hdztx::Options o;
     o.mode = &mode;
     o.offset_hz = offset_hz;
     o.snr_db = snr_db;
     o.dc_notch_hz = hdz::kDcCornerHz;  // as the adapter gives it (try_hdz takes it out)
     hdztx::Transmitter tx(o);
-    const size_t n = static_cast<size_t>(kHdzCapture * hdztx::kFs);
+    const size_t n = static_cast<size_t>(seconds * hdztx::kFs);
     std::vector<int16_t> iq(2 * n);
     tx.next(iq.data(), nullptr, n);
     std::vector<std::complex<float>> x(n);
@@ -1576,18 +1577,39 @@ static void the_scans_try() {
     return x;
   };
   // a VTX on R5 (5806 MHz), in the step tuned for R5 (the grid point 5805 MHz)
-  const std::optional<Pilot> p = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30), 5805e6, 1234);
+  std::vector<uint8_t> picture;
+  const std::optional<Pilot> p = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30), 5805e6, 1234, &picture);
   CHECK(p && p->kind == Kind::Hdz && p->mhz == 5806 && p->name == "R5" && p->std_name == "HDZero");
+  CHECK(p && p->pic && p->pic->size() == 240u * 180u * 4u);
+  CHECK(p && p->pic_id == 0);  // Radio assigns the stable ID when it accepts the scan result.
   CHECK(p && p->snr_db == 28 && p->evm_db < -20 && p->seen_ms == 1234);
   if (g_verbose && p) std::printf("scan try: R5 evm %.1f dB\n", p->evm_db);
   // the same VTX in the step tuned for F4 (5800 MHz): 6 MHz off the channel tried
   CHECK(!try_hdz({{"F4", 5800e6}, 28.f}, capture(6e6, 30), 5800e6, 1234));
   CHECK(!try_hdz({{"R5", 5806e6}, 0.f}, capture(1e6, -40), 5805e6, 1234));  // noise
   // a VTX in 540p90 crop or 1080p30 is found the same way (the lock is the carriers', whatever the frames)
-  const std::optional<Pilot> p90 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k540p90crop), 5805e6, 1234);
+  std::vector<uint8_t> picture90;
+  const std::optional<Pilot> p90 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k540p90crop), 5805e6, 1234, &picture90);
   CHECK(p90 && p90->kind == Kind::Hdz && p90->mhz == 5806);
-  const std::optional<Pilot> p30 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k1080p30), 5805e6, 1234);
+  CHECK(p90 && p90->pic && p90->pic->size() == 240u * 180u * 4u);
+  std::vector<uint8_t> picture30;
+  const std::optional<Pilot> p30 = try_hdz({{"R5", 5806e6}, 28.f}, capture(1e6, 30, hdz::k1080p30), 5805e6, 1234, &picture30);
   CHECK(p30 && p30->kind == Kind::Hdz && p30->mhz == 5806);
+  CHECK(p30 && p30->pic && p30->pic->size() == 240u * 180u * 4u);
+
+  // The staged scan first spends 30 ms to establish a lock. 1080p30 is found,
+  // but needs the extended capture before its first complete frame is available.
+  std::vector<uint8_t> short_picture;
+  const auto short_capture = capture(1e6, 30, hdz::k1080p30, kHdzLockCapture);
+  const std::optional<Pilot> short_pilot =
+      try_hdz({{"R5", 5806e6}, 28.f}, short_capture, 5805e6, 1234, &short_picture);
+  CHECK(short_pilot && short_pilot->kind == Kind::Hdz && short_pilot->mhz == 5806);
+  CHECK(short_picture.empty() && short_pilot && !short_pilot->pic);
+  std::vector<uint8_t> extended_picture;
+  const auto extended_capture = capture(1e6, 30, hdz::k1080p30, kHdzCapture);
+  const std::optional<Pilot> extended_pilot =
+      try_hdz({{"R5", 5806e6}, 28.f}, extended_capture, 5805e6, 1234, &extended_picture);
+  CHECK(extended_pilot && extended_pilot->pic && extended_pilot->pic->size() == 240u * 180u * 4u);
 }
 
 // A clean signal in 540p90 crop: after the lock and the frames that settle the mode, every frame comes, 90 a second,

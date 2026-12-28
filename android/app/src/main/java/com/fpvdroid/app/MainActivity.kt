@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.hardware.usb.UsbManager
@@ -27,6 +28,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import com.fpvdroid.app.RadioStatus.Mode
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -43,6 +45,7 @@ import kotlin.math.roundToInt
  */
 class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private val ui = Handler(Looper.getMainLooper())
+    private val snapshotWork = OffUi(ui)
     private val engine = Engine.get()
     private lateinit var settings: Settings
     private val words = StatusWords(this)
@@ -74,6 +77,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private var mode: Mode? = null
     // what the radio last said
     private var found: List<Found> = emptyList()
+    private val scanPictures = LinkedHashMap<Long, Bitmap>()
+    private val pendingSnapshotIds = HashSet<Long>()
     private var noVideoFound = false       // the last scan came back empty
     private val keepingUp = KeepingUp(engine::log)
     private val figures = WatchFigures()   // the info section's, from poll to poll
@@ -291,6 +296,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     override fun onDestroy() {
+        snapshotWork.close()
+        pendingSnapshotIds.clear()
+        scanPictures.clear()
         dvr.close()
         dev.close()
         usbCheck.close()
@@ -566,6 +574,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val reopening = link.state == UsbLink.State.REOPENING
         if (!running) {
             mode = null
+            found = emptyList()
+            scanPictures.clear()
+            pendingSnapshotIds.clear()
             soaking = false
             usbCheck.linkChanged()
             // the picture has just gone, with nothing on screen to say why: the menu does (and steps aside
@@ -643,6 +654,32 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         else st
     }
 
+    private fun requestSnapshot(id: Long) {
+        if (id == 0L || scanPictures.containsKey(id) || !pendingSnapshotIds.add(id)) return
+        snapshotWork.run(
+            name = "scan-snapshot-$id",
+            work = {
+                engine.snapshot(id)
+                    ?.takeIf { it.size == 240 * 180 * 4 }
+                    ?.let { bytes -> Bitmap.createBitmap(240, 180, Bitmap.Config.ARGB_8888).apply {
+                        copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
+                    } }
+            },
+            failed = { e ->
+                engine.log("scan snapshot $id: $e")
+                null
+            },
+            then = { bitmap ->
+                pendingSnapshotIds.remove(id)
+                if (bitmap != null && found.any { it.picId == id }) {
+                    scanPictures[id] = bitmap
+                    found.firstOrNull { it.picId == id }?.snapshot = bitmap
+                    if (::menu.isInitialized && menu.isOpen && menu.tab == Tab.CHANNEL) refresh()
+                }
+            },
+        )
+    }
+
     private fun radioState(): MenuState {
         // a status that is not JSON at all (cut short, or something else) must not take the app down with it
         val st = try {
@@ -669,7 +706,18 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val sinceScan = android.os.SystemClock.elapsedRealtime() - scanStartedAt
         found = if (scanStartedAt == 0L) emptyList() else st.pilots
             .filter { it.mhz > 0 && it.ageS * 1000 <= sinceScan + 1500 }   // seen in this scan
-            .map { Found(it.mhz, it.name, it.snrDb, it.std, it.hdz) }
+            .map { pilot ->
+                Found(pilot.mhz, pilot.name, pilot.snrDb, pilot.std, pilot.hdz, pilot.picId).apply {
+                    snapshot = scanPictures[pilot.picId]
+                }
+            }
+        // Fetch the relatively large JNI snapshot off the UI thread, and only while the Channel tab can display it.
+        if (menu.isOpen && menu.tab == Tab.CHANNEL) {
+            found.asSequence().map { it.picId }.filter { it != 0L }.distinct().forEach(::requestSnapshot)
+        }
+        val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
+        val oldIds = scanPictures.keys.filter { it !in liveIds }
+        for (id in oldIds) scanPictures.remove(id) // Tiles may still hold these bitmaps until their next draw; let GC reclaim them.
         // a scan has just ended: it left the radio on the channel it judged best, and the picker follows; a sweep
         // the Spectrum tab was waiting for starts now
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {

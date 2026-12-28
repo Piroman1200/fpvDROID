@@ -70,7 +70,7 @@ class FakeEngine : Engine, Recorder {
         override fun toString() = "$name(${args.joinToString()})"
     }
 
-    data class Pilot(val mhz: Double, val name: String, val snr: Double, val std: String = "NTSC", val hdz: Boolean = false)
+    data class Pilot(val mhz: Double, val name: String, val snr: Double, val std: String = "NTSC", val hdz: Boolean = false, val picId: Long = 0L)
 
     /** A picture's standard as the status says it: its name ("std") and its fields or frames a second ("rate"). */
     data class Std(val name: String, val rate: Double)
@@ -156,6 +156,7 @@ class FakeEngine : Engine, Recorder {
     var diversity = "off"
     var activeAntenna = 0
     val pilots = ArrayList<Pilot>()
+    @Volatile var snapshotBytes: ByteArray? = null
     /**
      * When each pilot (by frequency) was last seen, on the fake clock, for "age_s": the whole seconds since the radio
      * last saw each. The fake keeps every pilot it has ever seen, where the real radio lists only its last scan's (from
@@ -486,6 +487,10 @@ class FakeEngine : Engine, Recorder {
     /** What [latency] says: the screen's picture-delay JSON (native/render/latency.cpp). */
     @Volatile var latencyJson = "{}"
     override fun latency(): String = latencyJson
+    @Synchronized override fun snapshot(id: Long): ByteArray? {
+        rec("snapshot", id)
+        return snapshotBytes?.copyOf()
+    }
     @Synchronized override fun testCard(on: Boolean) = rec("testCard", on)
     @Synchronized override fun log(msg: String) = rec("log", msg)
     @Synchronized override fun holdPicture(ms: Int) = rec("holdPicture", ms)
@@ -554,6 +559,7 @@ class FakeEngine : Engine, Recorder {
             for (p in pilots) put(JSONObject().apply {
                 put("mhz", p.mhz); put("name", p.name); put("std", p.std); put("snr", p.snr); put("age_s", seenAt[p.mhz]?.let { (SystemClock.elapsedRealtime() - it) / 1000 } ?: 0L)
                 put("kind", if (p.hdz) "hdzero" else "analog")
+                put("pic", p.picId)
             })
         })
         return o.toString()

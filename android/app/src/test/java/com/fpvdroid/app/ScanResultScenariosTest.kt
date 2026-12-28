@@ -17,6 +17,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = AppHarness.PHONE, shadows = [RecordingUsbManager::class])
 class ScanResultScenariosTest : MenuScenarioSteps() {
+    @Test
+    fun scanSnapshotIsFetchedLazilyOnChannelTabAndBoundToItsTile() {
+        fake.snapshotBytes = ByteArray(240 * 180 * 4).also { pixels ->
+            for (i in 3 until pixels.size step 4) pixels[i] = 0xff.toByte()
+        }
+        plug(adapter(), broadcast = false)
+        launch()
+        showTab(R.string.tab_spectrum)
+        advance(300)
+
+        fake.finishScan(listOf(Pilot(5769.0, "R4", 31.0, picId = 42L)))
+        advance(300)
+        assertEquals("do not fetch tile images while another tab is visible", 0, fake.count("snapshot"))
+
+        showTab(R.string.tab_channel)
+        waitUntil("the scan snapshot is loaded") { tile("R4").snapshot != null }
+        assertEquals(listOf(call("snapshot", 42L)), fake.calls("snapshot"))
+        assertTrue("the matching channel tile owns the loaded snapshot", tile("R4").snapshot != null)
+    }
+
     // ------------------------------------------------------------------------------------------ stale scan results
     @Test
     fun secondScanThatSeesNothingNewShowsNoChipsSaysSoAndTunesTheNominalFrequency() {
