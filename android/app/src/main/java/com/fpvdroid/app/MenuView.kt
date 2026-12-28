@@ -341,6 +341,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
      * slide has it.
      */
     private fun placePreview() {
+        scalePreviewControls()
         val at = Rect(0, 0, preview.width, preview.height)
         offsetDescendantRectToMyCoords(preview, at)
         at.offset(0, body.translationY.roundToInt())
@@ -348,6 +349,17 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             previewAt.set(at)
             on.onPreview(at.left, at.top, at.right, at.bottom, preview.radius)
         }
+    }
+
+    /**
+     * The badge and fullscreen control already follow the preview's scale in fitRail / PreviewTile.
+     * Bound the status text too, so a long adapter or channel message cannot spill beyond the preview.
+     */
+    private fun scalePreviewControls() {
+        if (preview.width <= 0) return
+        val scale = (preview.width.toFloat() / dpi(PreviewTile.CONTROL_BASE_WIDTH_DP)).coerceAtLeast(1f)
+        val maxWidth = (preview.width / scale - dpi(37f)).roundToInt().coerceAtLeast(0)
+        if (statusTitle.maxWidth != maxWidth) statusTitle.maxWidth = maxWidth
     }
 
     // ------------------------------------------------------------------------------------------ open, closed
