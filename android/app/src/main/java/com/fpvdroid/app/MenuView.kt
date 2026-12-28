@@ -669,9 +669,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // A stronger detection without a decoded frame must not hide a usable snapshot from another pilot
     // on the same channel and system.
     private fun snapshotOn(ch: Channel): Bitmap? =
-        state.found.asSequence()
-            .filter { it.hdz == s.hdzero && it.snapshot != null && abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }
-            .maxByOrNull { it.snrDb }?.snapshot
+        if (s.videoPreview == VideoPreview.OFF) null else
+            state.found.asSequence()
+                .filter { it.hdz == s.hdzero && it.snapshot != null && abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }
+                .maxByOrNull { it.snrDb }?.snapshot
 
     private fun barsOn(ch: Channel): Int = foundOn(ch)?.let { barsFor(it.snrDb).coerceAtLeast(1) } ?: 0
 
