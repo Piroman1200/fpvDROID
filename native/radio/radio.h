@@ -233,7 +233,7 @@ public:
   };
   Status status();
   std::string status_json() { return status().json(); }
-  // The scan's 240 x 180 RGBA picture for a listed pilot, or empty once it is gone.
+  // The scan's 240 x 180 RGBA picture by stable ID, retained across scan passes in a bounded cache.
   std::vector<uint8_t> snapshot(uint64_t id);
   // The band picture over lo..hi, for the spectrum page (polled while it is shown); as text:
   //   {"first_mhz", "bin_mhz", "db": [dB over the noise floor, null where nothing has been seen],
