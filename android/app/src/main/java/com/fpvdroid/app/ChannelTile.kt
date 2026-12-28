@@ -57,6 +57,86 @@ class MarkLabel(ctx: Context, private val rating: Rating, words: String) : TextV
     }
 
     override fun onDraw(c: Canvas) {
+        super.onDraw(c)
+        drawMark(c, paint, rating, dp(6f), height / 2f, dp(11f))
+    }
+}
+
+/**
+ * One channel in the picker: its name with a mark for how good it is to use ([rating]), its frequency, and signal bars when
+ * a scan found video on it.
+ */
+class ChannelTile(ctx: Context) : View(ctx) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val name = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Skin.MEDIUM; textSize = sp(19f) }
+    private val freq = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Skin.REGULAR; textSize = sp(11.5f) }
+    private val box = RectF()
+    private val nameBox = RectF()
+    private val freqBox = RectF()
+    private val barsBox = RectF()
+    private val clipPath = Path()
+    private val imageSrc = Rect()
+    private val image = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var _snapshot: Bitmap? = null
+    var snapshot: Bitmap?
+        get() = _snapshot
+        set(v) { if (_snapshot !== v) { _snapshot = v; updateLabelTextSizes(); invalidate() } }
+    private var sel = 0f
+    private var anim: ValueAnimator? = null
+
+    var channel: Channel? = null
+        set(v) { field = v; describe(); invalidate() }
+    var rating = Rating.FAIR
+        set(v) { if (field != v) { field = v; describe(); invalidate() } }
+    var bars = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var chosen = false
+        set(v) {
+            if (field == v) return
+            field = v
+            isSelected = v
+            anim?.cancel()
+            val to = if (v) 1f else 0f
+            if (!isLaidOut) { sel = to; invalidate(); return }
+            anim = ValueAnimator.ofFloat(sel, to).apply {
+                duration = 160
+                addUpdateListener { sel = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+    init { isClickable = true; isFocusable = true }
+
+    private fun updateLabelTextSizes() {
+        if (_snapshot == null) {
+            name.textSize = sp(19f)
+            freq.textSize = sp(11.5f)
+        } else {
+            name.textSize = min(sp(16f), height * 0.32f)
+            freq.textSize = min(sp(11.5f), height * 0.25f)
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateLabelTextSizes()
+    }
+
+    /** For a screen reader: "R4, 5769 megahertz", and what the mark says. */
+    private fun describe() {
+        val name = channel?.let { context.getString(R.string.a11y_channel, it.name, it.mhz) }
+        val mark = when (rating) {
+            Rating.BEST -> R.string.channel_best
+            Rating.TAKEN -> R.string.channel_taken
+            Rating.FAIR -> null
+        }
+        contentDescription = if (name == null || mark == null) name
+            else context.getString(R.string.a11y_noted, name, context.getString(mark))
+    }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(dpi(120f), w), resolveSize(dpi(60f), h))
+
+    override fun onDraw(c: Canvas) {
         val ch = channel ?: return
         val r = dp(14f)
         val inset = dp(0.75f)
@@ -98,7 +178,7 @@ class MarkLabel(ctx: Context, private val rating: Rating, words: String) : TextV
         freq.color = Color.WHITE
         val nameMetrics = name.fontMetrics
         val freqMetrics = freq.fontMetrics
-        val nameRight = left + name.measureText(ch.name) + dp(26f) // leave room for the channel-quality mark
+        val nameRight = left + name.measureText(ch.name) + dp(26f)
         nameBox.set(left - dp(3f), max(0f, nameBaseline + nameMetrics.ascent - dp(3f)),
             min(width - dp(3f), nameRight), min(height.toFloat(), nameBaseline + nameMetrics.descent + dp(3f)))
         val freqText = "${ch.mhz}"

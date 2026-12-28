@@ -308,6 +308,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         snapshotWork.close()
         pendingSnapshotIds.clear()
         scanPictures.clear()
+        snapshotChannelById.clear()
+        scanSnapshots.clear()
         dvr.close()
         dev.close()
         usbCheck.close()
