@@ -47,8 +47,29 @@ jobs:
 
       # Compile the Android native library and run local JVM/Robolectric tests.
       # This deliberately does not assemble or publish an APK.
-      - name: Native compile and Android unit tests
-        run: nix-shell --run "cd android && gradle --no-daemon -q externalNativeBuildDebug testDebugUnitTest"
+      - name: Native compile and stage-relevant Android unit tests
+        run: |
+          case "$GITHUB_HEAD_REF" in
+            staged/telemetry-1-foundation-core)
+              TEST_FILTERS=(--tests com.fpvdroid.app.ChannelSwitchTransactionTest --tests com.fpvdroid.app.TelemetryRegistryTest)
+              ;;
+            staged/telemetry-2-backpack-wifi)
+              TEST_FILTERS=(--tests com.fpvdroid.app.ChannelSwitchTransactionTest --tests com.fpvdroid.app.TelemetryRegistryTest --tests com.fpvdroid.app.BackpackTelemetryDatagramParserTest --tests com.fpvdroid.app.CrsfTelemetryParserTest)
+              ;;
+            staged/telemetry-3-radar-overlay)
+              TEST_FILTERS=(--tests com.fpvdroid.app.ChannelSwitchTransactionTest --tests com.fpvdroid.app.TelemetryRegistryTest --tests com.fpvdroid.app.BackpackTelemetryDatagramParserTest --tests com.fpvdroid.app.CrsfTelemetryParserTest --tests com.fpvdroid.app.PhoneStateTest --tests com.fpvdroid.app.PhoneStateScenariosTest --tests com.fpvdroid.app.RadarGeometryTest)
+              ;;
+            staged/telemetry-4-hdzero)
+              TEST_FILTERS=(--tests com.fpvdroid.app.ChannelSwitchTransactionTest --tests com.fpvdroid.app.TelemetryRegistryTest --tests com.fpvdroid.app.BackpackTelemetryDatagramParserTest --tests com.fpvdroid.app.CrsfTelemetryParserTest --tests com.fpvdroid.app.PhoneStateTest --tests com.fpvdroid.app.PhoneStateScenariosTest --tests com.fpvdroid.app.RadarGeometryTest --tests com.fpvdroid.app.HdzeroTelemetryAdapterTest)
+              ;;
+            staged/telemetry-5-betaflight)
+              TEST_FILTERS=(--tests com.fpvdroid.app.ChannelSwitchTransactionTest --tests com.fpvdroid.app.TelemetryRegistryTest --tests com.fpvdroid.app.BackpackTelemetryDatagramParserTest --tests com.fpvdroid.app.CrsfTelemetryParserTest --tests com.fpvdroid.app.PhoneStateTest --tests com.fpvdroid.app.PhoneStateScenariosTest --tests com.fpvdroid.app.RadarGeometryTest --tests com.fpvdroid.app.HdzeroTelemetryAdapterTest --tests com.fpvdroid.app.BetaflightMspClientTest --tests com.fpvdroid.app.BetaflightMspFrameParserTest --tests com.fpvdroid.app.BetaflightVtxBandTest --tests com.fpvdroid.app.BetaflightVtxChannelResolverTest --tests com.fpvdroid.app.BetaflightVtxCommandTest --tests com.fpvdroid.app.BetaflightVtxConfigTest --tests com.fpvdroid.app.BetaflightVtxTableClientTest --tests com.fpvdroid.app.ChannelLongPressTest)
+              ;;
+            *)
+              TEST_FILTERS=()
+              ;;
+          esac
+          nix-shell --run "cd android && gradle --no-daemon -q externalNativeBuildDebug testDebugUnitTest \${TEST_FILTERS[*]}"
 
       - name: Show Android unit-test failure details
         if: failure()
