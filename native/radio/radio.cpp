@@ -725,6 +725,11 @@ Pilot Radio::pilot_of(double hz, const Hump &h, const VideoCheck &vc, std::vecto
 // more.
 bool Radio::scan_progress(const std::vector<Pilot> &found) {
   std::lock_guard<std::mutex> l(_m);
+  // Keep the most recent decoded pictures addressable even after begin_scan clears the live pilot list.
+  // Android requests these asynchronously and may not fetch one until the next scan pass has started.
+  for (const Pilot &p : found)
+    if (p.pic_id != 0 && p.pic) _scan_pictures[p.pic_id] = p.pic;
+  while (_scan_pictures.size() > 64) _scan_pictures.erase(_scan_pictures.begin());
   // A mode call made since this bank's mode was read (from another thread, while this step was analysed)
   // has the last word: the status shows its progress (a scan called again starts at 0), and the end of
   // this scan does not put a watch of its own choosing over it. The next bank takes that call up.
@@ -794,9 +799,8 @@ std::vector<Radio::ScanTry> Radio::folded_scan_tries() {
 std::vector<uint8_t> Radio::snapshot(uint64_t id) {
   if (id == 0) return {};
   std::lock_guard<std::mutex> l(_m);
-  for (const Pilot &p : _pilots.list())
-    if (p.pic_id == id && p.pic) return *p.pic;
-  return {};
+  const auto it = _scan_pictures.find(id);
+  return it == _scan_pictures.end() || !it->second ? std::vector<uint8_t>() : *it->second;
 }
 
 void Radio::finish_scan() {
