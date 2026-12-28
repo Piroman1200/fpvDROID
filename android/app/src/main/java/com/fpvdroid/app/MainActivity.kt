@@ -574,6 +574,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val reopening = link.state == UsbLink.State.REOPENING
         if (!running) {
             mode = null
+            found = emptyList()
+            scanPictures.clear()
+            pendingSnapshotIds.clear()
             soaking = false
             usbCheck.linkChanged()
             // the picture has just gone, with nothing on screen to say why: the menu does (and steps aside
