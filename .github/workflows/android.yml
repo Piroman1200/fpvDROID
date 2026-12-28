@@ -1,4 +1,4 @@
-# Publish an unsigned Debug APK for every push to main as the rolling "main" pre-release.
+# Publish an unsigned Debug APK for every push to main as the rolling "main-latest" pre-release.
 # No signing secrets or release keystore are used.
 name: android
 
@@ -38,17 +38,28 @@ jobs:
           restore-keys: gradle-
       - name: Build unsigned Debug APK
         run: nix-shell --run "scripts/build-android.sh debug-unsigned"
-      - name: Verify APK is unsigned
+      - name: Verify APK is valid and unsigned
+        shell: bash
         run: |
-          if "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "$APK_DIR/app-debugUnsigned.apk"; then
+          mapfile -t apks < <(find "$APK_DIR" -maxdepth 2 -type f -name '*.apk' -print | sort)
+          if (( ${#apks[@]} != 1 )); then
+            echo "::error::Expected exactly one APK in $APK_DIR; found ${#apks[@]}"
+            find android/app/build/outputs/apk -type f -name '*.apk' -print || true
+            exit 1
+          fi
+          APK_PATH="${apks[0]}"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          unzip -t "$APK_PATH" >/dev/null
+          if "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "$APK_PATH" >/dev/null 2>&1; then
             echo "::error::Expected an unsigned APK, but signature verification succeeded"
             exit 1
           fi
+          echo "Verified: valid APK archive with no signing certificate."
       - name: Publish rolling main Debug release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$APK_DIR/app-debugUnsigned.apk" fpvdroid-main-unsigned-debug.apk
+          cp "$APK_PATH" fpvdroid-main-unsigned-debug.apk
           short=$(git rev-parse --short HEAD)
           {
             echo "Unsigned Debug APK built from main at ${short}:"
