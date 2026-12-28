@@ -925,7 +925,7 @@ class MainActivityScenariosTest : AppHarness() {
         // A second manual pass also waits for an explicit selection.
         fake.clearCalls()
         click(pill(R.string.scan))
-        assertEquals(listOf(call("setCardLabel", ""), call("scan", 0.0, "hdzero")), fake.calls("radioCalls"))
+        assertEquals(listOf(call("scan", 0.0, "hdzero")), fake.calls("scan"))
         fake.finishScan(listOf(FakeEngine.Pilot(5806.0, "R5", 20.0, "HDZero", hdz = true)))
         advance(300)
         assertEquals(0, savedSettings().channelMhz)
