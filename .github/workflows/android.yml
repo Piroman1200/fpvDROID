@@ -1,5 +1,5 @@
-# Publish an unsigned Debug APK for every push to main as the rolling "main-latest" pre-release.
-# No signing secrets or release keystore are used.
+# Publish an installable, debug-key-signed APK for every push to main as the rolling "main-latest" pre-release.
+# Uses Android's automatically generated debug keystore; no secrets or release keystore are used.
 name: android
 
 on:
@@ -18,7 +18,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     env:
-      APK_DIR: android/app/build/outputs/apk/debugUnsigned
+      APK_DIR: android/app/build/outputs/apk/debug
     steps:
       - uses: actions/checkout@v4
       - name: Submodules
@@ -36,9 +36,9 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-${{ hashFiles('android/**/*.kts', 'android/gradle.properties') }}
           restore-keys: gradle-
-      - name: Build unsigned Debug APK
-        run: nix-shell --run "scripts/build-android.sh debug-unsigned"
-      - name: Verify APK is valid and unsigned
+      - name: Build signed Debug APK
+        run: nix-shell --run "scripts/build-android.sh debug"
+      - name: Verify APK signature and archive
         shell: bash
         run: |
           mapfile -t apks < <(find "$APK_DIR" -maxdepth 2 -type f -name '*.apk' -print | sort)
@@ -50,25 +50,23 @@ jobs:
           APK_PATH="${apks[0]}"
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
           unzip -t "$APK_PATH" >/dev/null
-          if "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify "$APK_PATH" >/dev/null 2>&1; then
-            echo "::error::Expected an unsigned APK, but signature verification succeeded"
-            exit 1
-          fi
-          echo "Verified: valid APK archive with no signing certificate."
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose "$APK_PATH"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs "$APK_PATH"
+          echo "Verified: installable APK signed with the Android debug key."
       - name: Publish rolling main Debug release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$APK_PATH" fpvdroid-main-unsigned-debug.apk
+          cp "$APK_PATH" fpvdroid-main-debug.apk
           short=$(git rev-parse --short HEAD)
           {
-            echo "Unsigned Debug APK built from main at ${short}:"
+            echo "Debug-key-signed APK built from main at ${short}:"
             echo
             git log -1 --format='%s'
             echo
-            echo "Rolling unsigned Debug build, replaced on every push to main."
-            echo "This APK is not signed and must be signed locally before Android will install it."
+            echo "Rolling signed Debug build, replaced on every push to main."
+            echo "Signed with the standard Android debug key; not a production/release signature."
           } > notes.md
           gh release delete main-latest --yes --cleanup-tag || true
-          gh release create main-latest fpvdroid-main-unsigned-debug.apk --prerelease --target "$GITHUB_SHA" \
-            --title "main unsigned Debug (${short})" --notes-file notes.md
+          gh release create main-latest fpvdroid-main-debug.apk --prerelease --target "$GITHUB_SHA" \
+            --title "main signed Debug (${short})" --notes-file notes.md
