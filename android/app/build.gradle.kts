@@ -67,12 +67,6 @@ android {
             // the DSP must run optimised even in debug builds
             externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
         }
-        create("debugUnsigned") {
-            initWith(getByName("debug"))
-            // CI publishes this variant as a portable, unsigned Debug APK.
-            signingConfig = null
-            matchingFallbacks += listOf("debug")
-        }
         release {
             isMinifyEnabled = false
             // the project's release key, which CI signs every published APK with, so that each one installs over the
