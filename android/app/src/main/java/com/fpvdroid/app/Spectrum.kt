@@ -47,6 +47,8 @@ data class Signal(val loMhz: Double, val hiMhz: Double, val kind: SignalKind, va
 class Spectrum(
     val firstMhz: Double, val binMhz: Double, val db: FloatArray, val carriers: List<Carrier>,
     val atMhz: Double = 0.0, val atWidthMhz: Double = 33.0, val sweeps: Int = 0, val signals: List<Signal> = emptyList(),
+    /** True when a full channel scan populated levels; it is not a spectrum sweep and has no sweep classifications. */
+    val scanComplete: Boolean = false,
 ) {
     val empty: Boolean get() = db.none { !it.isNaN() }
 

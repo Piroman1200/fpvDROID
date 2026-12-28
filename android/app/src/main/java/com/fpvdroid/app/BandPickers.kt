@@ -1,6 +1,7 @@
 package com.fpvdroid.app
 
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 
 /**
@@ -9,7 +10,7 @@ import android.widget.LinearLayout
  * one shown at a time. Both tabs build theirs here, added to their row [head], so that they are as large and sit in
  * the same place on either. [pick]: the band to be in, when one is picked (the tab keeps it in [Settings]).
  */
-internal class BandPickers(head: LinearLayout, private val s: Settings, pick: (Char) -> Unit) {
+internal class BandPickers(private val head: LinearLayout, private val s: Settings, pick: (Char) -> Unit) {
     private val analog = Segmented(head.context, Channels.bands.map { it.first.toString() }, Channels.indexOf(s.band)) { i ->
         pick(Channels.bands[i].first)
     }.apply { label = head.context.getString(R.string.picker_band) }
@@ -17,17 +18,32 @@ internal class BandPickers(head: LinearLayout, private val s: Settings, pick: (C
         pick(HdzBand.entries[i].pickedOn(s.band))
     }.apply { label = head.context.getString(R.string.picker_hdzero_band) }
 
+    private val analogFrame = recommendationFrame(analog)
+    private val hdzFrame = recommendationFrame(hdz)
+
     init {
-        head.addView(analog, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
-        head.addView(hdz, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
+        head.addView(analogFrame, LinearLayout.LayoutParams(head.dpi(228f), head.dpi(ROW_DP)))
+        head.addView(hdzFrame, LinearLayout.LayoutParams(head.dpi(196f), head.dpi(ROW_DP)))
+    }
+
+    /** Mark the exact recommended segment, even when it differs from the currently selected band. */
+    fun recommend(system: ChannelSystem, band: Char?) {
+        analog.recommended = if (system == ChannelSystem.ANALOG && band != null) Channels.indexOf(band) else null
+        hdz.recommended = if (system == ChannelSystem.HDZERO && band != null) HdzBand.of(band).ordinal else null
+    }
+
+    private fun recommendationFrame(child: View) = FrameLayout(head.context).apply {
+        // Keep the child the same height and width as the other system picker.
+        setPadding(head.dpi(2f), 0, head.dpi(2f), 0)
+        addView(child, FrameLayout.LayoutParams(-1, -1))
     }
 
     /** They follow [Settings.band]; the one for [system] shows (neither for DJI: it has no bands). */
     fun sync(system: ChannelSystem) {
         analog.select(Channels.indexOf(s.band))
         hdz.select(HdzBand.of(s.band).ordinal)
-        analog.visibility = if (system == ChannelSystem.ANALOG) View.VISIBLE else View.GONE
-        hdz.visibility = if (system == ChannelSystem.HDZERO) View.VISIBLE else View.GONE
+        analogFrame.visibility = if (system == ChannelSystem.ANALOG) View.VISIBLE else View.GONE
+        hdzFrame.visibility = if (system == ChannelSystem.HDZERO) View.VISIBLE else View.GONE
     }
 
     companion object {

@@ -3,6 +3,7 @@ package com.fpvdroid.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.WindowManager
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -80,6 +81,33 @@ enum class SampleRate(val rateSel: Int, val fallsBack: Boolean, val msps: Int, v
     val tunesBeside get() = msps == 40
 }
 
+/**
+ * Frequency limits for the entire occupied channel. This is a planning filter, not a transmitter lockout.
+ * EU leaves 7 MHz at each edge of 5725-5875 MHz; US stays within the 5650-5925 MHz amateur allocation.
+ * ALL disables the regional filter.
+ */
+enum class RecommendationRegion(val label: Int, val minMhz: Int?, val maxMhz: Int?) {
+    ALL(R.string.recommendation_region_off, null, null),
+    EU(R.string.recommendation_region_eu, 5732, 5868),
+    US(R.string.recommendation_region_us, 5650, 5925);
+
+    companion object {
+        private val EU_COUNTRIES = setOf(
+            "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
+            "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"
+        )
+
+        fun deviceDefault(): RecommendationRegion {
+            val country = Locale.getDefault().country.uppercase(Locale.ROOT)
+            return when (country) {
+                in EU_COUNTRIES -> EU
+                "US" -> US
+                else -> ALL
+            }
+        }
+    }
+}
+
 /** Everything the menu sets, kept across launches: each is read when this is made, and kept as soon as it is set. */
 class Settings(private val prefs: SharedPreferences) {
     constructor(ctx: Context) : this(ctx.getSharedPreferences("settings", Context.MODE_PRIVATE))
@@ -137,6 +165,8 @@ class Settings(private val prefs: SharedPreferences) {
     var diversity by pref("diversity_mode",
         if (prefs.getString("diversity_mode", null) == "OFF" || !prefs.getBoolean("diversity", true)) Diversity.BEST
         else Diversity.COMBINE)
+    var recommendBestChannel by pref("recommend_best_channel", true)
+    var recommendationRegion by pref("recommendation_region", RecommendationRegion.deviceDefault())
     var offsetTune by pref("offset_tune", true)
     var blindSpotRepair by pref("blind_spot_repair", true) // what the chip's blind spot does, undone in the samples
     var gainAuto by pref("gain_auto", true)                  // the gain left to the radio (native/radio/gain_control.h)

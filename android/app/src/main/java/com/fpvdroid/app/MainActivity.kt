@@ -116,6 +116,10 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * picked, another tab is opened or the menu is closed. Opening the menu again does not start it by itself.
      */
     private var sweepOn = false
+    /** Last measured spectrum, retained after leaving the Spectrum tab for channel recommendations. */
+    private var lastSpectrum: Spectrum? = null
+    private var lastSpectrumSpan: Pair<Int, Int>? = null
+    private var lastSpectrumAtMs = 0L
     /** Once stops after one full scan or when the user manually chooses a channel. */
     private var oncePreviewCancelled = false
 
@@ -714,20 +718,59 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private fun refresh() {
         if (!::menu.isInitialized) return
         val running = link.state == UsbLink.State.RUNNING
-        if (!running) usbCheck.poll()
+        val currentSpan = Plans.of(settings).span
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (lastSpectrumSpan != currentSpan) {
+            lastSpectrum = null
+            lastSpectrumAtMs = 0L
+            lastSpectrumSpan = currentSpan
+        }
+        if (lastSpectrum != null && nowMs - lastSpectrumAtMs > SPECTRUM_CACHE_MAX_AGE_MS) {
+            lastSpectrum = null
+            lastSpectrumAtMs = 0L
+        }
+        if (!running) {
+            lastSpectrum = null
+            lastSpectrumAtMs = 0L
+            lastSpectrumSpan = null
+            usbCheck.poll()
+        }
         val base = if (running) radioState() else linkState()
         dvr.update(base.videoStd, watchingOnScreen())
         dev.poll()   // whatever the adapter is doing: a capture is cut short by its closing
         val st = base.copy(record = dvr.state, dev = dev.state, usbCheck = usbCheck.state)
         applyView()   // the picture's shape, as the status just said it, on the system picked
         // closed, the menu still shows its status line over the picture
-        menu.render(if (running && menu.showsSpectrum) st.copy(spectrum = spectrum()) else st)
+        menu.render(st.copy(spectrum = if (running && menu.showsSpectrum) spectrum() else lastSpectrum))
     }
 
     /** What the radio has seen of the span the Spectrum tab shows. */
-    private fun spectrum(): Spectrum? {
-        val (lo, hi) = Plans.of(settings).span
-        return Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
+    private fun spectrum(scanOnly: Boolean = false, scanFound: List<Found> = emptyList()): Spectrum? {
+        val span = Plans.of(settings).span
+        val parsed = Spectrum.parse(engine.spectrum(span.first * 1e6, span.second * 1e6))
+        val keepCompletedScan = !scanOnly && parsed != null && parsed.sweeps <= 0 &&
+            lastSpectrum?.scanComplete == true && lastSpectrumSpan == span
+        val measured = when {
+            scanOnly && parsed != null -> Spectrum(
+                firstMhz = parsed.firstMhz, binMhz = parsed.binMhz, db = parsed.db,
+                carriers = emptyList(), // scan steps do not classify Wi-Fi or digital carriers
+                atMhz = parsed.atMhz, atWidthMhz = parsed.atWidthMhz, sweeps = parsed.sweeps,
+                signals = scanFound.map { found ->
+                    val width = if (found.hdz) 27.0 else 20.0
+                    val kind = if (found.hdz) SignalKind.HDZERO else SignalKind.DIGITAL
+                    Signal(found.mhz - width / 2.0, found.mhz + width / 2.0, kind, found.name, active = true)
+                },
+                scanComplete = true,
+            )
+            keepCompletedScan -> lastSpectrum
+            else -> parsed
+        }
+        if (!keepCompletedScan) {
+            lastSpectrum = measured
+            lastSpectrumSpan = span
+            lastSpectrumAtMs = if (measured != null) android.os.SystemClock.elapsedRealtime() else 0L
+        }
+        return measured
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
@@ -832,6 +875,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 }
             } else {
                 if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
+                // Scan levels and known pilots are usable; unclassified scan carriers are not video classifications.
+                spectrum(scanOnly = true, scanFound = found)
                 if (sweepWanted()) startSweep()
             }
         }
@@ -1146,6 +1191,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     companion object {
+        /** A recommendation is based on recent measurements, not an old sweep left on screen indefinitely. */
+        private const val SPECTRUM_CACHE_MAX_AGE_MS = 30_000L
         const val HINT_MS = 3000L
         const val BACKGROUND_CLOSE_MS = 30000L
 

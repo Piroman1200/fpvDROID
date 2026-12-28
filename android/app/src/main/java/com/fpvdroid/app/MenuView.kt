@@ -213,7 +213,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private val tiles = List(12) { ChannelTile(ctx) }
     private val tileRows = ArrayList<LinearLayout>()
     private lateinit var scanButton: PillButton
+    private val bestChannelText = label(ctx, "", 12.5f, Skin.ACCENT, medium = true)
     private val scanText = label(ctx, "", 12.5f, Skin.TEXT_2)
+    private var recommendation: ChannelRecommendation? = null
+    private var recommendationHdz: Boolean? = null
     private val foundRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private var foundShown: List<Found>? = null
 
@@ -233,6 +236,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private lateinit var gainPicker: Segmented
     private var gainApplied = s.gainDb   // the manual gain the radio was last told
     private lateinit var gainDivider: View
+    private lateinit var recommendationRegionRow: SettingRow
+    private lateinit var recommendationRegionDivider: View
+    private var recommendationSpectrumStamp: Int? = null
+    private var recommendationRegionUsed: RecommendationRegion? = null
     private val stats = label(ctx, "", 12.5f, Skin.TEXT_2)
     private lateinit var devOptions: DevOptions
 
@@ -621,6 +628,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         val scan = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         scanButton = PillButton(context, str(R.string.scan)).apply { setOnClickListener { on.onScan() } }
         scan.addView(scanButton, LinearLayout.LayoutParams(-2, dpi(SCAN_ROW_DP)))
+        scan.addView(bestChannelText, LinearLayout.LayoutParams(-2, -2).apply {
+            marginStart = dpi(12f)
+            marginEnd = dpi(12f)
+        })
         scan.addView(scanText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dpi(14f) })
         val chips = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
@@ -657,12 +668,34 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             val ch = list.getOrNull(i)
             tile.channel = ch
             tile.chosen = ch?.mhz == s.channelMhz
+            tile.recommended = ch != null && isRecommended(ch)
             tile.bars = ch?.let { barsOn(it) } ?: 0
             tile.snapshot = ch?.let { snapshotOn(it) }
         }
         // a row with no channel goes, and the rows left share the height (onMeasure)
         for ((r, row) in tileRows.withIndex()) row.visibility = if (r * TILES_PER_ROW < list.size) View.VISIBLE else View.GONE
+        bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG,
+            recommendation?.band.takeIf { s.recommendBestChannel })
         spectrumPage.sync()
+    }
+
+    /** A cheap content key so polling/rendering does not rerun ranking for unchanged spectrum data. */
+    private fun spectrumStamp(spectrum: Spectrum): Int {
+        var hash = spectrum.firstMhz.hashCode()
+        hash = 31 * hash + spectrum.binMhz.hashCode()
+        hash = 31 * hash + spectrum.sweeps
+        hash = 31 * hash + spectrum.scanComplete.hashCode()
+        hash = 31 * hash + spectrum.db.contentHashCode()
+        hash = 31 * hash + spectrum.carriers.hashCode()
+        hash = 31 * hash + spectrum.signals.hashCode()
+        return hash
+    }
+
+    private fun isRecommended(ch: Channel): Boolean {
+        if (!s.recommendBestChannel) return false
+        val best = recommendation ?: return false
+        return (if (s.hdzero) HdzBand.of(best.band) == HdzBand.of(s.band) else best.band == s.band) &&
+            best.channel == ch
     }
 
     /** A tile only shows the scan result for its selected video system; shared RF frequencies are not interchangeable. */
@@ -839,6 +872,28 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         p.addView(gainRow)
         showGainRow()
         p.addView(divider(context))
+        p.addView(SettingRow(context, str(R.string.recommend_best_channel), str(R.string.recommend_best_channel_detail),
+            Toggle(context, s.recommendBestChannel) { enabled ->
+                s.recommendBestChannel = enabled
+                recommendation = null
+                recommendationSpectrumStamp = null
+                showRows(enabled, listOf(recommendationRegionDivider, recommendationRegionRow))
+                syncChannel()
+                renderBody(state)
+            }))
+        recommendationRegionDivider = divider(context)
+        p.addView(recommendationRegionDivider)
+        recommendationRegionRow = SettingRow(context, str(R.string.recommendation_region),
+            str(R.string.recommendation_region_detail),
+            Segmented(context, RecommendationRegion.entries.map { str(it.label) }, s.recommendationRegion.ordinal) { i ->
+                s.recommendationRegion = RecommendationRegion.entries[i]
+                recommendation = null
+                recommendationSpectrumStamp = null
+                renderBody(state)
+            }.sized(dpi(216f)))
+        p.addView(recommendationRegionRow)
+        showRows(s.recommendBestChannel, listOf(recommendationRegionDivider, recommendationRegionRow))
+        p.addView(divider(context))
         stats.setLineSpacing(dp(3f), 1f)
         p.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
         devOptions = DevOptions(p, on)
@@ -928,10 +983,35 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
 
         scanButton.isEnabled = st.radioReady && !st.scanning
         scanButton.say(str(if (st.scanning) R.string.scan_running else R.string.scan))
+        // Analog and HDZero have different occupied widths and candidate sets; never carry hysteresis across systems.
+        if (recommendationHdz != s.hdzero) {
+            recommendation = null
+            recommendationSpectrumStamp = null
+            recommendationHdz = s.hdzero
+        }
+        val measured = st.spectrum?.takeIf { (it.sweeps > 0 || it.scanComplete) && !it.empty }
+        if (!s.recommendBestChannel || !st.radioReady || measured == null) {
+            recommendation = null
+            recommendationSpectrumStamp = null
+        } else {
+            val stamp = spectrumStamp(measured)
+            if (recommendationSpectrumStamp != stamp || recommendationRegionUsed != s.recommendationRegion) {
+                recommendation = ChannelRecommendation.best(measured, s.hdzero, recommendation, s.recommendationRegion)
+                recommendationSpectrumStamp = stamp
+                recommendationRegionUsed = s.recommendationRegion
+            }
+        }
+        bestChannelText.sayOrGo(recommendation?.let { str(R.string.best_channel, it.channel.name) })
+        bands.recommend(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, recommendation?.band)
+        for (tile in tiles) {
+            tile.recommended = tile.channel?.let(::isRecommended) == true
+        }
         scanText.sayOrGo(when {
             st.scanning -> str(R.string.scan_progress, st.scanStep, st.scanSteps)
             !st.radioReady -> ""
             st.scanFoundNothing -> str(R.string.scan_found_nothing)
+            s.recommendBestChannel && st.found.isNotEmpty() && recommendation == null ->
+                str(R.string.recommendation_scan_again)
             st.found.isEmpty() -> str(R.string.scan_hint)
             else -> ""
         })
