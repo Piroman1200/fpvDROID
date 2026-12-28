@@ -739,6 +739,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         // a scan has just ended: it left the radio on the channel it judged best, and the picker follows; a sweep
         // the Spectrum tab was waiting for starts now
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
+            if (settings.videoPreview == VideoPreview.ONCE) oncePreviewCancelled = true
             noVideoFound = found.isEmpty()
             if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
             when {
