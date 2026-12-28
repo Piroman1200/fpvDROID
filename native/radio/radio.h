@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -378,6 +379,8 @@ private:
   double _usb2_mb_s = 0;     // what a USB 2 link carries, as open() measured it (0: USB 3, or not measured)
   Recording _rec;  // record(): the DSP thread hands it the banks, the request is for any thread
   Pilots _pilots;  // what the scan under way, or the last one, found (begin_scan empties it)
+  // Snapshot lookup outlives a scan pass: Android fetches pictures asynchronously, after the next pass may begin.
+  std::map<uint64_t, std::shared_ptr<const std::vector<uint8_t>>> _scan_pictures;  // bounded to the last 64 IDs
   uint64_t _next_pic_id = 1;  // DSP thread's alone; IDs are never reused during this radio's life
   BandPicture _band;  // what scans and sweeps have seen, and what sweeps have recognised in it (sweep.h)
   Sweep _sweep;       // the span and the passes of the sweep asked for last
