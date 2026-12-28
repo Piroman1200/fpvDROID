@@ -39,7 +39,7 @@ class CrsfTelemetryParserTest {
         val vario = frame(0x07, byteArrayOf(0x00, 0xFA.toByte())) // +250 cm/s
         val packedBarometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0x20))
         val barometer = frame(0x09, byteArrayOf(0x80.toByte(), 0x64, 0xFF.toByte(), 0x83.toByte()))
-        val altitudeOnlyBarometer = frame(0x09, byteArrayOf(0x04, 0xB0.toByte()))
+        val altitudeOnlyBarometer = frame(0x09, byteArrayOf(0x07, 0xD0.toByte()))
         val airspeed = frame(0x0A, byteArrayOf(0x00, 0x7B))
         val samples = CrsfTelemetryParser.parseDatagram(vario + packedBarometer + barometer + altitudeOnlyBarometer + airspeed)
 
@@ -77,7 +77,7 @@ class CrsfTelemetryParserTest {
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x09, byteArrayOf(0, 1, 2, 3, 4))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0C, byteArrayOf(0, 1, 2, 3, 4))).isEmpty())
         assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0D, byteArrayOf(0, 1, 2))).isEmpty())
-        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0E, byteArrayOf(0, 1, 2))).isEmpty())
+        assertTrue(CrsfTelemetryParser.parseDatagram(frame(0x0E, byteArrayOf(0, 1))).isEmpty())
     }
 
 
