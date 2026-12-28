@@ -57,6 +57,8 @@ data class MenuState(
     val scanStep: Int = 0,
     val scanSteps: Int = 0,
     val found: List<Found> = emptyList(),
+    /** Last successfully decoded scan snapshot for each channel, retained across scan passes. */
+    val scanSnapshots: Map<Pair<Boolean, Double>, Bitmap> = emptyMap(),
     /** The last scan has ended and saw nothing. */
     val scanFoundNothing: Boolean = false,
     /** A line of numbers for the Signal tab (USB speed, sample rate, CPU, drops). */
@@ -111,6 +113,10 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         fun onPicture()
         /** A signal setting changed. */
         fun onSignal()
+        /** The automatic scan-video preview mode changed. */
+        fun onVideoPreviewChanged()
+        /** The selected menu tab changed. */
+        fun onTabChanged(tab: Tab) {}
         /**
          * A view slider is being dragged ([on]) or was let go: while it is, the menu steps aside (all but that
          * slider) so the picture can be seen changing, and the picture should be shown full size.
@@ -483,6 +489,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             on.onDvrCount()
         }
         if ((was == Tab.SPECTRUM) != (to == Tab.SPECTRUM)) on.onSweep(to == Tab.SPECTRUM)
+        if (was != to) on.onTabChanged(to)
         val index = to.ordinal
         for ((i, t) in tabViews.withIndex()) {
             val sel = i == index
@@ -670,6 +677,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         state.found.asSequence()
             .filter { it.hdz == s.hdzero && it.snapshot != null && abs(it.mhz - ch.mhz) < Channels.SAME_CHANNEL_MHZ }
             .maxByOrNull { it.snrDb }?.snapshot
+            ?: state.scanSnapshots[s.hdzero to ch.mhz.toDouble()]
 
     private fun barsOn(ch: Channel): Int = foundOn(ch)?.let { barsFor(it.snrDb).coerceAtLeast(1) } ?: 0
 
@@ -779,6 +787,12 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // ------------------------------------------------------------------------------------------ signal
     private fun buildSignalPage(): View {
         val p = page()
+        p.addView(SettingRow(context, str(R.string.video_preview), str(R.string.video_preview_detail),
+            Segmented(context, VideoPreview.entries.map { str(it.label) }, s.videoPreview.ordinal) { i ->
+                s.videoPreview = VideoPreview.entries[i]
+                on.onVideoPreviewChanged()
+            }.sized(dpi(216f))))
+        p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]

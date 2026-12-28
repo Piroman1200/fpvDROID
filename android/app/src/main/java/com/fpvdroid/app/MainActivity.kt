@@ -78,6 +78,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     // what the radio last said
     private var found: List<Found> = emptyList()
     private val scanPictures = LinkedHashMap<Long, Bitmap>()
+    private val snapshotChannelById = HashMap<Long, Pair<Boolean, Double>>()
+    private val scanSnapshots = LinkedHashMap<Pair<Boolean, Double>, Bitmap>()
     private val pendingSnapshotIds = HashSet<Long>()
     private var noVideoFound = false       // the last scan came back empty
     private val keepingUp = KeepingUp(engine::log)
@@ -104,6 +106,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         }
     }
     private var scanOnReturn = false       // a scan is owed: the first one, or one the background cut short
+    private var scanOnReturnIsPreview = false
+    private var previewScanInProgress = false
+    private var continuousPreviewPausedByTune = false
     private var scanStartedAt = 0L         // when the last scan began (elapsedRealtime); 0: none this session
     private var statusBroken = false
     /**
@@ -111,6 +116,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
      * picked, another tab is opened or the menu is closed. Opening the menu again does not start it by itself.
      */
     private var sweepOn = false
+    /** Once stops after one full scan or when the user manually chooses a channel. */
+    private var oncePreviewCancelled = false
 
     private lateinit var usbCheck: UsbCheck
     /** Debug: the [soak] test is under way, which goes on with the app away. */
@@ -272,7 +279,11 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(displayWatch)
         // nobody is watching: no reason to keep two cores decoding
         if (link.state == UsbLink.State.RUNNING && !soaking) {
-            if (mode == Mode.SCAN) scanOnReturn = true   // cut short: start it over when the app is back
+            if (mode == Mode.SCAN) {
+                scanOnReturn = true   // cut short: start it over when the app is back
+                scanOnReturnIsPreview = previewScanInProgress
+                previewScanInProgress = false
+            }
             engine.idle()
             mode = Mode.IDLE
         }
@@ -429,6 +440,40 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     private fun sweepWanted() = sweepOn && foreground
 
+    /** Continuous preview is deliberately scoped to the visible Channel tab. */
+    private fun continuousPreviewVisible() =
+        settings.videoPreview == VideoPreview.CONTINUOUS && foreground && menu.isOpen &&
+            menu.tab == Tab.CHANNEL && !continuousPreviewPausedByTune
+
+    private fun previewScanWanted() = when (settings.videoPreview) {
+        VideoPreview.OFF -> false
+        VideoPreview.ONCE -> !oncePreviewCancelled
+        VideoPreview.CONTINUOUS -> continuousPreviewVisible()
+    }
+
+    private fun startPreviewScan() {
+        if (!previewScanWanted()) return
+        startScan(automaticPreview = true)
+    }
+
+    /** Stop an automatic scan without adopting the scan's strongest transmitter as the user's saved channel. */
+    private fun stopPreviewScan() {
+        if (!previewScanInProgress || mode != Mode.SCAN) return
+        previewScanInProgress = false
+        if (settings.channelMhz > 0) tuneSavedChannel(fresh = true)
+        else { engine.idle(); mode = Mode.IDLE }
+    }
+
+    /** Tune only the persisted selection; a scan's temporary frequency must never replace it. */
+    private fun tuneSavedChannel(fresh: Boolean) {
+        if (link.state != UsbLink.State.RUNNING || testing || settings.channelMhz <= 0) return
+        dvr.tuned(newFeed = fresh)
+        noVideoFound = false
+        scanOnReturn = false
+        engine.watch(settings.channelMhz * 1e6, fresh, settings.hdzero)
+        mode = Mode.WATCH
+    }
+
     /** The Spectrum tab's sweep, over the span of the channels it shows. */
     private fun startSweep() {
         if (link.state != UsbLink.State.RUNNING || testing) return
@@ -444,7 +489,11 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private fun resume(firstRun: Boolean = false) {
         if (link.state != UsbLink.State.RUNNING || testing) return
         when {
-            scanOnReturn -> onScan()
+            scanOnReturn -> {
+                if (scanOnReturnIsPreview) startPreviewScan() else onScan()
+                scanOnReturnIsPreview = false
+            }
+            previewScanWanted() -> startPreviewScan()
             sweepWanted() -> startSweep()
             settings.channelMhz > 0 -> tune(fresh = true)
             firstRun -> onScan()
@@ -465,6 +514,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     // ---------------------------------------------------------------------------------------- MenuView.Listener
     override fun onTune() {
+        if (settings.videoPreview == VideoPreview.ONCE) oncePreviewCancelled = true
+        if (settings.videoPreview == VideoPreview.CONTINUOUS) continuousPreviewPausedByTune = true
+        previewScanInProgress = false
         sweepOn = false   // a channel picked on the Spectrum tab: the picture it was looking for
         showChannel()
         tune(fresh = true)
@@ -473,6 +525,21 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onSweep(on: Boolean) {
         sweepOn = on && menu.isOpen
         syncSweep()
+        refresh()
+    }
+
+    override fun onTabChanged(tab: Tab) {
+        if (settings.videoPreview == VideoPreview.CONTINUOUS) {
+            if (tab == Tab.CHANNEL) {
+                continuousPreviewPausedByTune = false
+                if (foreground && menu.isOpen && mode != Mode.SCAN) startPreviewScan()
+            } else if (tab != Tab.SPECTRUM) {
+                stopPreviewScan()
+            }
+        } else if (settings.videoPreview == VideoPreview.ONCE && tab == Tab.CHANNEL &&
+            !oncePreviewCancelled && !previewScanInProgress) {
+            startPreviewScan()
+        }
         refresh()
     }
 
@@ -520,12 +587,16 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             toast(getString(R.string.dev_no_folder_app, DevFolder.PATH))
     }
 
-    override fun onScan() {
+    override fun onScan() = startScan(automaticPreview = continuousPreviewVisible())
+
+    private fun startScan(automaticPreview: Boolean) {
         if (link.state != UsbLink.State.RUNNING || testing) return
         scanOnReturn = false
+        scanOnReturnIsPreview = false
+        previewScanInProgress = automaticPreview
         noVideoFound = false
         scanStartedAt = android.os.SystemClock.elapsedRealtime()
-        found = emptyList()   // what earlier scans saw is history: this one starts from nothing
+        found = emptyList()   // the current pass starts afresh; cached tile snapshots remain available
         engine.scan(channelHz(), settings.hdzero)
         mode = Mode.SCAN
         refresh()
@@ -552,6 +623,17 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (applySignal()) retune()
     }
 
+    override fun onVideoPreviewChanged() {
+        oncePreviewCancelled = false
+        continuousPreviewPausedByTune = false
+        when (settings.videoPreview) {
+            VideoPreview.OFF -> stopPreviewScan()
+            VideoPreview.ONCE -> if (menu.tab == Tab.CHANNEL) startPreviewScan()
+            VideoPreview.CONTINUOUS -> if (continuousPreviewVisible()) startPreviewScan()
+        }
+        refresh()
+    }
+
     /** A view slider is being dragged, or was let go: while it is, the picture fills the screen, so the change can be judged. */
     override fun onPeek(on: Boolean) = showPicture()
 
@@ -576,6 +658,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             mode = null
             found = emptyList()
             scanPictures.clear()
+            snapshotChannelById.clear()
+            scanSnapshots.clear()
             pendingSnapshotIds.clear()
             soaking = false
             usbCheck.linkChanged()
@@ -654,8 +738,20 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         else st
     }
 
+    private fun snapshotKey(mhz: Double, hdz: Boolean): Pair<Boolean, Double> {
+        val channelMhz = if (hdz) {
+            HdzBand.of(settings.band).channels.minByOrNull { abs(it.mhz - mhz) }?.mhz
+        } else {
+            Channels.nearest(mhz, settings.band, Channels.SAME_CHANNEL_MHZ)?.mhz
+        }
+        return hdz to (channelMhz?.toDouble() ?: mhz.roundToInt().toDouble())
+    }
+
     private fun requestSnapshot(id: Long) {
         if (id == 0L || scanPictures.containsKey(id) || !pendingSnapshotIds.add(id)) return
+        val channelKey = found.firstOrNull { it.picId == id }?.let { snapshotKey(it.mhz, it.hdz) }
+            ?: run { pendingSnapshotIds.remove(id); return }
+        snapshotChannelById[id] = channelKey
         snapshotWork.run(
             name = "scan-snapshot-$id",
             work = {
@@ -671,8 +767,11 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             },
             then = { bitmap ->
                 pendingSnapshotIds.remove(id)
-                if (bitmap != null && found.any { it.picId == id }) {
+                val key = snapshotChannelById.remove(id)
+                if (bitmap != null && key != null) {
                     scanPictures[id] = bitmap
+                    scanSnapshots[key] = bitmap
+                    while (scanSnapshots.size > 64) scanSnapshots.remove(scanSnapshots.keys.first())
                     found.firstOrNull { it.picId == id }?.snapshot = bitmap
                     if (::menu.isInitialized && menu.isOpen && menu.tab == Tab.CHANNEL) refresh()
                 }
@@ -708,22 +807,33 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             .filter { it.mhz > 0 && it.ageS * 1000 <= sinceScan + 1500 }   // seen in this scan
             .map { pilot ->
                 Found(pilot.mhz, pilot.name, pilot.snrDb, pilot.std, pilot.hdz, pilot.picId).apply {
-                    snapshot = scanPictures[pilot.picId]
+                    snapshot = scanPictures[pilot.picId] ?: scanSnapshots[snapshotKey(pilot.mhz, pilot.hdz)]
                 }
             }
         // Fetch the relatively large JNI snapshot off the UI thread, and only while the Channel tab can display it.
-        if (menu.isOpen && menu.tab == Tab.CHANNEL) {
+        if (menu.isOpen && menu.tab == Tab.CHANNEL && mode == Mode.SCAN) {
             found.asSequence().map { it.picId }.filter { it != 0L }.distinct().forEach(::requestSnapshot)
         }
         val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
+        // Keep picId snapshots only as a short-lived lookup; the channel-keyed cache owns tile persistence.
         val oldIds = scanPictures.keys.filter { it !in liveIds }
-        for (id in oldIds) scanPictures.remove(id) // Tiles may still hold these bitmaps until their next draw; let GC reclaim them.
-        // a scan has just ended: it left the radio on the channel it judged best, and the picker follows; a sweep
-        // the Spectrum tab was waiting for starts now
+        for (id in oldIds) scanPictures.remove(id)
+        // Automatic preview scans must not adopt the strongest transmitter as the user's saved channel.
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
+            val wasPreviewScan = previewScanInProgress
+            previewScanInProgress = false
             noVideoFound = found.isEmpty()
-            if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
-            if (sweepWanted()) startSweep()
+            if (wasPreviewScan) {
+                if (settings.videoPreview == VideoPreview.ONCE) oncePreviewCancelled = true
+                when {
+                    sweepWanted() -> startSweep()
+                    settings.videoPreview == VideoPreview.CONTINUOUS && continuousPreviewVisible() -> startPreviewScan()
+                    settings.channelMhz > 0 -> tuneSavedChannel(fresh = true)
+                }
+            } else {
+                if (st.mode == Mode.WATCH) adoptChannel(watchHz / 1e6, st.hdzero)
+                if (sweepWanted()) startSweep()
+            }
         }
         usbCheck.poll()
         if (soaking && st.mode == Mode.IDLE) {   // (its result is in the log)
@@ -757,7 +867,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val info = if (mode == Mode.WATCH) figures.update(st, name, mhz, phone.reading(now), now) else null
         if (info == null) figures.clear()
         val base = MenuState(radioReady = !testing, scanning = mode == Mode.SCAN, scanStep = st.scanStep,
-            scanSteps = st.scanSteps, found = found, scanFoundNothing = noVideoFound, stats = stats,
+            scanSteps = st.scanSteps, found = found, scanSnapshots = scanSnapshots.toMap(),
+            scanFoundNothing = noVideoFound, stats = stats,
             locked = mode == Mode.WATCH && locked, sweeping = mode == Mode.SWEEP,
             videoStd = if (mode == Mode.WATCH && locked) v?.videoStd else null, info = info)
         return when (mode) {
@@ -991,6 +1102,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         hint.visibility = View.GONE
         menu.open()
         showPicture()
+        if (settings.videoPreview == VideoPreview.CONTINUOUS && menu.tab == Tab.CHANNEL) {
+            continuousPreviewPausedByTune = false
+            startPreviewScan()
+        } else if (settings.videoPreview == VideoPreview.ONCE && menu.tab == Tab.CHANNEL &&
+            !oncePreviewCancelled && !previewScanInProgress) {
+            startPreviewScan()
+        }
         refresh()
     }
 
@@ -998,6 +1116,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         if (!menu.isOpen) return
         updates.close()   // it comes up over the menu the app starts with, never over the picture
         menu.close()   // all but its status line, which stays over the picture while it has something to say
+        if (settings.videoPreview == VideoPreview.CONTINUOUS) stopPreviewScan()
         tellRefresh()   // from here on the screen's rate is the one it flies at
         menuAuto = false
         sweepOn = false
