@@ -111,6 +111,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         fun onPicture()
         /** A signal setting changed. */
         fun onSignal()
+        /** The automatic scan-video preview mode changed. */
+        fun onVideoPreviewChanged()
         /**
          * A view slider is being dragged ([on]) or was let go: while it is, the menu steps aside (all but that
          * slider) so the picture can be seen changing, and the picture should be shown full size.
@@ -779,6 +781,12 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     // ------------------------------------------------------------------------------------------ signal
     private fun buildSignalPage(): View {
         val p = page()
+        p.addView(SettingRow(context, str(R.string.video_preview), str(R.string.video_preview_detail),
+            Segmented(context, VideoPreview.entries.map { str(it.label) }, s.videoPreview.ordinal) { i ->
+                s.videoPreview = VideoPreview.entries[i]
+                on.onVideoPreviewChanged()
+            }.sized(dpi(216f))))
+        p.addView(divider(context))
         p.addView(SettingRow(context, str(R.string.sample_rate), str(R.string.sample_rate_detail),
             Segmented(context, SampleRate.entries.map { str(it.label) }, s.sampleRate.ordinal) { i ->
                 s.sampleRate = SampleRate.entries[i]
