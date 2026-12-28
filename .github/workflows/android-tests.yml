@@ -69,7 +69,7 @@ jobs:
               TEST_FILTERS=()
               ;;
           esac
-          nix-shell --run "cd android && gradle --no-daemon -q externalNativeBuildDebug testDebugUnitTest \${TEST_FILTERS[*]}"
+          nix-shell --run "cd android && gradle --no-daemon -q externalNativeBuildDebug testDebugUnitTest ${TEST_FILTERS[*]}"
 
       - name: Show Android unit-test failure details
         if: failure()
