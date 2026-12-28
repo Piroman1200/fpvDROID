@@ -587,7 +587,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             toast(getString(R.string.dev_no_folder_app, DevFolder.PATH))
     }
 
-    override fun onScan() = startScan(automaticPreview = false)
+    override fun onScan() = startScan(automaticPreview = continuousPreviewVisible())
 
     private fun startScan(automaticPreview: Boolean) {
         if (link.state != UsbLink.State.RUNNING || testing) return
