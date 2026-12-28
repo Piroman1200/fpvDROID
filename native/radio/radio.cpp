@@ -765,7 +765,9 @@ void Radio::handle_scan_try(Bank &b) {
       _steps.want(static_cast<size_t>(kHdzCapture * kFs));
       return;
     }
-    found.push_back(*p);
+    Pilot pilot = *p;
+    if (pilot.pic && pilot.pic_id == 0) pilot.pic_id = _next_pic_id++;
+    found.push_back(std::move(pilot));
   }
   next_step();  // the chip settles on the next one while this one is looked at
   if (scan_progress(found) && _steps.done()) finish_scan();
