@@ -97,6 +97,7 @@ class SpectrumScenariosTest : AppHarness() {
 
     @Test
     fun theLowBandIsSweptOnItsOwn() {
+        savedSettings().recommendationRegion = RecommendationRegion.ALL
         running()
         showTab(R.string.tab_spectrum)
         assertEquals(sweep(main), fake.last("sweep"))
@@ -106,6 +107,23 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals('L', savedSettings().band)
         assertEquals('L', graph.band)
         assertEquals(5340 to 5640, graph.plan.span)
+    }
+
+    @Test
+    fun regionalSelectionIsBlockedButTheSpectrumSweepStillCoversOutOfRegionFrequencies() {
+        savedSettings().recommendationRegion = RecommendationRegion.EU
+        running(5732, 'R')
+        showTab(R.string.tab_channel)
+        fake.clearCalls()
+        click(tile("R1"))   // 5658 MHz is outside EU/CEPT; manual channel selection is blocked
+        assertEquals(0, fake.count("watch"))
+
+        showTab(R.string.tab_spectrum)
+        assertEquals(sweep(main), fake.last("sweep"))   // the full plan is still measured, including R1
+        fake.clearCalls()
+        val g = graph
+        tap(g, ((5658.0 - 5635) / (5955 - 5635) * g.width).toFloat(), g.height * 0.3f)
+        assertEquals(0, fake.count("watch"))   // graph selection is blocked too
     }
 
     @Test
