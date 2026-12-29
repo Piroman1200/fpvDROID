@@ -92,7 +92,10 @@ internal data class ChannelRecommendation(
                 if (region.maxMhz != null && hi > region.maxMhz) return@mapNotNull null
                 // Older sweep marks remain visible for ten minutes. Even after recommendation
                 // scoring expires, never recommend a channel that is still marked actively occupied.
-                if (knownSignals.any { it.active && rangesOverlap(lo, hi, it.loMhz, it.hiMhz) }) return@mapNotNull null
+                val interferenceHalfWidth = if (hdzero) HDZERO_WIDTH_MHZ / 2.0 else 9.0
+                if (knownSignals.any {
+                        it.active && rangesOverlap(centre - interferenceHalfWidth, centre + interferenceHalfWidth, it.loMhz, it.hiMhz)
+                    }) return@mapNotNull null
                 when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
                     InTheWay.BlindSpot, is InTheWay.ClockLine -> return@mapNotNull null
                     else -> Unit
