@@ -63,7 +63,10 @@ internal data class ChannelRecommendation(
             })
             val channels = if (hdzero) HdzBand.entries.flatMap { it.channels }
                 else Channels.bands.flatMap { Channels.of(it.first) }
+            fun pilotsOtherThanTarget(channel: Channel) =
+                pilots.filterNot { hdzero && it.hdzTarget == channel.mhz }
             val ranked = channels.mapNotNull { channel ->
+                val candidatePilots = pilotsOtherThanTarget(channel)
                 val centre = channel.mhz.toDouble()
                 val lo = centre - width / 2.0
                 val hi = centre + width / 2.0
@@ -75,11 +78,11 @@ internal data class ChannelRecommendation(
                     InTheWay.BlindSpot, is InTheWay.ClockLine -> return@mapNotNull null
                     else -> Unit
                 }
-                if (pilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) && !(hdzero && p.hdzTarget == channel.mhz) })
-                    return@mapNotNull null
-                if (completesImd(centre, width, pilots)) return@mapNotNull null
-                val score = spectrum?.takeIf { it.sweeps > 0 && !it.empty }?.let { score(it, centre, width, pilots) }
-                    ?: if (pilots.isNotEmpty()) -clearance(centre, width, pilots) else return@mapNotNull null
+                if (candidatePilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) }) return@mapNotNull null
+                if (completesImd(centre, width, candidatePilots)) return@mapNotNull null
+                val score = spectrum?.takeIf { it.sweeps > 0 && !it.empty }
+                    ?.let { score(it, centre, width, candidatePilots) }
+                    ?: if (candidatePilots.isNotEmpty()) -clearance(centre, width, candidatePilots) else return@mapNotNull null
                 ChannelRecommendation(channel, channel.band, score)
             }.sortedWith(compareBy<ChannelRecommendation> { it.scoreDb }
                 .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz })
@@ -90,7 +93,7 @@ internal data class ChannelRecommendation(
                 .sortedWith(
                     compareBy<ChannelRecommendation> {
                         if (region == RecommendationRegion.ALL && it.channel.mhz !in 5658..5917) 1 else 0
-                    }.thenByDescending { clearance(it.channel.mhz.toDouble(), width, pilots) }
+                    }.thenByDescending { clearance(it.channel.mhz.toDouble(), width, pilotsOtherThanTarget(it.channel)) }
                         .thenBy { it.scoreDb }
                         .thenBy { bandPriority(it.band) }
                         .thenBy { it.channel.mhz }
@@ -100,8 +103,8 @@ internal data class ChannelRecommendation(
                 ranked.firstOrNull { it.channel == prior.channel && it.band == prior.band }
             }
             val clearanceGain = old != null &&
-                clearance(preferred.channel.mhz.toDouble(), width, pilots) -
-                clearance(old.channel.mhz.toDouble(), width, pilots) >= CLEARANCE_SWITCH_MHZ
+                clearance(preferred.channel.mhz.toDouble(), width, pilotsOtherThanTarget(preferred.channel)) -
+                clearance(old.channel.mhz.toDouble(), width, pilotsOtherThanTarget(old.channel)) >= CLEARANCE_SWITCH_MHZ
             return if (old != null && old.channel != preferred.channel && !clearanceGain &&
                 preferred.scoreDb > old.scoreDb - SCORE_EQUIVALENCE_DB) old else preferred
         }
