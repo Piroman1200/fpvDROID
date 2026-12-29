@@ -84,6 +84,25 @@ sealed interface InTheWay {
             inTheWay is OnAir && inTheWay.signal.active -> Rating.TAKEN
             else -> Rating.FAIR
         }
+
+        /**
+         * The single usable channel with the greatest minimum spectral clearance from any detected signal.
+         * A channel already marked FAIR/TAKEN by the adapter or an overlapping signal is not a candidate.
+         * Null means no completed sweep or no detected signals: there is no evidence-based "best of the best".
+         */
+        fun clearest(channels: List<Channel>, hdzero: Boolean, beside: Boolean, heard: List<Signal>?): Channel? {
+            if (heard.isNullOrEmpty()) return null
+            val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+            return channels.asSequence()
+                .filter { on(it.mhz, hdzero, beside, heard) == null }
+                .maxByOrNull { ch ->
+                    val lo = ch.mhz - half
+                    val hi = ch.mhz + half
+                    heard.minOf { signal ->
+                        maxOf(0.0, maxOf(signal.loMhz - hi, lo - signal.hiMhz))
+                    }
+                }
+        }
     }
 }
 
