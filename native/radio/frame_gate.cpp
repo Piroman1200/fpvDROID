@@ -21,8 +21,14 @@ void FrameGate::gap(int64_t now_ms) {
   _last_ms = now_ms;
 }
 
-void FrameGate::reset() {
+void FrameGate::new_stream() {
   _left = 0;
+  _shown = false;
+  _last_ms = std::numeric_limits<int64_t>::min() / 2;  // a hole in the new stream is marked at once
+}
+
+void FrameGate::reset() {
+  new_stream();
   _hidden = 0;
 }
 
