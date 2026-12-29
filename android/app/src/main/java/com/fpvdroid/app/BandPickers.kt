@@ -7,7 +7,8 @@ import android.widget.LinearLayout
  * The band pickers at the right end of the row at the top of the Channel and the Spectrum tabs: an analog band's
  * letters (R F A B E L) and HDZero's two bands, as its goggles name them (the one [Settings.band] is in: [HdzBand]),
  * one shown at a time. Both tabs build theirs here, added to their row [head], so that they are as large and sit in
- * the same place on either. [pick]: the band to be in, when one is picked (the tab keeps it in [Settings]).
+ * the same place on either. [pick]: the band to be in, when one is picked (the tab keeps it in [Settings]). The Channel
+ * tab restricts it by region; Spectrum leaves it open so out-of-region frequencies can still be swept.
  */
 internal class BandPickers(
     head: LinearLayout,
