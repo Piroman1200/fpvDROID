@@ -113,10 +113,15 @@ sealed interface InTheWay {
             heard: List<Signal>?, carriers: List<Carrier>?, pilots: List<Found>,
         ): Channel? {
             val spans = buildList {
-                heard.orEmpty().forEach { add(Span(it.loMhz, it.hiMhz)) }
+                heard.orEmpty().forEach { signal ->
+                    val target = if (signal.kind.hdzero) HdzBand.channelOf(signal)?.mhz else null
+                    add(Span(signal.loMhz, signal.hiMhz, target))
+                }
                 carriers.orEmpty().forEach { carrier ->
                     if (carrier.widthMhz > 0.0 && carrier.widthMhz.isFinite()) {
-                        add(Span(carrier.mhz - carrier.widthMhz / 2.0, carrier.mhz + carrier.widthMhz / 2.0))
+                        val target = if (carrier.kind?.hdzero == true)
+                            HdzBand.channelAt(carrier.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz else null
+                        add(Span(carrier.mhz - carrier.widthMhz / 2.0, carrier.mhz + carrier.widthMhz / 2.0, target))
                     }
                 }
                 pilots.forEach { pilot ->
