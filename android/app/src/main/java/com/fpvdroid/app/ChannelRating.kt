@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
  * Channel tile severity: FAIR means no known interference; TAKEN is an orange dot for lesser interference (idle Wi-Fi,
  * adapter blind spot or clock line); BAD is a red cross for an active transmitter overlapping the channel.
  */
-enum class Rating { BEST, FAIR, TAKEN, BAD }
+enum class Rating { BEST, FAIR, TAKEN, BAD, RECOMMENDED }
 
 /**
  * What is in the way on a channel. The desktop app shares the RF interference limits (desktop/app/channels.h),
