@@ -184,7 +184,10 @@ internal data class ChannelRecommendation(
 
         private fun pilots(spectrum: Spectrum, found: List<Found>): List<Pilot> {
             val detected = spectrum.signals.filter { it.active && it.kind != SignalKind.WIFI && it.hiMhz > it.loMhz }
-                .map { Pilot((it.loMhz + it.hiMhz) / 2.0, it.hiMhz - it.loMhz) }
+                .map { signal ->
+                    Pilot((signal.loMhz + signal.hiMhz) / 2.0, signal.hiMhz - signal.loMhz,
+                        if (signal.kind.hdzero) HdzBand.channelOf(signal)?.mhz else null)
+                }
             val carrierPilots = spectrum.carriers.mapNotNull { c ->
                 if (c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
                 val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
@@ -192,7 +195,8 @@ internal data class ChannelRecommendation(
                     s.active && s.kind != SignalKind.WIFI &&
                         overlapFraction(c.mhz - w / 2.0, c.mhz + w / 2.0, s.loMhz, s.hiMhz) > 0.5
                 }
-                if (represented) null else Pilot(c.mhz, w)
+                if (represented) null else Pilot(c.mhz, w,
+                    if (c.kind?.hdzero == true) HdzBand.channelAt(c.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz else null)
             }
             val scan = found.map { f ->
                 val w = if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
