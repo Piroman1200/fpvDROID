@@ -472,7 +472,6 @@ void Radio::begin_scan() {
     _pilots.begin_scan();  // the status lists this scan's pilots from here on
   }
   _tries.clear();
-  _steps_before = 0;
   _candidates.clear();
   KP_LOGI("radio: scan, %zu steps%s", plan.size(), _superspeed ? "" : ", in bursts (USB 2)");
   start_steps(std::move(plan));
@@ -522,6 +521,7 @@ void Radio::note_faults(const wsdr::RxStatus &st) {
 // and the paths' time offset is measured again (it is a number of samples, so it depends on the rate).
 void Radio::new_analog_watch(const Bank &b) {
   end_watch();
+  _gate.new_stream();  // the old decoder's torn frames are not the new one's
   AnalogWatch::Setup setup{b.fs, b.shift_hz, {}, _fast_cores};
   setup.opts.clock_hz = b.stream().clock_hz;
   _helps.fill(setup.opts);
@@ -748,7 +748,6 @@ bool Radio::scan_progress(const std::vector<Pilot> &found) {
 bool Radio::start_tries(std::vector<ScanTry> tries, int rate_sel, double seconds) {
   _tries = std::move(tries);
   if (_tries.empty()) return false;
-  _steps_before = _steps.size();
   std::vector<double> plan;
   for (const ScanTry &t : _tries) plan.push_back(t.hz);
   start_steps(std::move(plan), rate_sel, seconds);
