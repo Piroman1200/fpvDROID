@@ -41,10 +41,10 @@ internal class SpectrumPage(
         head.addView(system, BandPickers.systemParams(head, ChannelSystem.entries.size))
         head.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         // the same band as the Channel tab's: which channels are marked, and (the low band or not) which span is swept
-        bands = BandPickers(head, s) { band ->
+        bands = BandPickers(head, s, pick = { band ->
             replan { s.band = band }
             syncChannel()
-        }
+        }, restrictToRegion = false)
         dji = Segmented(ctx, Plans.djiModels, s.djiModel) { i ->
             replan { s.djiModel = i }
             sync()
