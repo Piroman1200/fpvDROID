@@ -167,6 +167,7 @@ internal class ChannelPage(
             region = s.recommendationRegion,
             beside = state.tunesBeside,
             selectedHdzTargetMhz = selectedHdzTargetMhz,
+            candidateChannels = channels(),
         )
         if (recommendation != null) previousRecommendation = recommendation
         for (tile in tiles) {
