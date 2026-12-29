@@ -88,6 +88,9 @@ class ChannelTile(ctx: Context) : View(ctx) {
         set(v) { field = v; describe(); invalidate() }
     var rating = Rating.FAIR
         set(v) { if (field != v) { field = v; describe(); invalidate() } }
+    /** The single clearest usable channel in the current band, not every channel rated BEST. */
+    var recommended = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     var bars = 0
         set(v) { if (field != v) { field = v; invalidate() } }
     var chosen = false
@@ -201,9 +204,8 @@ class ChannelTile(ctx: Context) : View(ctx) {
         drawBars(c, paint, barsRight, barsBottom, dp(3.2f), bars,
             Skin.ACCENT, Skin.FILL_STRONG)
 
-        // Every unobstructed channel is a valid recommendation; distinguish these candidates from
-        // the currently tuned tile (whose normal selection edge remains visible underneath).
-        if (rating == Rating.BEST) {
+        // Only the channel with the greatest clearance from all detected RF signals is highlighted.
+        if (recommended) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(2f)
             paint.color = Skin.ACCENT
