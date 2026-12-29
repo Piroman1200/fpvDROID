@@ -82,7 +82,7 @@ internal data class ChannelRecommendation(
                 if (completesImd(centre, width, candidatePilots)) return@mapNotNull null
                 val score = spectrum?.takeIf { it.sweeps > 0 && !it.empty }
                     ?.let { score(it, centre, width, candidatePilots) }
-                    ?: if (candidatePilots.isNotEmpty()) -clearance(centre, width, candidatePilots) else return@mapNotNull null
+                    ?: if (pilots.isNotEmpty()) -clearance(centre, width, candidatePilots) else return@mapNotNull null
                 ChannelRecommendation(channel, channel.band, score)
             }.sortedWith(compareBy<ChannelRecommendation> { it.scoreDb }
                 .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz })
