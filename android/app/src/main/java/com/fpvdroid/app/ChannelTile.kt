@@ -41,6 +41,14 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
             paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
             c.drawCircle(cx, cy, size * 0.36f, paint)
         }
+        Rating.BAD -> {
+            paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = size * 0.2f
+            c.drawLine(cx - size * 0.36f, cy - size * 0.36f, cx + size * 0.36f, cy + size * 0.36f, paint)
+            c.drawLine(cx + size * 0.36f, cy - size * 0.36f, cx - size * 0.36f, cy + size * 0.36f, paint)
+            paint.style = Paint.Style.FILL
+        }
         Rating.FAIR -> {}
     }
 }
@@ -128,6 +136,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
         val mark = when (rating) {
             Rating.BEST -> R.string.channel_best
             Rating.TAKEN -> R.string.channel_taken
+            Rating.BAD -> R.string.channel_taken
             Rating.FAIR -> null
         }
         contentDescription = if (name == null || mark == null) name
