@@ -136,7 +136,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
         val mark = when (rating) {
             Rating.BEST -> R.string.channel_best
             Rating.TAKEN -> R.string.channel_taken
-            Rating.BAD -> R.string.channel_taken
+            Rating.BAD -> R.string.channel_bad
             Rating.FAIR -> null
         }
         contentDescription = if (name == null || mark == null) name
