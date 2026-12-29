@@ -38,7 +38,9 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
             star.close()
             c.drawPath(star, paint)
         }
-        Rating.RECOMMENDED -> {\n            paint.color = Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, onLight)\n            val half = size * 0.48f\n            c.drawRoundRect(cx - half, cy - size * 0.22f, cx + half, cy + size * 0.22f, size * 0.12f, size * 0.12f, paint)\n        }\n        Rating.TAKEN -> {
+        Rating.RECOMMENDED -> {
+            paint.color = Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, onLight)\n            val half = size * 0.48f\n            c.drawRoundRect(cx - half, cy - size * 0.22f, cx + half, cy + size * 0.22f, size * 0.12f, size * 0.12f, paint)
+        }\n        Rating.TAKEN -> {
             paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
             c.drawCircle(cx, cy, size * 0.36f, paint)
         }
@@ -101,6 +103,8 @@ class ChannelTile(ctx: Context) : View(ctx) {
         set(v) { field = v; describe(); invalidate() }
     var rating = Rating.FAIR
         set(v) { if (field != v) { field = v; describe(); invalidate() } }
+    var recommended = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     var bars = 0
         set(v) { if (field != v) { field = v; invalidate() } }
     var chosen = false
@@ -216,8 +220,9 @@ class ChannelTile(ctx: Context) : View(ctx) {
             Skin.ACCENT, Skin.FILL_STRONG)
 
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1f)
-        paint.color = Skin.mix(Skin.STROKE, Color.TRANSPARENT, sel)
+        paint.strokeWidth = if (recommended) dp(2.5f) else dp(1f)
+        paint.color = if (recommended) Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, if (bitmap != null) 0.25f else 0f)
+            else Skin.mix(Skin.STROKE, Color.TRANSPARENT, sel)
         c.drawRoundRect(box, r, r, paint)
     }
 
