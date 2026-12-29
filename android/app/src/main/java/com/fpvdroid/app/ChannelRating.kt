@@ -4,8 +4,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * How good a channel is to use, on its tile: nothing is known to be in its way; the adapter is, a little, or a Wi-Fi network
- * that is idle; Wi-Fi in use or digital video is.
+ * Channel tile severity: FAIR means no known interference; TAKEN is an orange dot for lesser interference (idle Wi-Fi,
+ * adapter blind spot or clock line); BAD is a red cross for an active transmitter overlapping the channel.
  */
 enum class Rating { BEST, FAIR, TAKEN, BAD }
 
@@ -98,8 +98,8 @@ sealed interface InTheWay {
 
         fun rating(inTheWay: InTheWay?): Rating = when {
             inTheWay == null -> Rating.FAIR
-            inTheWay is OnAir && inTheWay.signal.active -> Rating.TAKEN
-            else -> Rating.FAIR
+            inTheWay is OnAir && inTheWay.signal.active -> Rating.BAD
+            else -> Rating.TAKEN
         }
     }
 }
