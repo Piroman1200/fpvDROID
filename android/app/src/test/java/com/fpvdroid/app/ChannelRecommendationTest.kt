@@ -252,8 +252,12 @@ class ChannelRecommendationTest {
 
     @Test
     fun lowbandCandidatesAreNotRankedWithoutLowbandMeasurement() {
-        val pick = ChannelRecommendation.best(spectrum(), false, region = RecommendationRegion.ALL)
+        val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
+        val pick = ChannelRecommendation.best(
+            spectrum(), false, scanPilots = listOf(pilot), region = RecommendationRegion.ALL,
+        )
         assertNotNull(pick)
-        assertTrue(pick!!.channel.mhz >= 5635)
+        assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick!!.channel.band != 'L')
+        assertTrue(pick.channel.mhz >= 5635)
     }
 }
