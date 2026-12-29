@@ -31,16 +31,20 @@ internal data class ChannelRecommendation(
     val scoreDb: Double?,
 ) {
     companion object {
-        /** Whether the complete occupied channel width lies inside the selected regional allocation. */
-        fun allowed(channel: Channel, hdzero: Boolean, region: RecommendationRegion): Boolean {
-            if (region.minMhz == null || region.maxMhz == null) return true
-            val halfWidth = if (hdzero) 27.0 / 2.0 else 14.0 / 2.0
-            return channel.mhz - halfWidth >= region.minMhz &&
-                channel.mhz + halfWidth <= region.maxMhz
-        }
-
         private const val ANALOG_WIDTH_MHZ = 14.0
         private const val HDZERO_WIDTH_MHZ = 27.0
+
+        /** Whether the complete occupied channel width lies inside the selected regional allocation. */
+        fun allowed(channel: Channel, hdzero: Boolean, region: RecommendationRegion): Boolean =
+            allowedFrequency(channel.mhz.toDouble(), hdzero, region)
+
+        /** Whether an arbitrary tuned frequency's occupied width lies inside the selected allocation. */
+        fun allowedFrequency(centreMhz: Double, hdzero: Boolean, region: RecommendationRegion): Boolean {
+            if (region.minMhz == null || region.maxMhz == null) return true
+            val halfWidth = (if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ) / 2.0
+            return centreMhz - halfWidth >= region.minMhz &&
+                centreMhz + halfWidth <= region.maxMhz
+        }
         private const val GUARD_MHZ = 5.0
         private const val SCORE_EQUIVALENCE_DB = 2.0
         private const val CLEARANCE_SWITCH_MHZ = 5.0
@@ -60,6 +64,7 @@ internal data class ChannelRecommendation(
             beside: Boolean = true,
             selectedHdzTargetMhz: Int? = null,
             candidateChannels: List<Channel>? = null,
+            knownSignals: List<Signal> = emptyList(),
         ): ChannelRecommendation? {
             if ((spectrum == null || spectrum.empty || spectrum.sweeps <= 0) && scanPilots.isEmpty()) return null
             if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
@@ -85,6 +90,9 @@ internal data class ChannelRecommendation(
                 val hi = centre + width / 2.0
                 if (region.minMhz != null && lo < region.minMhz) return@mapNotNull null
                 if (region.maxMhz != null && hi > region.maxMhz) return@mapNotNull null
+                // Older sweep marks remain visible for ten minutes. Even after recommendation
+                // scoring expires, never recommend a channel that is still marked actively occupied.
+                if (knownSignals.any { it.active && rangesOverlap(lo, hi, it.loMhz, it.hiMhz) }) return@mapNotNull null
                 when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
                     InTheWay.BlindSpot, is InTheWay.ClockLine -> return@mapNotNull null
                     else -> Unit
