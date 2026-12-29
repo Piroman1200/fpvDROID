@@ -18,8 +18,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * How good a channel is to use ([Rating]), [size] px across in the middle of [cx], [cy]: a star on the recommended channel, a dot on one
- * that Wi-Fi or digital video is on, and a cross where a video transmitter was found. [onLight]: this much of the way to a white ground under it (0..1).
+ * How good a channel is to use ([Rating]), [size] px across in the middle of [cx], [cy]: a star on the recommended channel, an orange dot for some interference, and a red cross for heavy interference or an overlapping active band. [onLight]: this much of the way to a white ground under it (0..1).
  */
 fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size: Float, onLight: Float = 0f) {
     val previousStrokeWidth = paint.strokeWidth
