@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
  * How good a channel is to use, on its tile: nothing is known to be in its way; the adapter is, a little, or a Wi-Fi network
  * that is idle; Wi-Fi in use or digital video is.
  */
-enum class Rating { BEST, FAIR, TAKEN }
+enum class Rating { BEST, FAIR, TAKEN, BAD }
 
 /**
  * What is in the way on a channel. The desktop app has the same rules (desktop/app/channels.h, in_the_way), and
@@ -79,8 +79,20 @@ sealed interface InTheWay {
 
         private fun nearest(mhz: Int, step: Int) = (mhz.toDouble() / step).roundToInt() * step
 
+        /** A scan-found analog or HDZero transmitter overlaps this channel's occupied bandwidth. */
+        fun hasPilot(ch: Channel, hdzero: Boolean, pilots: List<Found>): Boolean {
+            val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+            return pilots.any { pilot ->
+                if (hdzero && pilot.hdz && HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz) false
+                else {
+                    val otherHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+                    pilot.mhz + otherHalf > ch.mhz - half && pilot.mhz - otherHalf < ch.mhz + half
+                }
+            }
+        }
+
         fun rating(inTheWay: InTheWay?): Rating = when {
-            inTheWay == null -> Rating.BEST
+            inTheWay == null -> Rating.FAIR
             inTheWay is OnAir && inTheWay.signal.active -> Rating.TAKEN
             else -> Rating.FAIR
         }
