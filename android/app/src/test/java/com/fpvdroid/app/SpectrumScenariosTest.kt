@@ -378,7 +378,8 @@ class SpectrumScenariosTest : AppHarness() {
         click(tile("R1"))
         assertEquals(Rating.FAIR, tile("R3").rating)
         assertEquals(Rating.FAIR, tile("R8").rating)   // the adapter's own clock
-        assertTrue(says(str(R.string.channel_best_adapter)) && says(str(R.string.channel_sweep_hint)))
+        assertFalse(says(str(R.string.channel_best_adapter)))
+        assertTrue(says(str(R.string.channel_sweep_hint)))
         assertFalse(says(str(R.string.channel_taken)))
         // at 20 MS/s the radio is on the channel, and its blind spot in the picture
         showTab(R.string.tab_signal)
@@ -386,13 +387,13 @@ class SpectrumScenariosTest : AppHarness() {
         showTab(R.string.tab_channel)
         click(tile("R5"))
         advance(300)
-        assertEquals(listOf(Rating.BEST, Rating.FAIR), listOf("R1", "R5").map { tile(it).rating })
+        assertEquals(listOf(Rating.FAIR, Rating.FAIR), listOf("R1", "R5").map { tile(it).rating })
         assertTrue(says("R5: the receiver's blind spot is inside the picture"))
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.AUTO.ordinal, SampleRate.entries.size)
         showTab(R.string.tab_channel)
         advance(300)
-        assertEquals(Rating.BEST, tile("R5").rating)
+        assertEquals(Rating.FAIR, tile("R5").rating)
 
         fake.signals += Signal(5735.0, 5755.0, SignalKind.WIFI, "Wi-Fi 149")
         showTab(R.string.tab_spectrum)
@@ -403,7 +404,7 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         assertEquals(Rating.TAKEN, tile("R3").rating)
         assertEquals("R3, 5732 megahertz, Wi-Fi or digital video", tile("R3").contentDescription)
-        assertEquals("R4, 5769 megahertz, Best", tile("R4").contentDescription)
+        assertEquals("R1, 5658 megahertz, Best", tile("R1").contentDescription)
         assertTrue(says(str(R.string.channel_best)) && says(str(R.string.channel_taken)))
         assertFalse(says(str(R.string.channel_sweep_hint)))
         click(tile("R3"))
@@ -411,7 +412,8 @@ class SpectrumScenariosTest : AppHarness() {
         click(tile("R8"))
         assertTrue(says("R8: close to the adapter's own clock signal at 5920 MHz"))
         pickBand('L')      // which that sweep was not over
-        assertTrue(says(str(R.string.channel_best_adapter)) && says(str(R.string.channel_sweep_hint)))
+        assertFalse(says(str(R.string.channel_best_adapter)))
+        assertTrue(says(str(R.string.channel_sweep_hint)))
         pickBand('R')
         // a look at the Spectrum tab that is over before its sweep has been over the band changes nothing
         showTab(R.string.tab_spectrum)
@@ -422,7 +424,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertFalse(says(str(R.string.channel_sweep_hint)))
         advance(LastSweep.KEEP_MS)
         assertEquals("", raceband(Rating.TAKEN))
-        assertEquals(Rating.BEST, tile("R3").rating)
+        assertEquals(Rating.FAIR, tile("R3").rating)
     }
 
     /**
@@ -436,28 +438,28 @@ class SpectrumScenariosTest : AppHarness() {
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R5"))
-        fun holds(stars: String) {
+        fun holds(blindSpot: Boolean) {
             advance(300)
-            assertEquals(stars, raceband(Rating.BEST))
-            assertEquals(stars == "R1 R3", says("R5: the receiver's blind spot is inside the picture"))
+            assertEquals("", raceband(Rating.BEST))
+            assertEquals(blindSpot, says("R5: the receiver's blind spot is inside the picture"))
         }
-        holds("")
+        holds(true)
         click(pill(R.string.scan))
         assertEquals("scan", fake.mode)
-        holds("")
+        holds(true)
         fake.finishScan(emptyList())
-        holds("")
+        holds(true)
         // the adapter out, there is only the settings to go by; in again, on USB 3
         unplug(usb.deviceList.values.single())
-        holds("")
+        holds(false)
         fake.superspeed = true
         plug(adapter())
         settle()
-        holds("")
+        holds(false)
         fake.fallback = true
-        holds("")
+        holds(true)
         assertEquals("manual discovery remains active until a channel is selected", "scan", fake.mode)
-        holds("")
+        holds(true)
     }
 
     // ------------------------------------------------------------------------------------------ told apart by the radio
