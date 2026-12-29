@@ -22,8 +22,8 @@ internal enum class RecommendationRegion(val label: Int, val minMhz: Double?, va
 }
 
 /**
- * Conservative channel ranking. Lower score is better. A recommendation is produced only from a completed,
- * full-band spectrum sweep; scan-found video pilots are added as independent occupancy evidence.
+ * Conservative channel ranking. Lower score is better. A completed sweep enables full-width noise scoring;
+ * scan-found video pilots can still provide a clearance-only recommendation when no sweep is available.
  */
 internal data class ChannelRecommendation(
     val channel: Channel,
