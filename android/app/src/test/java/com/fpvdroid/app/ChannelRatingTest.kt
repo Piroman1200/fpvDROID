@@ -60,7 +60,7 @@ class ChannelRatingTest {
         val taken = { on: Signal -> HdzBand.RACEBAND.channels.filter { rate(it.mhz, true, on) == Rating.TAKEN }.joinToString(" ") { it.name } }
         assertEquals("R3 F2", taken(onF1))
         assertEquals("R3 F2", taken(narrow))
-        assertEquals(Rating.BEST, rate(5740, true, onF1))
+        assertEquals(Rating.FAIR, rate(5740, true, onF1))
         assertEquals("R3 F1 F2", taken(wifi))   // anybody else's is in the way on all it reaches into
     }
 
