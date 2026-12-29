@@ -472,6 +472,7 @@ void Radio::begin_scan() {
     _pilots.begin_scan();  // the status lists this scan's pilots from here on
   }
   _tries.clear();
+  _steps_before = 0;
   _candidates.clear();
   KP_LOGI("radio: scan, %zu steps%s", plan.size(), _superspeed ? "" : ", in bursts (USB 2)");
   start_steps(std::move(plan));
@@ -748,6 +749,7 @@ bool Radio::scan_progress(const std::vector<Pilot> &found) {
 bool Radio::start_tries(std::vector<ScanTry> tries, int rate_sel, double seconds) {
   _tries = std::move(tries);
   if (_tries.empty()) return false;
+  _steps_before = _steps.size();
   std::vector<double> plan;
   for (const ScanTry &t : _tries) plan.push_back(t.hz);
   start_steps(std::move(plan), rate_sel, seconds);
