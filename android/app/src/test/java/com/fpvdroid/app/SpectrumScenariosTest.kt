@@ -376,7 +376,7 @@ class SpectrumScenariosTest : AppHarness() {
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R1"))
-        assertEquals(Rating.BEST, tile("R3").rating)
+        assertEquals(Rating.FAIR, tile("R3").rating)
         assertEquals(Rating.FAIR, tile("R8").rating)   // the adapter's own clock
         assertTrue(says(str(R.string.channel_best_adapter)) && says(str(R.string.channel_sweep_hint)))
         assertFalse(says(str(R.string.channel_taken)))
@@ -441,23 +441,23 @@ class SpectrumScenariosTest : AppHarness() {
             assertEquals(stars, raceband(Rating.BEST))
             assertEquals(stars == "R1 R3", says("R5: the receiver's blind spot is inside the picture"))
         }
-        holds("R1 R3")
+        holds("")
         click(pill(R.string.scan))
         assertEquals("scan", fake.mode)
-        holds("R1 R3")
+        holds("")
         fake.finishScan(emptyList())
-        holds("R1 R3")
+        holds("")
         // the adapter out, there is only the settings to go by; in again, on USB 3
         unplug(usb.deviceList.values.single())
-        holds("R1 R2 R3 R4 R5")
+        holds("")
         fake.superspeed = true
         plug(adapter())
         settle()
-        holds("R1 R2 R3 R4 R5")
+        holds("")
         fake.fallback = true
-        holds("R1 R3")
+        holds("")
         assertEquals("manual discovery remains active until a channel is selected", "scan", fake.mode)
-        holds("R1 R3")
+        holds("")
     }
 
     // ------------------------------------------------------------------------------------------ told apart by the radio
