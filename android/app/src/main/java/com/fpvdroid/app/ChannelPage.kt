@@ -39,6 +39,7 @@ internal class ChannelPage(
     private val lastSweep = LastSweep()
     private val bestLabel = MarkLabel(ctx, Rating.BEST, "")
     private val takenLabel = MarkLabel(ctx, Rating.TAKEN, str(R.string.channel_taken))
+    private val badLabel = MarkLabel(ctx, Rating.BAD, str(R.string.channel_bad))
     private val wayText = label(ctx, "", 12.5f, Skin.TEXT_3).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -88,6 +89,7 @@ internal class ChannelPage(
         val marks = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         marks.addView(bestLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
         marks.addView(takenLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
+        marks.addView(badLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
         marks.addView(wayText, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(marks, LinearLayout.LayoutParams(-1, dpi(MARKS_ROW_DP)).apply { topMargin = dpi(MARKS_TOP_DP) })
         val scan = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -141,18 +143,28 @@ internal class ChannelPage(
 
     /** The tiles' marks, and the words under them: by the adapter's own habits and what the last sweep found ([InTheWay]). */
     private fun showMarks() {
-        val heard = lastSweep.over(channels(), SystemClock.elapsedRealtime())
-        var words = if (heard == null) str(R.string.channel_sweep_hint) else ""
-        val clearest = InTheWay.clearest(channels(), s.hdzero, state.tunesBeside, heard)
+        val now = SystemClock.elapsedRealtime()
+        val list = channels()
+        val heard = lastSweep.over(list, now)
+        val carriers = lastSweep.carriersOver(list, now)
+        val pilots = state.found
+        var words = if (heard == null && carriers == null && pilots.isEmpty()) str(R.string.channel_sweep_hint) else ""
+        val recommended = InTheWay.recommend(list, s.hdzero, state.tunesBeside, heard, carriers, pilots)
         for (tile in tiles) {
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
-            tile.rating = InTheWay.rating(way)
-            tile.recommended = ch == clearest
+            val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots)
+            tile.recommended = ch == recommended
+            tile.rating = when {
+                pilot -> Rating.BAD
+                tile.recommended -> Rating.BEST
+                else -> InTheWay.rating(way)
+            }
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
         }
-        bestLabel.say(str(if (heard == null) R.string.channel_best_adapter else R.string.channel_best))
+        bestLabel.say(str(if (recommended == null) R.string.channel_best_adapter else R.string.channel_best))
         takenLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.TAKEN }) View.VISIBLE else View.GONE
+        badLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.BAD }) View.VISIBLE else View.GONE
         wayText.say(words)
     }
 
