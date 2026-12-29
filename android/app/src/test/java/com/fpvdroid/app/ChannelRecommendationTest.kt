@@ -94,6 +94,13 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun completedCleanSweepStillProducesARecommendation() {
+        val pick = ChannelRecommendation.best(spectrum(sweeps = 1), hdzero = false, region = RecommendationRegion.ALL)
+        assertNotNull("An empty completed sweep is evidence that the measured band is clear", pick)
+        assertTrue(pick!!.channel.mhz in 5658..5917)
+    }
+
+    @Test
     fun hysteresisRetainsTheCurrentChannelWhenTheGainIsSmall() {
         val current = ChannelRecommendation(Channel('R', 4, 5769), 'R', 0.0)
         val bins = FloatArray(321) { i -> if (5635 + i in 5759..5779) 1.5f else 0f }
@@ -138,9 +145,41 @@ class ChannelRecommendationTest {
             hdzero = true,
             scanPilots = listOf(target),
             region = RecommendationRegion.ALL,
+            selectedHdzTargetMhz = 5880,
         )
         assertNotNull(pick)
         assertEquals(5880, pick!!.channel.mhz)
+    }
+
+    @Test
+    fun secondHdZeroPilotOnTheSelectedTargetsChannelIsNotExempted() {
+        val selected = Found(5880.0, "selected R7", 18f, "HDZero", hdz = true)
+        val second = Found(5884.0, "second transmitter", 16f, "HDZero", hdz = true)
+        val targetChannel = HdzBand.RACEBAND.channels.first { it.mhz == 5880 }
+        assertTrue(InTheWay.hasPilot(targetChannel, true, listOf(selected, second), selectedTargetMhz = 5880))
+        val pick = ChannelRecommendation.best(
+            spectrum = null,
+            hdzero = true,
+            scanPilots = listOf(selected, second),
+            region = RecommendationRegion.ALL,
+            selectedHdzTargetMhz = 5880,
+        )
+        assertTrue("The second transmitter must keep R7 occupied", pick?.channel?.mhz != 5880)
+    }
+
+    @Test
+    fun recommendationCombinesScanPilotsAndMeasuredCarrierHumps() {
+        val carrier = Carrier(5769.0, 20.0, 30f)
+        val scanPilot = Found(5806.0, "scan pilot", 18f, "PAL")
+        val pick = ChannelRecommendation.best(
+            spectrum = spectrum(carriers = listOf(carrier)),
+            hdzero = false,
+            scanPilots = listOf(scanPilot),
+            region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertTrue("Measured carrier must keep R4 from winning", pick!!.channel.mhz != 5769)
+        assertTrue("Scan-found pilot must keep an overlapping channel from winning", pick.channel.mhz != 5806)
     }
 
     @Test
