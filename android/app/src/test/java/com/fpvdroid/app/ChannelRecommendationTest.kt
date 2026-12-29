@@ -89,6 +89,18 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun regionalSelectionEligibilityUsesOccupiedEdgesForAnalogAndHdZero() {
+        val low = Channels.of('R').first { it.mhz == 5658 }
+        val middle = Channels.of('R').first { it.mhz == 5732 }
+        assertTrue(ChannelRecommendation.allowed(low, false, RecommendationRegion.US))
+        assertTrue(!ChannelRecommendation.allowed(low, false, RecommendationRegion.EU))
+        assertTrue(ChannelRecommendation.allowed(middle, false, RecommendationRegion.EU))
+        assertTrue(!ChannelRecommendation.allowed(low, true, RecommendationRegion.US))
+        assertTrue(ChannelRecommendation.allowed(middle, true, RecommendationRegion.EU))
+        assertTrue(ChannelRecommendation.allowed(low, false, RecommendationRegion.ALL))
+    }
+
+    @Test
     fun recommendationIsRestrictedToTheDisplayedBandWhenRequested() {
         val pick = ChannelRecommendation.best(
             spectrum = spectrum(),
