@@ -453,6 +453,21 @@ static void gate_switched_off_and_reset() {
   CHECK(shown == 2 && g.hidden() == 0);
 }
 
+// A new decoder clears the old stream's gate but preserves the cumulative hidden-frame count.
+static void gate_new_stream_keeps_the_count() {
+  int shown = 0;
+  FrameGate g([&](const Frame &) { shown++; });
+  const Frame f{nullptr, 0, 0, 0, 0};
+  g.gap(1000);
+  g.frame(f);  // one of the old stream's two hidden
+  g.new_stream();
+  g.frame(f);
+  CHECK(shown == 1 && g.hidden() == 1);
+  g.gap(1001);  // within kEveryMs of the old stream's hole: the new stream's is still marked
+  g.frame(f);
+  CHECK(shown == 1 && g.hidden() == 2);
+}
+
 // A picture that comes in strips (low latency) is hidden from the gap on: the strips before the gap were shown, the
 // rest of that picture's and all of the next one's go nowhere, and the pictures count as hidden when they finish.
 static void gate_hides_the_strips_of_hidden_frames() {
@@ -1256,6 +1271,7 @@ int main() {
   gate_hides_the_frames_after_a_gap();
   gate_hides_at_most_so_often();
   gate_switched_off_and_reset();
+  gate_new_stream_keeps_the_count();
   gate_hides_the_strips_of_hidden_frames();
   gate_offers_the_keeper_only_pictures_shown();
   recording_packs_both_paths_then_its_json();
