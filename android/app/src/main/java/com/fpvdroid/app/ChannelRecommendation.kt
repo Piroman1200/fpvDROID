@@ -6,7 +6,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 
 /** Occupied-bandwidth limits applied to the complete RF channel, not its centre frequency. */
-internal enum class RecommendationRegion(val label: Int, val minMhz: Double?, val maxMhz: Double?) {
+enum class RecommendationRegion(val label: Int, val minMhz: Double?, val maxMhz: Double?) {
     ALL(R.string.recommendation_region_off, null, null),
     EU(R.string.recommendation_region_eu, 5725.0, 5875.0),
     US(R.string.recommendation_region_us, 5650.0, 5925.0);
