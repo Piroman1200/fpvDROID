@@ -162,7 +162,8 @@ internal class ChannelPage(
             }
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
         }
-        bestLabel.say(str(if (recommended == null) R.string.channel_best_adapter else R.string.channel_best))
+        bestLabel.visibility = if (recommended == null) View.GONE else View.VISIBLE
+        bestLabel.say(str(R.string.channel_best))
         takenLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.TAKEN }) View.VISIBLE else View.GONE
         badLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.BAD }) View.VISIBLE else View.GONE
         wayText.say(words)
