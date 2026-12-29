@@ -38,7 +38,7 @@ internal class ChannelPage(
     // under them, what the marks on them say, and of the channel chosen what is in its way
     private val lastSweep = LastSweep()
     private val bestLabel = MarkLabel(ctx, Rating.RECOMMENDED, "")
-    private val takenLabel = MarkLabel(ctx, Rating.TAKEN, str(R.string.channel_taken))
+    private val takenLabel = MarkLabel(ctx, Rating.TAKEN, str(R.string.channel_some_interference))
     private val badLabel = MarkLabel(ctx, Rating.BAD, str(R.string.channel_bad))
     private val wayText = label(ctx, "", 12.5f, Skin.TEXT_3).apply {
         maxLines = 1
@@ -171,6 +171,7 @@ internal class ChannelPage(
             beside = state.tunesBeside,
             selectedHdzTargetMhz = selectedHdzTargetMhz,
             candidateChannels = channels(),
+            knownSignals = heard.orEmpty(),
         )
         if (recommendation != null) previousRecommendation = recommendation
         for (tile in tiles) {
