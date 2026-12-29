@@ -128,6 +128,11 @@ sealed interface InTheWay {
             return channels.asSequence()
                 .filter { on(it.mhz, hdzero, beside, heard.orEmpty()) == null }
                 .filterNot { hasPilot(it, hdzero, pilots) }
+                .filter { ch ->
+                    val lo = ch.mhz - half
+                    val hi = ch.mhz + half
+                    spans.none { it.lo < hi && it.hi > lo }
+                }
                 .maxByOrNull { ch ->
                     val lo = ch.mhz - half
                     val hi = ch.mhz + half
