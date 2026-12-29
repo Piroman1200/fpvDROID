@@ -156,7 +156,7 @@ internal class ChannelPage(
             previousRecommendationHdzero = s.hdzero
         }
         // Never publish a winner while the scan is still collecting pilots.
-        val recommendation = if (!s.recommendBestChannel || state.scanning) null else ChannelRecommendation.best(
+        val recommendation = if (!s.recommendBestChannel || !state.radioReady || state.scanning) null else ChannelRecommendation.best(
             spectrum = spectrum,
             hdzero = s.hdzero,
             scanPilots = pilots,
