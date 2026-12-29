@@ -19,7 +19,7 @@ import kotlin.math.sin
 
 /**
  * How good a channel is to use ([Rating]), [size] px across in the middle of [cx], [cy]: a star on the best, a dot on one
- * that Wi-Fi or digital video is on, nothing on the others. [onLight]: this much of the way to a white ground under it (0..1).
+ * that Wi-Fi or digital video is on, a cross on a scan-found video transmitter, nothing on the others. [onLight]: this much of the way to a white ground under it (0..1).
  */
 fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size: Float, onLight: Float = 0f) {
     paint.style = Paint.Style.FILL
@@ -40,6 +40,15 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
         Rating.TAKEN -> {
             paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
             c.drawCircle(cx, cy, size * 0.36f, paint)
+        }
+        Rating.BAD -> {
+            paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = size * 0.2f
+            paint.strokeCap = Paint.Cap.ROUND
+            val arm = size * 0.32f
+            c.drawLine(cx - arm, cy - arm, cx + arm, cy + arm, paint)
+            c.drawLine(cx + arm, cy - arm, cx - arm, cy + arm, paint)
         }
         Rating.FAIR -> {}
     }
@@ -131,6 +140,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
         val mark = when (rating) {
             Rating.BEST -> R.string.channel_best
             Rating.TAKEN -> R.string.channel_taken
+            Rating.BAD -> R.string.channel_bad
             Rating.FAIR -> null
         }
         contentDescription = if (name == null || mark == null) name
