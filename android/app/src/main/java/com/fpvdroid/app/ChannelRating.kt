@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Channel tile severity: FAIR means no known interference; TAKEN is an orange dot for lesser interference (idle Wi-Fi,
+ * Channel tile rating: BEST is the unchanged legacy green star when no interference is known; TAKEN is an orange dot for lesser interference (idle Wi-Fi,
  * adapter blind spot or clock line); BAD is a red cross for an active transmitter overlapping the channel.
  */
 enum class Rating { BEST, FAIR, TAKEN, BAD, RECOMMENDED }
