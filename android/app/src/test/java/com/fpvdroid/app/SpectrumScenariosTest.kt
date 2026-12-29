@@ -373,21 +373,22 @@ class SpectrumScenariosTest : AppHarness() {
     /** A completed sweep supplies one recommendation; scan/adapter state alone does not invent a BEST tile. */
     @Test
     fun theChannelTabMarksSweepEvidenceAndExpiresItAtTheRightTimes() {
+        savedSettings().recommendationRegion = RecommendationRegion.ALL
         running()
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R1"))
         assertEquals(Rating.BEST, tile("R3").rating)
-        assertEquals(Rating.BEST, tile("R8").rating)   // the adapter's own clock
+        assertEquals(Rating.TAKEN, tile("R8").rating)   // the adapter's own clock
         assertTrue(says(str(R.string.channel_sweep_hint)))
-        assertFalse(says(str(R.string.channel_taken)))
+        assertTrue(says(str(R.string.channel_some_interference)))
         // At 20 MS/s the receiver's blind spot is still described, but no BEST is claimed without a sweep.
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.R20.ordinal, SampleRate.entries.size)
         showTab(R.string.tab_channel)
         click(tile("R5"))
         advance(300)
-        assertEquals(listOf(Rating.BEST, Rating.BEST), listOf("R1", "R5").map { tile(it).rating })
+        assertEquals(listOf(Rating.BEST, Rating.TAKEN), listOf("R1", "R5").map { tile(it).rating })
         assertTrue(says("R5: the receiver's blind spot is inside the picture"))
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.AUTO.ordinal, SampleRate.entries.size)
@@ -422,7 +423,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertFalse(says(str(R.string.channel_sweep_hint)))
         // Old interference marks remain for ten minutes, while recommendation evidence expires after thirty seconds.
         advance(LastSweep.RECOMMENDATION_KEEP_MS)
-        assertEquals("R3", raceband(Rating.TAKEN))
+        assertEquals("R3", raceband(Rating.BAD))
         assertEquals("", recommendedRaceband())
         advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
         assertEquals("", raceband(Rating.TAKEN))
@@ -558,6 +559,7 @@ class SpectrumScenariosTest : AppHarness() {
      */
     @Test
     fun wifiNetworksAreNamedButNotTuned() {
+        savedSettings().recommendationRegion = RecommendationRegion.ALL
         running()
         fake.carriers += Carrier(5769.2, 12.0, 31f)   // R4
         fake.carriers += Carrier(5745.3, 17.5, 20f, SignalKind.WIFI)   // the network on 149, in use: on the air, on A7's frequency
