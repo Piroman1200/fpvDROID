@@ -454,7 +454,6 @@ private:
   // The scan's last part: what it tries, one a step (empty until the plan is done, and when nothing is worth a try), and
   // the steps the plan took (the progress counts on from there; 0 until then).
   std::vector<ScanTry> _tries;
-  size_t _steps_before = 0;
   // test
   int _test_rate = 1;          // as stream_test() was asked (under _m)
   StreamTest _test;            // its count so far (under _m) ...
