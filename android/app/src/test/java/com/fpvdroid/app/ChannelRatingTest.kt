@@ -43,13 +43,22 @@ class ChannelRatingTest {
 
     @Test
     fun `somebody else's signal takes the channels it reaches into`() {
-        assertEquals(Rating.TAKEN, rate(5732, false, wifi))   // R3 reaches into it
+        assertEquals(Rating.BAD, rate(5732, false, wifi))   // R3 reaches into it
         assertEquals(Rating.FAIR, rate(5695, false, wifi))
         assertEquals(Rating.FAIR, rate(5769, false, wifi))    // R4: 14 MHz from its edge
-        assertEquals(Rating.FAIR, rate(5732, false, idle))
+        assertEquals(Rating.TAKEN, rate(5732, false, idle))
         assertEquals(InTheWay.OnAir(wifi), InTheWay.on(5732, false, true, listOf(idle, wifi)))   // the one in use counts
-        assertEquals(Rating.TAKEN, rate(5880, false, hdz))
-        assertEquals(Rating.TAKEN, rate(5740, true, wifi))
+        assertEquals(Rating.BAD, rate(5880, false, hdz))
+        assertEquals(Rating.BAD, rate(5740, true, wifi))
+    }
+
+    @Test
+    fun `orange dot means lesser interference and red cross means active overlap`() {
+        assertEquals(Rating.FAIR, rate(5695, false))
+        assertEquals(Rating.TAKEN, rate(5732, false, idle))
+        assertEquals(Rating.BAD, rate(5732, false, wifi))
+        val clock = InTheWay.on(5917, false, true, emptyList())
+        assertEquals(Rating.TAKEN, InTheWay.rating(clock))
     }
 
     @Test
@@ -57,7 +66,7 @@ class ChannelRatingTest {
         assertEquals(Rating.FAIR, rate(5880, true, hdz))
         val onF1 = Signal(5727.0, 5754.5, SignalKind.HDZERO, "HDZero")   // its middle 0.75 MHz out, as measured
         val narrow = Signal(5731.5, 5748.5, SignalKind.HDZERO_NARROW, "HDZero narrow")
-        val taken = { on: Signal -> HdzBand.RACEBAND.channels.filter { rate(it.mhz, true, on) == Rating.TAKEN }.joinToString(" ") { it.name } }
+        val taken = { on: Signal -> HdzBand.RACEBAND.channels.filter { rate(it.mhz, true, on) == Rating.BAD }.joinToString(" ") { it.name } }
         assertEquals("R3 F2", taken(onF1))
         assertEquals("R3 F2", taken(narrow))
         assertEquals(Rating.FAIR, rate(5740, true, onF1))
