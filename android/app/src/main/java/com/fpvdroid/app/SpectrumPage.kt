@@ -143,6 +143,7 @@ internal class SpectrumPage(
 
     fun render(st: MenuState) {
         state = st
+        bands.sync(s.spectrumSystem, s.recommendationRegion)
         val sp = st.spectrum
         graph.spectrum = sp
         graph.emptyText = when {
