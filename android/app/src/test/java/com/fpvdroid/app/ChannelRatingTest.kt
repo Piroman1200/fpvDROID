@@ -44,8 +44,8 @@ class ChannelRatingTest {
     @Test
     fun `somebody else's signal takes the channels it reaches into`() {
         assertEquals(Rating.TAKEN, rate(5732, false, wifi))   // R3 reaches into it
-        assertEquals(Rating.BEST, rate(5695, false, wifi))
-        assertEquals(Rating.BEST, rate(5769, false, wifi))    // R4: 14 MHz from its edge
+        assertEquals(Rating.FAIR, rate(5695, false, wifi))
+        assertEquals(Rating.FAIR, rate(5769, false, wifi))    // R4: 14 MHz from its edge
         assertEquals(Rating.FAIR, rate(5732, false, idle))
         assertEquals(InTheWay.OnAir(wifi), InTheWay.on(5732, false, true, listOf(idle, wifi)))   // the one in use counts
         assertEquals(Rating.TAKEN, rate(5880, false, hdz))
@@ -54,18 +54,18 @@ class ChannelRatingTest {
 
     @Test
     fun `HDZero is looked for on its own channel, and in the way on those next to it`() {
-        assertEquals(Rating.BEST, rate(5880, true, hdz))
+        assertEquals(Rating.FAIR, rate(5880, true, hdz))
         val onF1 = Signal(5727.0, 5754.5, SignalKind.HDZERO, "HDZero")   // its middle 0.75 MHz out, as measured
         val narrow = Signal(5731.5, 5748.5, SignalKind.HDZERO_NARROW, "HDZero narrow")
         val taken = { on: Signal -> HdzBand.RACEBAND.channels.filter { rate(it.mhz, true, on) == Rating.TAKEN }.joinToString(" ") { it.name } }
         assertEquals("R3 F2", taken(onF1))
         assertEquals("R3 F2", taken(narrow))
-        assertEquals(Rating.BEST, rate(5740, true, onF1))
+        assertEquals(Rating.FAIR, rate(5740, true, onF1))
         assertEquals("R3 F1 F2", taken(wifi))   // anybody else's is in the way on all it reaches into
     }
 
     @Test
-    fun `a sweep counts once it has been over the band, and for ten minutes`() {
+    fun `a sweep counts once it has been over the band, and for thirty seconds`() {
         val last = LastSweep()
         fun sweep(at: Double, sweeps: Int, vararg on: Signal) =
             Spectrum(5635.0, 1.0, FloatArray(320), emptyList(), atMhz = at, sweeps = sweeps, signals = on.toList())
