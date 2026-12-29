@@ -236,6 +236,17 @@ class ChannelTile(ctx: Context) : View(ctx) {
         drawBars(c, paint, barsRight, barsBottom, dp(3.2f), bars,
             Skin.ACCENT, Skin.FILL_STRONG)
 
+        // A diagonal strike makes regional unavailability unmistakable, even over a video snapshot.
+        if (!selectable) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2f)
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = Color.argb(190, 185, 190, 198)
+            c.drawLine(box.left + dp(9f), box.bottom - dp(9f),
+                box.right - dp(9f), box.top + dp(9f), paint)
+            paint.strokeCap = Paint.Cap.BUTT
+        }
+
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = if (recommended) dp(2.5f) else dp(1f)
         paint.color = if (!selectable) Skin.mix(Skin.STROKE, Color.BLACK, 0.62f) else if (recommended) Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, if (bitmap != null) 0.25f else 0f)
