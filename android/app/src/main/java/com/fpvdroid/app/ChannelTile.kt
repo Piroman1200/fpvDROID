@@ -42,7 +42,7 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
             c.drawCircle(cx, cy, size * 0.36f, paint)
         }
         Rating.BAD -> {
-            paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
+            paint.color = Skin.ERROR
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = size * 0.2f
             paint.strokeCap = Paint.Cap.ROUND
