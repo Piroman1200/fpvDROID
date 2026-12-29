@@ -143,10 +143,12 @@ internal class ChannelPage(
     private fun showMarks() {
         val heard = lastSweep.over(channels(), SystemClock.elapsedRealtime())
         var words = if (heard == null) str(R.string.channel_sweep_hint) else ""
+        val clearest = InTheWay.clearest(channels(), s.hdzero, state.tunesBeside, heard)
         for (tile in tiles) {
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
             tile.rating = InTheWay.rating(way)
+            tile.recommended = ch == clearest
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
         }
         bestLabel.say(str(if (heard == null) R.string.channel_best_adapter else R.string.channel_best))
