@@ -31,7 +31,7 @@ internal data class ChannelRecommendation(
     val scoreDb: Double,
 ) {
     companion object {
-        private const val ANALOG_WIDTH_MHZ = 20.0
+        private const val ANALOG_WIDTH_MHZ = 14.0
         private const val HDZERO_WIDTH_MHZ = 27.0
         private const val GUARD_MHZ = 5.0
         private const val SCORE_EQUIVALENCE_DB = 2.0
