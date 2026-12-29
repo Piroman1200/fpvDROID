@@ -369,30 +369,30 @@ class SpectrumScenariosTest : AppHarness() {
     /** The channels of Raceband that have [mark] on the Channel tab. */
     private fun raceband(mark: Rating) = Channels.of('R').map { it.name }.filter { tile(it).rating == mark }.joinToString(" ")
 
-    /** What a sweep finds is marked on the Channel tab's tiles afterwards, and said of the channel picked; not for good. */
+    /** A completed sweep supplies one recommendation; scan/adapter state alone does not invent a BEST tile. */
     @Test
-    fun theChannelTabMarksWhatTheSweepFound() {
+    fun theChannelTabMarksSweepEvidenceAndExpiresItAtTheRightTimes() {
         running()
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R1"))
-        assertEquals(Rating.BEST, tile("R3").rating)
+        assertEquals(Rating.FAIR, tile("R3").rating)
         assertEquals(Rating.FAIR, tile("R8").rating)   // the adapter's own clock
-        assertTrue(says(str(R.string.channel_best_adapter)) && says(str(R.string.channel_sweep_hint)))
+        assertTrue(says(str(R.string.channel_sweep_hint)))
         assertFalse(says(str(R.string.channel_taken)))
-        // at 20 MS/s the radio is on the channel, and its blind spot in the picture
+        // At 20 MS/s the receiver's blind spot is still described, but no BEST is claimed without a sweep.
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.R20.ordinal, SampleRate.entries.size)
         showTab(R.string.tab_channel)
         click(tile("R5"))
         advance(300)
-        assertEquals(listOf(Rating.BEST, Rating.FAIR), listOf("R1", "R5").map { tile(it).rating })
+        assertEquals(listOf(Rating.FAIR, Rating.FAIR), listOf("R1", "R5").map { tile(it).rating })
         assertTrue(says("R5: the receiver's blind spot is inside the picture"))
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.AUTO.ordinal, SampleRate.entries.size)
         showTab(R.string.tab_channel)
         advance(300)
-        assertEquals(Rating.BEST, tile("R5").rating)
+        assertEquals(Rating.FAIR, tile("R5").rating)
 
         fake.signals += Signal(5735.0, 5755.0, SignalKind.WIFI, "Wi-Fi 149")
         showTab(R.string.tab_spectrum)
@@ -403,61 +403,61 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         assertEquals(Rating.TAKEN, tile("R3").rating)
         assertEquals("R3, 5732 megahertz, Wi-Fi or digital video", tile("R3").contentDescription)
-        assertEquals("R4, 5769 megahertz, Best", tile("R4").contentDescription)
-        assertTrue(says(str(R.string.channel_best)) && says(str(R.string.channel_taken)))
+        assertTrue(views(menu).any { it is TextView && it.isShown && it.text.toString().startsWith("Best: ") })
+        assertTrue(says(str(R.string.channel_taken)))
         assertFalse(says(str(R.string.channel_sweep_hint)))
         click(tile("R3"))
         assertTrue(says("R3: Wi-Fi 149 is in use there"))
         click(tile("R8"))
         assertTrue(says("R8: close to the adapter's own clock signal at 5920 MHz"))
         pickBand('L')      // which that sweep was not over
-        assertTrue(says(str(R.string.channel_best_adapter)) && says(str(R.string.channel_sweep_hint)))
+        assertTrue(says(str(R.string.channel_sweep_hint)))
         pickBand('R')
-        // a look at the Spectrum tab that is over before its sweep has been over the band changes nothing
         showTab(R.string.tab_spectrum)
         advance(300)
         showTab(R.string.tab_channel)
         advance(300)
         assertEquals("R3", raceband(Rating.TAKEN))
         assertFalse(says(str(R.string.channel_sweep_hint)))
-        advance(LastSweep.KEEP_MS)
+        // Old interference marks remain for ten minutes, while recommendation evidence expires after thirty seconds.
+        advance(LastSweep.RECOMMENDATION_KEEP_MS)
+        assertEquals("R3", raceband(Rating.TAKEN))
+        assertEquals("", raceband(Rating.BEST))
+        advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
         assertEquals("", raceband(Rating.TAKEN))
-        assertEquals(Rating.BEST, tile("R3").rating)
+        assertEquals(Rating.FAIR, tile("R3").rating)
     }
 
     /**
-     * On a USB 2 link, and where 40 MS/s has not held, the radio is on the channel whatever it does meanwhile: the marks
-     * are for that in a watch, in a scan and after one.
+     * Adapter availability, USB speed and scan progress do not create a recommendation without a completed spectrum
+     * sweep. The radio can still be described independently of the recommendation.
      */
     @Test
-    fun theMarksGoByWhereTheRadioWouldTuneNotByAWatch() {
+    fun noSweepMeansNoBestChannelDuringWatchScanOrAdapterReconnect() {
         fake.superspeed = false
         running()
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R5"))
-        fun holds(stars: String) {
+        fun hasNoBest() {
             advance(300)
-            assertEquals(stars, raceband(Rating.BEST))
-            assertEquals(stars == "R1 R3", says("R5: the receiver's blind spot is inside the picture"))
+            assertEquals("", raceband(Rating.BEST))
         }
-        holds("R1 R3")
+        hasNoBest()
         click(pill(R.string.scan))
         assertEquals("scan", fake.mode)
-        holds("R1 R3")
+        hasNoBest()
         fake.finishScan(emptyList())
-        holds("R1 R3")
-        // the adapter out, there is only the settings to go by; in again, on USB 3
+        hasNoBest()
         unplug(usb.deviceList.values.single())
-        holds("R1 R2 R3 R4 R5")
+        hasNoBest()
         fake.superspeed = true
         plug(adapter())
         settle()
-        holds("R1 R2 R3 R4 R5")
+        hasNoBest()
         fake.fallback = true
-        holds("R1 R3")
+        hasNoBest()
         assertEquals("manual discovery remains active until a channel is selected", "scan", fake.mode)
-        holds("R1 R3")
     }
 
     // ------------------------------------------------------------------------------------------ told apart by the radio
