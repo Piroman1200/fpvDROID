@@ -136,7 +136,7 @@ internal class ChannelPage(
             val ch = list.getOrNull(i)
             tile.channel = ch
             tile.selectable = ch?.let { ChannelRecommendation.allowed(it, s.hdzero, s.recommendationRegion) } ?: false
-            tile.chosen = ch?.mhz == s.channelMhz
+            tile.chosen = tile.selectable && ch?.mhz == s.channelMhz
             tile.bars = ch?.let { barsOn(it) } ?: 0
             tile.snapshot = ch?.let { snapshotOn(it) }
         }
