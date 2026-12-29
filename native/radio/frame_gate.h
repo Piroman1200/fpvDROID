@@ -41,6 +41,8 @@ public:
   void set_enabled(bool on) { _on = on; }
   // A radio opened anew: nothing waiting to be hidden, the count from 0.
   void reset();
+  // A new decoder: nothing of the old stream is left to hide, the count stays. Only while no decoder runs.
+  void new_stream();
   uint64_t hidden() const { return _hidden; }
 
 private:
