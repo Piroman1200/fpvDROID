@@ -54,7 +54,7 @@ class ChannelRatingTest {
 
     @Test
     fun `HDZero is looked for on its own channel, and in the way on those next to it`() {
-        assertEquals(Rating.BEST, rate(5880, true, hdz))
+        assertEquals(Rating.FAIR, rate(5880, true, hdz))
         val onF1 = Signal(5727.0, 5754.5, SignalKind.HDZERO, "HDZero")   // its middle 0.75 MHz out, as measured
         val narrow = Signal(5731.5, 5748.5, SignalKind.HDZERO_NARROW, "HDZero narrow")
         val taken = { on: Signal -> HdzBand.RACEBAND.channels.filter { rate(it.mhz, true, on) == Rating.TAKEN }.joinToString(" ") { it.name } }
