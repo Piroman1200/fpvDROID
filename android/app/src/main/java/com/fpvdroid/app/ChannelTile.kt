@@ -201,6 +201,14 @@ class ChannelTile(ctx: Context) : View(ctx) {
         drawBars(c, paint, barsRight, barsBottom, dp(3.2f), bars,
             Skin.ACCENT, Skin.FILL_STRONG)
 
+        // Every unobstructed channel is a valid recommendation; distinguish these candidates from
+        // the currently tuned tile (whose normal selection edge remains visible underneath).
+        if (rating == Rating.BEST) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2f)
+            paint.color = Skin.ACCENT
+            c.drawRoundRect(box, r, r, paint)
+        }
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1f)
         paint.color = Skin.mix(Skin.STROKE, Color.TRANSPARENT, sel)
