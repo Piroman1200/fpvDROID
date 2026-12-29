@@ -250,7 +250,11 @@ internal class ChannelPage(
                 else Channels.nearest(f.mhz, s.band, Channels.SAME_CHANNEL_MHZ)
             val name = ch?.name ?: "${f.mhz.roundToInt()}"
             val chip = FoundChip(ctx, if (f.hdz) "HDZ $name" else name, barsFor(f.snrDb).coerceAtLeast(1))
+            val selectable = ChannelRecommendation.allowedFrequency(f.mhz, f.hdz, s.recommendationRegion)
+            chip.isEnabled = selectable
+            chip.alpha = if (selectable) 1f else 0.42f
             chip.setOnClickListener {
+                if (!ChannelRecommendation.allowedFrequency(f.mhz, f.hdz, s.recommendationRegion)) return@setOnClickListener
                 s.choose(ch, f.mhz, f.hdz)
                 syncChannel()
                 on.onTune()
