@@ -176,8 +176,9 @@ internal class ChannelPage(
             val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedHdzTargetMhz)
             tile.rating = when {
                 pilot -> Rating.BAD
+                way is InTheWay.OnAir && way.signal.active -> Rating.BAD
                 recommendation?.channel == ch -> Rating.BEST
-                way is InTheWay.OnAir && way.signal.active -> Rating.TAKEN
+                way != null -> Rating.TAKEN
                 else -> Rating.FAIR
             }
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
