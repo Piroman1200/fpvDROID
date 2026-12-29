@@ -51,6 +51,7 @@ internal data class ChannelRecommendation(
             region: RecommendationRegion = RecommendationRegion.deviceDefault(),
             beside: Boolean = true,
             selectedHdzTargetMhz: Int? = null,
+            candidateChannels: List<Channel>? = null,
         ): ChannelRecommendation? {
             if ((spectrum == null || spectrum.empty || spectrum.sweeps <= 0) && scanPilots.isEmpty()) return null
             if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
@@ -61,7 +62,7 @@ internal data class ChannelRecommendation(
                 Pilot(f.mhz, if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ,
                     selectedTargetChannel(f.mhz, selectedHdzTargetMhz))
             })
-            val channels = if (hdzero) HdzBand.entries.flatMap { it.channels }
+            val channels = candidateChannels ?: if (hdzero) HdzBand.entries.flatMap { it.channels }
                 else Channels.bands.flatMap { Channels.of(it.first) }
             // Exempt only the exact HDZero pilot currently being followed, never every transmitter
             // that happens to map to the same nominal channel.
