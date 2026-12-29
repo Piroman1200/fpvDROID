@@ -384,6 +384,17 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
     private val box = RectF()
     private var thumb = selected.toFloat()   // where the thumb is drawn, in segments
     private var anim: ValueAnimator? = null
+    private val available = BooleanArray(labels.size) { true }
+
+    /** Disable and visually dim a segment without changing the current selection. */
+    fun setAvailable(index: Int, enabled: Boolean) {
+        if (index !in available.indices || available[index] == enabled) return
+        available[index] = enabled
+        invalidate()
+    }
+
+    private fun nextAvailable(from: Int): Int? =
+        (1..labels.size).asSequence().map { (from + it) % labels.size }.firstOrNull { available[it] }
 
     var selected = selected
         private set
@@ -418,7 +429,8 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
     override fun performClick(): Boolean {
         super.performClick()
         if (pressed < 0) {
-            select((selected + 1) % labels.size)
+            val next = nextAvailable(selected) ?: return true
+            select(next)
             onSelect(selected)
         }
         return true
@@ -442,8 +454,14 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
         c.drawRoundRect(box, (h - 2 * pad) / 2, (h - 2 * pad) / 2, paint)
         val base = h / 2 - (text.descent() + text.ascent()) / 2
         for (i in labels.indices) {
-            text.color = Skin.mix(Skin.TEXT_2, Skin.ON_LIGHT, 1f - abs(thumb - i))
+            text.color = if (available[i]) Skin.mix(Skin.TEXT_2, Skin.ON_LIGHT, 1f - abs(thumb - i))
+                else Skin.mix(Skin.FILL_STRONG, Skin.TEXT_3, 0.45f)
             c.drawText(labels[i], pad + (i + 0.5f) * seg, base, text)
+            if (!available[i]) {
+                paint.color = Color.argb(95, 0, 0, 0)
+                box.set(pad + i * seg, pad, pad + (i + 1) * seg, h - pad)
+                c.drawRoundRect(box, (h - 2 * pad) / 2, (h - 2 * pad) / 2, paint)
+            }
         }
     }
 
@@ -461,7 +479,7 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
             MotionEvent.ACTION_UP -> {
                 // the choice is the segment the finger went down on, if it is still there: sliding off cancels
                 val i = segmentAt(e)
-                if (i >= 0 && i == pressed) {
+                if (i >= 0 && i == pressed && available[i]) {
                     if (i != selected) {
                         select(i)
                         onSelect(i)
