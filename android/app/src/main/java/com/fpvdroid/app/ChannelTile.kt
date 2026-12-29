@@ -107,7 +107,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
     var rating = Rating.FAIR
         set(v) { if (field != v) { field = v; describe(); invalidate() } }
     var recommended = false
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) { if (field != v) { field = v; describe(); invalidate() } }
     var selectable = true
         set(v) {
             if (field != v) {
@@ -151,18 +151,26 @@ class ChannelTile(ctx: Context) : View(ctx) {
         updateLabelTextSizes()
     }
 
-    /** For a screen reader: "R4, 5769 megahertz", and what the mark says. */
+    /** For a screen reader: channel, interference status, independent recommendation, and regional availability. */
     private fun describe() {
         val name = channel?.let { context.getString(R.string.a11y_channel, it.name, it.mhz) }
+        if (name == null) {
+            contentDescription = null
+            return
+        }
+        val details = ArrayList<String>(3)
         val mark = when (rating) {
             Rating.BEST -> R.string.channel_best
-            Rating.RECOMMENDED -> R.string.channel_best
-            Rating.TAKEN -> R.string.channel_taken
+            Rating.RECOMMENDED -> null
+            Rating.TAKEN -> R.string.channel_some_interference
             Rating.BAD -> R.string.channel_bad
             Rating.FAIR -> null
         }
-        contentDescription = if (name == null || mark == null) name
-            else context.getString(R.string.a11y_noted, name, context.getString(mark))
+        mark?.let { details += context.getString(it) }
+        if (recommended) details += context.getString(R.string.channel_recommended)
+        if (!selectable) details += context.getString(R.string.channel_region_unavailable)
+        contentDescription = if (details.isEmpty()) name
+            else context.getString(R.string.a11y_noted, name, details.joinToString(", "))
     }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(dpi(120f), w), resolveSize(dpi(60f), h))
