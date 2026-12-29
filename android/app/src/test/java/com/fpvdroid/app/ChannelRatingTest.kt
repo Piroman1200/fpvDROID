@@ -76,9 +76,9 @@ class ChannelRatingTest {
         last.note(sweep(5700.0, 1, wifi), 20_000)
         assertEquals(listOf(wifi), last.over(raceband, 20_000))
         assertNull(last.over(Channels.of('L'), 20_000))    // the low band was not swept
-        last.note(sweep(0.0, 0), 400_000)          // the same shown again later
-        last.note(sweep(5700.0, 0), 500_000)       // a new one, left before it had been over the band
-        assertEquals(listOf(wifi), last.over(raceband, 500_000))
+        last.note(sweep(0.0, 0), 21_000)          // the same shown again later
+        last.note(sweep(5700.0, 0), 22_000)       // a new one, left before it had been over the band
+        assertEquals(listOf(wifi), last.over(raceband, 22_000))
         assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.KEEP_MS - 1))
         assertNull(last.over(raceband, 20_000 + LastSweep.KEEP_MS))
     }
