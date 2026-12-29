@@ -40,7 +40,7 @@ internal data class ChannelRecommendation(
         private const val IMD_PENALTY_DB = 18.0
         private const val OCCUPIED_PENALTY_DB = 30.0
 
-        private data class Pilot(val centre: Double, val width: Double, val hdzTarget: Int? = null) {
+        private data class Pilot(val centre: Double, val width: Double, val selectedTargetChannelMhz: Int? = null) {
             val lo get() = centre - width / 2.0
             val hi get() = centre + width / 2.0
         }
@@ -52,19 +52,22 @@ internal data class ChannelRecommendation(
             previous: ChannelRecommendation? = null,
             region: RecommendationRegion = RecommendationRegion.deviceDefault(),
             beside: Boolean = true,
+            selectedHdzTargetMhz: Int? = null,
         ): ChannelRecommendation? {
             if ((spectrum == null || spectrum.empty || spectrum.sweeps <= 0) && scanPilots.isEmpty()) return null
             if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
 
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
-            val pilots = (spectrum?.let { pilots(it, scanPilots) } ?: scanPilots.map { f ->
+            val pilots = (spectrum?.let { pilots(it, scanPilots, selectedHdzTargetMhz) } ?: scanPilots.map { f ->
                 Pilot(f.mhz, if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ,
-                    if (f.hdz) HdzBand.channelAt(f.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz else null)
+                    selectedTargetChannel(f.mhz, selectedHdzTargetMhz))
             })
             val channels = if (hdzero) HdzBand.entries.flatMap { it.channels }
                 else Channels.bands.flatMap { Channels.of(it.first) }
+            // Exempt only the exact HDZero pilot currently being followed, never every transmitter
+            // that happens to map to the same nominal channel.
             fun pilotsOtherThanTarget(channel: Channel) =
-                pilots.filterNot { hdzero && it.hdzTarget == channel.mhz }
+                pilots.filterNot { hdzero && it.selectedTargetChannelMhz == channel.mhz }
             val ranked = channels.mapNotNull { channel ->
                 val candidatePilots = pilotsOtherThanTarget(channel)
                 val centre = channel.mhz.toDouble()
@@ -185,11 +188,12 @@ internal data class ChannelRecommendation(
             return noiseDb + penalty.coerceAtMost(MAX_INTERFERENCE_DB)
         }
 
-        private fun pilots(spectrum: Spectrum, found: List<Found>): List<Pilot> {
+        private fun pilots(spectrum: Spectrum, found: List<Found>, selectedHdzTargetMhz: Int? = null): List<Pilot> {
             val detected = spectrum.signals.filter { it.active && it.kind != SignalKind.WIFI && it.hiMhz > it.loMhz }
                 .map { signal ->
-                    Pilot((signal.loMhz + signal.hiMhz) / 2.0, signal.hiMhz - signal.loMhz,
-                        if (signal.kind.hdzero) HdzBand.channelOf(signal)?.mhz else null)
+                    val centre = (signal.loMhz + signal.hiMhz) / 2.0
+                    Pilot(centre, signal.hiMhz - signal.loMhz,
+                        if (signal.kind.hdzero) selectedTargetChannel(centre, selectedHdzTargetMhz) else null)
                 }
             val carrierPilots = spectrum.carriers.mapNotNull { c ->
                 if (c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
@@ -199,13 +203,20 @@ internal data class ChannelRecommendation(
                         overlapFraction(c.mhz - w / 2.0, c.mhz + w / 2.0, s.loMhz, s.hiMhz) > 0.5
                 }
                 if (represented) null else Pilot(c.mhz, w,
-                    if (c.kind?.hdzero == true) HdzBand.channelAt(c.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz else null)
+                    if (c.kind?.hdzero == true) selectedTargetChannel(c.mhz, selectedHdzTargetMhz) else null)
             }
             val scan = found.map { f ->
                 val w = if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
-                Pilot(f.mhz, w, if (f.hdz) HdzBand.channelAt(f.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz else null)
+                Pilot(f.mhz, w, if (f.hdz) selectedTargetChannel(f.mhz, selectedHdzTargetMhz) else null)
             }
-            return (detected + carrierPilots + scan).distinctBy { Triple(it.centre, it.width, it.hdzTarget) }
+            return (detected + carrierPilots + scan).distinctBy { Triple(it.centre, it.width, it.selectedTargetChannelMhz) }
+        }
+
+        /** Associate only a frequency-matched HDZero detection with the selected tuning target. */
+        private fun selectedTargetChannel(centreMhz: Double, selectedTargetMhz: Int?): Int? {
+            if (selectedTargetMhz == null || kotlin.math.abs(centreMhz - selectedTargetMhz) > 1.0) return null
+            return HdzBand.channelAt(centreMhz, Channels.SAME_CHANNEL_MHZ)?.mhz
+                ?.takeIf { it == selectedTargetMhz }
         }
 
         private fun completesImd(candidate: Double, width: Double, pilots: List<Pilot>): Boolean {
