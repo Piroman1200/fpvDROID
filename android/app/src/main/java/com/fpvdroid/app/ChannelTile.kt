@@ -114,6 +114,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
                 field = v
                 isEnabled = v
                 alpha = if (v) 1f else 0.42f
+                describe()
                 invalidate()
             }
         }
