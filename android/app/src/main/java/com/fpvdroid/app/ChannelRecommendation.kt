@@ -31,6 +31,14 @@ internal data class ChannelRecommendation(
     val scoreDb: Double?,
 ) {
     companion object {
+        /** Whether the complete occupied channel width lies inside the selected regional allocation. */
+        fun allowed(channel: Channel, hdzero: Boolean, region: RecommendationRegion): Boolean {
+            if (region.minMhz == null || region.maxMhz == null) return true
+            val halfWidth = if (hdzero) 27.0 / 2.0 else 14.0 / 2.0
+            return channel.mhz - halfWidth >= region.minMhz &&
+                channel.mhz + halfWidth <= region.maxMhz
+        }
+
         private const val ANALOG_WIDTH_MHZ = 14.0
         private const val HDZERO_WIDTH_MHZ = 27.0
         private const val GUARD_MHZ = 5.0
