@@ -71,7 +71,7 @@ internal class SpectrumPage(
     fun sync() {
         val plan = Plans.of(s)
         system.select(s.spectrumSystem.ordinal)
-        bands.sync(s.spectrumSystem)
+        bands.sync(s.spectrumSystem, s.recommendationRegion)
         dji.select(s.djiModel)
         dji.visibility = if (s.spectrumSystem == ChannelSystem.DJI) View.VISIBLE else View.GONE
         graph.plan = plan
