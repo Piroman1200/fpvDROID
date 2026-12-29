@@ -22,6 +22,8 @@ import kotlin.math.sin
  * that Wi-Fi or digital video is on, nothing on the others. [onLight]: this much of the way to a white ground under it (0..1).
  */
 fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size: Float, onLight: Float = 0f) {
+    val previousStrokeWidth = paint.strokeWidth
+    val previousStrokeCap = paint.strokeCap
     paint.style = Paint.Style.FILL
     when (rating) {
         Rating.BEST -> {
@@ -51,6 +53,10 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
         }
         Rating.FAIR -> {}
     }
+    // Paint is shared with the rest of the tile; the cross must not leak its stroke settings.
+    paint.strokeWidth = previousStrokeWidth
+    paint.strokeCap = previousStrokeCap
+    paint.style = Paint.Style.FILL
 }
 
 /** What a mark on the channels' tiles means ([drawMark]): the mark, and [words] beside it. */
