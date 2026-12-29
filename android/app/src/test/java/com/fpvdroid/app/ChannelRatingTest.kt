@@ -115,4 +115,12 @@ class ChannelRatingTest {
     fun `recommendation waits for actual scan or sweep evidence`() {
         assertNull(InTheWay.recommend(Channels.of('R'), false, true, null, null, emptyList()))
     }
+
+    @Test
+    fun `the scanned HDZero target remains a valid recommendation on its own channel`() {
+        val target = Found(5880.0, "R7", 18f, "HDZero", hdz = true)
+        val chosen = InTheWay.recommend(HdzBand.RACEBAND.channels, true, true, emptyList(), emptyList(), listOf(target))
+        assertEquals(5880, chosen?.mhz)
+        assertTrue(!InTheWay.hasPilot(HdzBand.RACEBAND.channels.first { it.mhz == 5880 }, true, listOf(target)))
+    }
 }
