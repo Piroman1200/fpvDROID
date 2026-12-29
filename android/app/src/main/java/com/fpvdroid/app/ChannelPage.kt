@@ -149,7 +149,9 @@ internal class ChannelPage(
         val carriers = lastSweep.carriersOver(list, now)
         val pilots = state.found
         var words = if (heard == null && carriers == null && pilots.isEmpty()) str(R.string.channel_sweep_hint) else ""
-        val recommended = InTheWay.recommend(list, s.hdzero, state.tunesBeside, heard, carriers, pilots)
+        // Do not publish a winner while the scan is still collecting pilots; its evidence is incomplete.
+        val recommended = if (state.scanning) null
+            else InTheWay.recommend(list, s.hdzero, state.tunesBeside, heard, carriers, pilots)
         for (tile in tiles) {
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
