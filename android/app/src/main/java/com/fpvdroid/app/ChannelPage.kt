@@ -149,7 +149,10 @@ internal class ChannelPage(
         val heard = lastSweep.over(channels(), now)
         val spectrum = lastSweep.snapshot(now)
         val pilots = state.found
-        var words = if (spectrum == null && pilots.isEmpty()) str(R.string.channel_sweep_hint) else ""
+        // Scan pilots alone do not classify Wi-Fi/digital occupancy; keep the sweep reminder until
+        // a fresh sweep actually covers this band's channels (an empty result is still valid evidence).
+        var words = if (heard == null) str(R.string.channel_sweep_hint) else ""
+        val selectedHdzTargetMhz = state.scanAnchorMhz.takeIf { s.hdzero && it > 0 }
 
         if (previousRecommendationHdzero != s.hdzero) {
             previousRecommendation = null
@@ -163,12 +166,13 @@ internal class ChannelPage(
             previous = previousRecommendation,
             region = s.recommendationRegion,
             beside = state.tunesBeside,
+            selectedHdzTargetMhz = selectedHdzTargetMhz,
         )
         if (recommendation != null) previousRecommendation = recommendation
         for (tile in tiles) {
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
-            val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots)
+            val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedHdzTargetMhz)
             tile.rating = when {
                 pilot -> Rating.BAD
                 recommendation?.channel == ch -> Rating.BEST
