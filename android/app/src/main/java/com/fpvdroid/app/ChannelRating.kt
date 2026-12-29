@@ -97,7 +97,7 @@ sealed interface InTheWay {
         }
 
         fun rating(inTheWay: InTheWay?): Rating = when {
-            inTheWay == null -> Rating.FAIR
+            inTheWay == null -> Rating.BEST
             inTheWay is OnAir && inTheWay.signal.active -> Rating.BAD
             else -> Rating.TAKEN
         }
