@@ -92,4 +92,27 @@ class ChannelRatingTest {
         }
         for (b in HdzBand.entries) assertTrue(b.channels.all { it.mhz > b.plan.span.first && it.mhz < b.plan.span.second })
     }
+
+    @Test
+    fun `recommendation combines scan pilots and measured spectrum carriers`() {
+        val channels = listOf(Channel('X', 1, 5705), Channel('X', 2, 5755), Channel('X', 3, 5805))
+        val pilot = Found(5770.0, "analog", 20f, "PAL")
+        val chosen = InTheWay.recommend(channels, false, true, emptyList(), emptyList(), listOf(pilot))
+        assertEquals(channels[0], chosen)
+        assertTrue(InTheWay.hasPilot(channels[1], false, listOf(pilot)))
+        assertTrue(!InTheWay.hasPilot(channels[0], false, listOf(pilot)))
+    }
+
+    @Test
+    fun `recommendation refuses a channel touched by an unclassified carrier`() {
+        val channels = listOf(Channel('X', 1, 5705), Channel('X', 2, 5755), Channel('X', 3, 5805))
+        val carrier = Carrier(5770.0, 20.0, 15f)
+        val chosen = InTheWay.recommend(channels, false, true, emptyList(), listOf(carrier), emptyList())
+        assertEquals(channels[0], chosen)
+    }
+
+    @Test
+    fun `recommendation waits for actual scan or sweep evidence`() {
+        assertNull(InTheWay.recommend(Channels.of('R'), false, true, null, null, emptyList()))
+    }
 }
