@@ -40,7 +40,7 @@ internal data class ChannelRecommendation(
         private const val IMD_PENALTY_DB = 18.0
         private const val OCCUPIED_PENALTY_DB = 30.0
 
-        private data class Pilot(val centre: Double, val width: Double) {
+        private data class Pilot(val centre: Double, val width: Double, val hdzTarget: Int? = null) {
             val lo get() = centre - width / 2.0
             val hi get() = centre + width / 2.0
         }
