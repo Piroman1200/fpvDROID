@@ -80,10 +80,14 @@ sealed interface InTheWay {
         private fun nearest(mhz: Int, step: Int) = (mhz.toDouble() / step).roundToInt() * step
 
         /** A scan-found analog or HDZero transmitter overlaps this channel's occupied bandwidth. */
-        fun hasPilot(ch: Channel, hdzero: Boolean, pilots: List<Found>): Boolean {
+        fun hasPilot(ch: Channel, hdzero: Boolean, pilots: List<Found>, selectedTargetMhz: Int? = null): Boolean {
             val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
             return pilots.any { pilot ->
-                if (hdzero && pilot.hdz && HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz) false
+                // Only the frequency-matched HDZero transmitter being followed is allowed on its own channel.
+                val selectedTarget = hdzero && pilot.hdz && selectedTargetMhz != null &&
+                    kotlin.math.abs(pilot.mhz - selectedTargetMhz) <= 1.0 &&
+                    HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz
+                if (selectedTarget) false
                 else {
                     val otherHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
                     pilot.mhz + otherHalf > ch.mhz - half && pilot.mhz - otherHalf < ch.mhz + half
