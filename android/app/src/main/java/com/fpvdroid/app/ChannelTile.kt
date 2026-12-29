@@ -144,6 +144,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
         val name = channel?.let { context.getString(R.string.a11y_channel, it.name, it.mhz) }
         val mark = when (rating) {
             Rating.BEST -> R.string.channel_best
+            Rating.RECOMMENDED -> R.string.channel_best
             Rating.TAKEN -> R.string.channel_taken
             Rating.BAD -> R.string.channel_bad
             Rating.FAIR -> null
