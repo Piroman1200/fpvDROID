@@ -28,7 +28,7 @@ enum class RecommendationRegion(val label: Int, val minMhz: Double?, val maxMhz:
 internal data class ChannelRecommendation(
     val channel: Channel,
     val band: Char,
-    val scoreDb: Double,
+    val scoreDb: Double?,
 ) {
     companion object {
         private const val ANALOG_WIDTH_MHZ = 14.0
@@ -90,7 +90,7 @@ internal data class ChannelRecommendation(
                     score(measuredPower!!, centre, width, candidatePilots) ?: return@mapNotNull null
                 } else {
                     if (pilots.isEmpty()) return@mapNotNull null
-                    0.0
+                    null
                 }
                 ChannelRecommendation(channel, channel.band, score)
             }
@@ -111,16 +111,16 @@ internal data class ChannelRecommendation(
             }
 
             val cleanest = ranked.minWithOrNull(
-                compareBy<ChannelRecommendation> { it.scoreDb }
+                compareBy<ChannelRecommendation> { it.scoreDb!! }
                     .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz }
             ) ?: return null
             val preferred = ranked.asSequence()
-                .filter { it.scoreDb <= cleanest.scoreDb + SCORE_EQUIVALENCE_DB }
+                .filter { it.scoreDb!! <= cleanest.scoreDb!! + SCORE_EQUIVALENCE_DB }
                 .sortedWith(
                     compareBy<ChannelRecommendation> {
                         if (region == RecommendationRegion.ALL && it.channel.mhz !in 5658..5917) 1 else 0
                     }.thenByDescending { clearance(it.channel.mhz.toDouble(), width, pilotsOtherThanTarget(it.channel)) }
-                        .thenBy { it.scoreDb }
+                        .thenBy { it.scoreDb!! }
                         .thenBy { bandPriority(it.band) }
                         .thenBy { it.channel.mhz }
                 ).firstOrNull() ?: cleanest
@@ -131,7 +131,7 @@ internal data class ChannelRecommendation(
                 clearance(preferred.channel.mhz.toDouble(), width, pilotsOtherThanTarget(preferred.channel)) -
                 clearance(old.channel.mhz.toDouble(), width, pilotsOtherThanTarget(old.channel)) >= CLEARANCE_SWITCH_MHZ
             return if (old != null && old.channel != preferred.channel && !clearanceGain &&
-                preferred.scoreDb > old.scoreDb - SCORE_EQUIVALENCE_DB) old else preferred
+                preferred.scoreDb!! > old.scoreDb!! - SCORE_EQUIVALENCE_DB) old else preferred
         }
 
         internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? =
