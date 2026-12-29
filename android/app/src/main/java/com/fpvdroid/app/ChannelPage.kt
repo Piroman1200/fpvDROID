@@ -186,7 +186,7 @@ internal class ChannelPage(
             if (st.scanCanStop) R.string.scan_stop else R.string.scan_running
         } else R.string.scan))
         scanText.sayOrGo(when {
-            st.scanning -> str(R.string.scan_progress, st.scanStep, st.scanSteps)
+            st.scanning -> str(R.string.scan_progress, st.scanStep)
             !st.radioReady -> ""
             st.scanFoundNothing -> str(R.string.scan_found_nothing)
             st.found.isEmpty() -> str(R.string.scan_hint)
