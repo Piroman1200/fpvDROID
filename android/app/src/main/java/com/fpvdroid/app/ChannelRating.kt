@@ -162,6 +162,13 @@ class LastSweep {
         return s.signals.takeIf { channels.all { it.mhz > s.firstMhz && it.mhz < end } }
     }
 
+    /** Raw measured carrier humps from the same complete sweep, including analog/unknown transmitters. */
+    fun carriersOver(channels: List<Channel>, now: Long): List<Carrier>? {
+        val s = last?.takeIf { now - at < KEEP_MS } ?: return null
+        val end = s.firstMhz + s.binMhz * s.db.size
+        return s.carriers.takeIf { channels.all { it.mhz > s.firstMhz && it.mhz < end } }
+    }
+
     companion object {
         const val KEEP_MS = 600_000L
     }
