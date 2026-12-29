@@ -39,7 +39,7 @@ internal class ChannelPage(
     private val lastSweep = LastSweep()
     private val bestLabel = MarkLabel(ctx, Rating.BEST, "")
     private val takenLabel = MarkLabel(ctx, Rating.TAKEN, str(R.string.channel_taken))
-    private val badLabel = MarkLabel(ctx, Rating.BAD, "Video found")
+    private val badLabel = MarkLabel(ctx, Rating.BAD, str(R.string.channel_bad))
     private val wayText = label(ctx, "", 12.5f, Skin.TEXT_3).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
