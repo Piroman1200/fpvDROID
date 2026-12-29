@@ -112,7 +112,10 @@ class LastSweep {
         return s.signals.takeIf { channels.all { it.mhz > s.firstMhz && it.mhz < end } }
     }
 
+    /** The complete spectrum snapshot used by the recommendation engine, while it remains fresh. */
+    fun snapshot(now: Long): Spectrum? = last?.takeIf { now - at < KEEP_MS && it.sweeps > 0 && !it.empty }
+
     companion object {
-        const val KEEP_MS = 600_000L
+        const val KEEP_MS = 30_000L
     }
 }
