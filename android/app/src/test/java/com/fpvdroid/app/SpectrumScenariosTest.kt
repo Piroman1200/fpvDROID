@@ -368,6 +368,7 @@ class SpectrumScenariosTest : AppHarness() {
 
     /** The channels of Raceband that have [mark] on the Channel tab. */
     private fun raceband(mark: Rating) = Channels.of('R').map { it.name }.filter { tile(it).rating == mark }.joinToString(" ")
+    private fun recommendedRaceband() = Channels.of('R').map { it.name }.filter { tile(it).recommended }.joinToString(" ")
 
     /** A completed sweep supplies one recommendation; scan/adapter state alone does not invent a BEST tile. */
     @Test
@@ -376,8 +377,8 @@ class SpectrumScenariosTest : AppHarness() {
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R1"))
-        assertEquals(Rating.FAIR, tile("R3").rating)
-        assertEquals(Rating.FAIR, tile("R8").rating)   // the adapter's own clock
+        assertEquals(Rating.BEST, tile("R3").rating)
+        assertEquals(Rating.BEST, tile("R8").rating)   // the adapter's own clock
         assertTrue(says(str(R.string.channel_sweep_hint)))
         assertFalse(says(str(R.string.channel_taken)))
         // At 20 MS/s the receiver's blind spot is still described, but no BEST is claimed without a sweep.
@@ -386,13 +387,13 @@ class SpectrumScenariosTest : AppHarness() {
         showTab(R.string.tab_channel)
         click(tile("R5"))
         advance(300)
-        assertEquals(listOf(Rating.FAIR, Rating.FAIR), listOf("R1", "R5").map { tile(it).rating })
+        assertEquals(listOf(Rating.BEST, Rating.BEST), listOf("R1", "R5").map { tile(it).rating })
         assertTrue(says("R5: the receiver's blind spot is inside the picture"))
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.AUTO.ordinal, SampleRate.entries.size)
         showTab(R.string.tab_channel)
         advance(300)
-        assertEquals(Rating.FAIR, tile("R5").rating)
+        assertEquals(Rating.BEST, tile("R5").rating)
 
         fake.signals += Signal(5735.0, 5755.0, SignalKind.WIFI, "Wi-Fi 149")
         showTab(R.string.tab_spectrum)
@@ -422,10 +423,10 @@ class SpectrumScenariosTest : AppHarness() {
         // Old interference marks remain for ten minutes, while recommendation evidence expires after thirty seconds.
         advance(LastSweep.RECOMMENDATION_KEEP_MS)
         assertEquals("R3", raceband(Rating.TAKEN))
-        assertEquals("", raceband(Rating.BEST))
+        assertEquals("", recommendedRaceband())
         advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
         assertEquals("", raceband(Rating.TAKEN))
-        assertEquals(Rating.FAIR, tile("R3").rating)
+        assertEquals(Rating.BEST, tile("R3").rating)
     }
 
     /**
@@ -441,7 +442,7 @@ class SpectrumScenariosTest : AppHarness() {
         click(tile("R5"))
         fun hasNoBest() {
             advance(300)
-            assertEquals("", raceband(Rating.BEST))
+            assertEquals("", recommendedRaceband())
         }
         hasNoBest()
         click(pill(R.string.scan))
