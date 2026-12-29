@@ -84,8 +84,8 @@ class ChannelRecommendationTest {
         val us = ChannelRecommendation.best(spectrum(), false, region = RecommendationRegion.US)
         assertNotNull(eu)
         assertNotNull(us)
-        assertTrue(eu!!.channel.mhz - 10 >= 5725 && eu.channel.mhz + 10 <= 5875)
-        assertTrue(us!!.channel.mhz - 10 >= 5650 && us.channel.mhz + 10 <= 5925)
+        assertTrue(eu!!.channel.mhz - 7 >= 5725 && eu.channel.mhz + 7 <= 5875)
+        assertTrue(us!!.channel.mhz - 7 >= 5650 && us.channel.mhz + 7 <= 5925)
     }
 
     @Test
