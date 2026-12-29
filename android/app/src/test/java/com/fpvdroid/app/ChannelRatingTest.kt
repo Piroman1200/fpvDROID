@@ -65,7 +65,7 @@ class ChannelRatingTest {
     }
 
     @Test
-    fun `a sweep counts once it has been over the band, and for thirty seconds`() {
+    fun `a sweep marks last ten minutes while recommendation evidence expires after thirty seconds`() {
         val last = LastSweep()
         fun sweep(at: Double, sweeps: Int, vararg on: Signal) =
             Spectrum(5635.0, 1.0, FloatArray(320), emptyList(), atMhz = at, sweeps = sweeps, signals = on.toList())
@@ -79,6 +79,8 @@ class ChannelRatingTest {
         last.note(sweep(0.0, 0), 21_000)          // the same shown again later
         last.note(sweep(5700.0, 0), 22_000)       // a new one, left before it had been over the band
         assertEquals(listOf(wifi), last.over(raceband, 22_000))
+        assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.RECOMMENDATION_KEEP_MS + 1))
+        assertNull(last.snapshot(20_000 + LastSweep.RECOMMENDATION_KEEP_MS))
         assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.KEEP_MS - 1))
         assertNull(last.over(raceband, 20_000 + LastSweep.KEEP_MS))
     }
