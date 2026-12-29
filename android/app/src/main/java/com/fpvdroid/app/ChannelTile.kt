@@ -18,7 +18,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * How good a channel is to use ([Rating]), [size] px across in the middle of [cx], [cy]: a star on the recommended channel, an orange dot for some interference, and a red cross for heavy interference or an overlapping active band. [onLight]: this much of the way to a white ground under it (0..1).
+ * Draw a legacy rating mark ([Rating]): the existing green star, an orange dot for some interference, or a red cross for heavy interference/active overlap. The independent recommendation is drawn as a green tile outline. [onLight]: blend for a light ground (0..1).
  */
 fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size: Float, onLight: Float = 0f) {
     val previousStrokeWidth = paint.strokeWidth
@@ -81,7 +81,7 @@ class MarkLabel(ctx: Context, private val rating: Rating, words: String) : TextV
 }
 
 /**
- * One channel in the picker: its name with a mark for how good it is to use ([rating]), its frequency, and signal bars when
+ * One channel in the picker: its legacy rating mark ([rating]), an independent recommendation outline ([recommended]), its frequency, and signal bars when
  * a scan found video on it.
  */
 class ChannelTile(ctx: Context) : View(ctx) {
