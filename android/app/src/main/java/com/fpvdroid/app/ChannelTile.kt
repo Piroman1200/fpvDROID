@@ -108,6 +108,15 @@ class ChannelTile(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; describe(); invalidate() } }
     var recommended = false
         set(v) { if (field != v) { field = v; invalidate() } }
+    var selectable = true
+        set(v) {
+            if (field != v) {
+                field = v
+                isEnabled = v
+                alpha = if (v) 1f else 0.42f
+                invalidate()
+            }
+        }
     var bars = 0
         set(v) { if (field != v) { field = v; invalidate() } }
     var chosen = false
@@ -166,7 +175,11 @@ class ChannelTile(ctx: Context) : View(ctx) {
 
         // Transparent channel surface: the live FPV image remains visible behind the picker.
         paint.style = Paint.Style.FILL
-        paint.color = if (isPressed) Color.argb(28, 255, 255, 255) else Color.TRANSPARENT
+        paint.color = when {
+            !selectable -> Color.argb(92, 0, 0, 0)
+            isPressed -> Color.argb(28, 255, 255, 255)
+            else -> Color.TRANSPARENT
+        }
         c.drawRoundRect(box, r, r, paint)
 
         val bitmap = _snapshot
@@ -225,7 +238,7 @@ class ChannelTile(ctx: Context) : View(ctx) {
 
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = if (recommended) dp(2.5f) else dp(1f)
-        paint.color = if (recommended) Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, if (bitmap != null) 0.25f else 0f)
+        paint.color = if (!selectable) Skin.mix(Skin.STROKE, Color.BLACK, 0.62f) else if (recommended) Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, if (bitmap != null) 0.25f else 0f)
             else Skin.mix(Skin.STROKE, Color.TRANSPARENT, sel)
         c.drawRoundRect(box, r, r, paint)
     }
