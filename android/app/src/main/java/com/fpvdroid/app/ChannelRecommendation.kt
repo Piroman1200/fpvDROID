@@ -6,10 +6,10 @@ import kotlin.math.log10
 import kotlin.math.pow
 
 /** Occupied-bandwidth limits applied to the complete RF channel, not its centre frequency. */
-internal enum class RecommendationRegion(val minMhz: Double?, val maxMhz: Double?) {
-    ALL(null, null),
-    EU(5732.0, 5868.0),
-    US(5650.0, 5925.0);
+internal enum class RecommendationRegion(val label: Int, val minMhz: Double?, val maxMhz: Double?) {
+    ALL(R.string.recommendation_region_off, null, null),
+    EU(R.string.recommendation_region_eu, 5732.0, 5868.0),
+    US(R.string.recommendation_region_us, 5650.0, 5925.0);
 
     companion object {
         fun deviceDefault(): RecommendationRegion = when (Locale.getDefault().country.uppercase(Locale.ROOT)) {
@@ -53,11 +53,14 @@ internal data class ChannelRecommendation(
             region: RecommendationRegion = RecommendationRegion.deviceDefault(),
             beside: Boolean = true,
         ): ChannelRecommendation? {
-            if (spectrum == null || spectrum.empty || spectrum.sweeps <= 0 ||
-                !spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0) return null
+            if ((spectrum == null || spectrum.empty || spectrum.sweeps <= 0) && scanPilots.isEmpty()) return null
+            if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
 
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
-            val pilots = pilots(spectrum, scanPilots)
+            val pilots = (spectrum?.let { pilots(it, scanPilots) } ?: scanPilots.map { f ->
+                Pilot(f.mhz, if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ,
+                    if (f.hdz) HdzBand.channelAt(f.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz else null)
+            })
             val channels = if (hdzero) HdzBand.entries.flatMap { it.channels }
                 else Channels.bands.flatMap { Channels.of(it.first) }
             val ranked = channels.mapNotNull { channel ->
@@ -68,12 +71,17 @@ internal data class ChannelRecommendation(
                 if (region.maxMhz != null && hi > region.maxMhz) return@mapNotNull null
                 // The receiver's RTL8812BU DC blind spot is a hard exclusion. Clock-line proximity remains
                 // represented by the adapter model and is not allowed to override measured RF cleanliness.
-                if (InTheWay.on(channel.mhz, hdzero, beside, emptyList()) == InTheWay.BlindSpot) return@mapNotNull null
+                val adapterPenalty = when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
+                    InTheWay.BlindSpot -> return@mapNotNull null
+                    is InTheWay.ClockLine -> 1.5
+                    else -> 0.0
+                }
                 if (pilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) && !(hdzero && p.hdzTarget == channel.mhz) })
                     return@mapNotNull null
                 if (completesImd(centre, width, pilots)) return@mapNotNull null
-                val score = score(spectrum, centre, width, pilots) ?: return@mapNotNull null
-                ChannelRecommendation(channel, channel.band, score)
+                val score = spectrum?.takeIf { it.sweeps > 0 && !it.empty }?.let { score(it, centre, width, pilots) }
+                    ?: if (pilots.isNotEmpty()) -clearance(centre, width, pilots) else return@mapNotNull null
+                ChannelRecommendation(channel, channel.band, score + adapterPenalty)
             }.sortedWith(compareBy<ChannelRecommendation> { it.scoreDb }
                 .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz })
             val cleanest = ranked.firstOrNull() ?: return null
