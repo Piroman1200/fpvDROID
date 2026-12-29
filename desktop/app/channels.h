@@ -121,7 +121,9 @@ std::vector<AirSignal> wifi_in(const Spectrum &s, const Span &span);
 // On its tile: nothing is known to be in its way; the adapter is, a little, or a Wi-Fi network that is idle; Wi-Fi in use or
 // digital video is. The Android app's ChannelRating.kt, where the rules are given their reasons.
 enum class Rating { Best, Fair, Taken };
-// The rules' limits, MHz. (channels_tests.cpp holds them against the Android app's.)
+// The RF interference limits, MHz, shared with Android. Android's full-spectrum channel recommender and
+// scan-pilot cross are not implemented in the desktop app; its legacy tile rating still marks clear channels Best.
+ // (channels_tests.cpp holds these limits against the Android app's.)
 inline constexpr int kClockMhz = 40, kClockReachMhz = 4, kClockReachHdzeroMhz = 11;
 inline constexpr int kTuningStepMhz = 5, kBlindSpotClearMhz = 2;
 inline constexpr double kAnalogHalfMhz = 9, kHdzeroHalfMhz = 13.5;  // a signal takes so much either side of its channel
