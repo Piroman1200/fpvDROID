@@ -57,6 +57,7 @@ internal data class ChannelRecommendation(
             if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
 
             val measured = spectrum?.takeIf { it.sweeps > 0 && !it.empty }
+            val measuredPower = measured?.let(::LinearSpectrum)
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
             val pilots = (spectrum?.let { pilots(it, scanPilots, selectedHdzTargetMhz) } ?: scanPilots.map { f ->
                 Pilot(f.mhz, if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ,
@@ -86,7 +87,7 @@ internal data class ChannelRecommendation(
                 // A usable sweep is authoritative: a channel whose occupied bandwidth is not fully
                 // measured is omitted, never mixed into the dB ranking with a MHz clearance value.
                 val score = if (measured != null) {
-                    score(measured, centre, width, candidatePilots) ?: return@mapNotNull null
+                    score(measuredPower!!, centre, width, candidatePilots) ?: return@mapNotNull null
                 } else {
                     if (pilots.isEmpty()) return@mapNotNull null
                     0.0
@@ -136,42 +137,58 @@ internal data class ChannelRecommendation(
         internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? =
             score(spectrum, centreMhz, widthMhz, pilots(spectrum, emptyList()))
 
-        private fun score(spectrum: Spectrum, centre: Double, width: Double, pilots: List<Pilot>): Double? {
-            if (!centre.isFinite() || !width.isFinite() || width <= 0.0) return null
-            val lo = centre - width / 2.0
-            val hi = centre + width / 2.0
-            var corePower = 0.0
-            var coreCount = 0
-            var first = -1
-            var last = -1
-            var guardPower = 0.0
-            var guardCount = 0
-            spectrum.db.forEachIndexed { index, raw ->
-                val value = raw.toDouble()
-                if (!value.isFinite()) return@forEachIndexed
-                val frequency = spectrum.firstMhz + index * spectrum.binMhz
-                val power = 10.0.pow(value / 10.0)
-                when {
-                    frequency >= lo && frequency <= hi -> {
-                        corePower += power
-                        coreCount++
-                        if (first < 0) first = index
-                        last = index
-                    }
-                    frequency >= lo - GUARD_MHZ && frequency < lo ||
-                        frequency > hi && frequency <= hi + GUARD_MHZ -> {
-                        guardPower += power
-                        guardCount++
-                    }
+        private class LinearSpectrum(val source: Spectrum) {
+            private val power = DoubleArray(source.db.size)
+            private val prefixPower = DoubleArray(source.db.size + 1)
+            private val prefixInvalid = IntArray(source.db.size + 1)
+
+            init {
+                for (i in source.db.indices) {
+                    val db = source.db[i].toDouble()
+                    val valid = db.isFinite()
+                    power[i] = if (valid) 10.0.pow(db / 10.0) else 0.0
+                    prefixPower[i + 1] = prefixPower[i] + power[i]
+                    prefixInvalid[i + 1] = prefixInvalid[i] + if (valid) 0 else 1
                 }
             }
-            if (first < 0 || coreCount != last - first + 1) return null
+
+            fun sum(from: Int, to: Int) = prefixPower[to] - prefixPower[from]
+            fun count(from: Int, to: Int) = to - from - (prefixInvalid[to] - prefixInvalid[from])
+            fun invalid(from: Int, to: Int) = prefixInvalid[to] - prefixInvalid[from]
+            fun firstAtOrAbove(mhz: Double): Int =
+                ceil((mhz - source.firstMhz) / source.binMhz).toInt().coerceIn(0, power.size)
+            fun lastAtOrBelow(mhz: Double): Int =
+                kotlin.math.floor((mhz - source.firstMhz) / source.binMhz).toInt().coerceIn(-1, power.size - 1)
+        }
+
+        private fun score(spectrum: Spectrum, centre: Double, width: Double, pilots: List<Pilot>): Double? =
+            score(LinearSpectrum(spectrum), centre, width, pilots)
+
+        private fun score(data: LinearSpectrum, centre: Double, width: Double, pilots: List<Pilot>): Double? {
+            if (!centre.isFinite() || !width.isFinite() || width <= 0.0) return null
+            val spectrum = data.source
+            val lo = centre - width / 2.0
+            val hi = centre + width / 2.0
+            val first = data.firstAtOrAbove(lo)
+            val last = data.lastAtOrBelow(hi)
+            if (first > last) return null
+            val coreEnd = last + 1
+            val coreCount = data.count(first, coreEnd)
+            if (coreCount != last - first + 1 || data.invalid(first, coreEnd) != 0) return null
+
             val halfBin = spectrum.binMhz / 2.0
             val firstFrequency = spectrum.firstMhz + first * spectrum.binMhz
             val lastFrequency = spectrum.firstMhz + last * spectrum.binMhz
             if (firstFrequency > lo + halfBin + 1e-9 || lastFrequency < hi - halfBin - 1e-9) return null
 
+            val corePower = data.sum(first, coreEnd)
             val meanPower = corePower / coreCount
+            val leftStart = data.firstAtOrAbove(lo - GUARD_MHZ)
+            val leftEnd = data.firstAtOrAbove(lo)
+            val rightStart = last + 1
+            val rightEnd = data.lastAtOrBelow(hi + GUARD_MHZ) + 1
+            val guardPower = data.sum(leftStart, leftEnd) + data.sum(rightStart, rightEnd)
+            val guardCount = data.count(leftStart, leftEnd) + data.count(rightStart, rightEnd)
             val expectedGuard = 2 * ceil(GUARD_MHZ / spectrum.binMhz).toInt()
             val missingGuard = (expectedGuard - guardCount).coerceAtLeast(0)
             val adjacentPower = (guardPower + missingGuard * meanPower) /
