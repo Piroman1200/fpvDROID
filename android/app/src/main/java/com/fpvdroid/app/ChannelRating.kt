@@ -10,8 +10,9 @@ import kotlin.math.roundToInt
 enum class Rating { BEST, FAIR, TAKEN, BAD }
 
 /**
- * What is in the way on a channel. The desktop app has the same rules (desktop/app/channels.h, in_the_way), and
- * the same tests for them.
+ * What is in the way on a channel. The desktop app shares the RF interference limits (desktop/app/channels.h),
+ * but its legacy tile rating is not the Android full-spectrum recommendation: the recommender, scan-pilot cross and
+ * single-winner BEST mark are Android-only for now.
  *
  * What the adapter does by itself, an RTL8812BU, is the same everywhere and known beforehand:
  *  - Its blind spot, where it is tuned to, on whole 5 MHz (native/dsp/dc_restore.h, hdz/resample.h).
