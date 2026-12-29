@@ -73,6 +73,7 @@
     <!-- under the channels: what the star on some of them means, before a sweep and after one, and the dot -->
     <string name="channel_best_adapter">Best for this adapter</string>
     <string name="channel_best">Best</string>
+    <string name="channel_best_recommendation">Best: %1$s</string>
     <string name="channel_taken">Wi-Fi or digital video</string>
     <string name="channel_bad">Video transmitter detected</string>
     <!-- ... then this, until the Spectrum tab has swept the band -->
