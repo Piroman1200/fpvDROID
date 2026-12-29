@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
  * How good a channel is to use, on its tile: nothing is known to be in its way; the adapter is, a little, or a Wi-Fi network
  * that is idle; Wi-Fi in use or digital video is.
  */
-enum class Rating { BEST, FAIR, TAKEN }
+enum class Rating { BEST, FAIR, TAKEN, BAD }
 
 /**
  * What is in the way on a channel. The desktop app has the same rules (desktop/app/channels.h, in_the_way), and
@@ -80,27 +80,58 @@ sealed interface InTheWay {
         private fun nearest(mhz: Int, step: Int) = (mhz.toDouble() / step).roundToInt() * step
 
         fun rating(inTheWay: InTheWay?): Rating = when {
-            inTheWay == null -> Rating.BEST
+            inTheWay == null -> Rating.FAIR // BEST is reserved for the single recommendation.
             inTheWay is OnAir && inTheWay.signal.active -> Rating.TAKEN
             else -> Rating.FAIR
         }
 
+        private data class Span(val lo: Double, val hi: Double)
+
+        /** A scan-found analog/HDZero pilot overlaps this channel: choosing it would tune into a transmitter. */
+        fun hasPilot(ch: Channel, hdzero: Boolean, pilots: List<Found>): Boolean {
+            val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+            return pilots.any { pilot ->
+                if (pilot.hdz != hdzero) false
+                else {
+                    val otherHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+                    pilot.mhz + otherHalf > ch.mhz - half && pilot.mhz - otherHalf < ch.mhz + half
+                }
+            }
+        }
+
         /**
-         * The single usable channel with the greatest minimum spectral clearance from any detected signal.
-         * A channel already marked FAIR/TAKEN by the adapter or an overlapping signal is not a candidate.
-         * Null means no completed sweep or no detected signals: there is no evidence-based "best of the best".
+         * Rank channels using the app's scan and spectrum measurements. The scan contributes analog/HDZero pilots
+         * (including targeted edge retunes); the spectrum sweep contributes classified Wi-Fi/digital intervals and
+         * unclassified/analog carrier humps. Adapter blind-spot and clock-line penalties remain hard exclusions.
+         *
+         * Maximin edge clearance: maximize the distance to the nearest detected signal. A scan-found pilot overlapping
+         * a candidate makes it ineligible. Null means there is no actual scan/sweep evidence.
          */
-        fun clearest(channels: List<Channel>, hdzero: Boolean, beside: Boolean, heard: List<Signal>?): Channel? {
-            if (heard.isNullOrEmpty()) return null
+        fun recommend(
+            channels: List<Channel>, hdzero: Boolean, beside: Boolean,
+            heard: List<Signal>?, carriers: List<Carrier>?, pilots: List<Found>,
+        ): Channel? {
+            val spans = buildList {
+                heard.orEmpty().forEach { add(Span(it.loMhz, it.hiMhz)) }
+                carriers.orEmpty().forEach { carrier ->
+                    if (carrier.widthMhz > 0.0 && carrier.widthMhz.isFinite()) {
+                        add(Span(carrier.mhz - carrier.widthMhz / 2.0, carrier.mhz + carrier.widthMhz / 2.0))
+                    }
+                }
+                pilots.forEach { pilot ->
+                    val signalHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+                    add(Span(pilot.mhz - signalHalf, pilot.mhz + signalHalf))
+                }
+            }.distinct()
+            if (spans.isEmpty()) return null
             val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
             return channels.asSequence()
-                .filter { on(it.mhz, hdzero, beside, heard) == null }
+                .filter { on(it.mhz, hdzero, beside, heard.orEmpty()) == null }
+                .filterNot { hasPilot(it, hdzero, pilots) }
                 .maxByOrNull { ch ->
                     val lo = ch.mhz - half
                     val hi = ch.mhz + half
-                    heard.minOf { signal ->
-                        maxOf(0.0, maxOf(signal.loMhz - hi, lo - signal.hiMhz))
-                    }
+                    spans.minOf { signal -> maxOf(0.0, maxOf(signal.lo - hi, lo - signal.hi)) }
                 }
         }
     }
