@@ -4,8 +4,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * How good a channel is to use, on its tile: nothing is known to be in its way; the adapter is, a little, or a Wi-Fi network
- * that is idle; Wi-Fi in use or digital video is.
+ * What the channel tile says: the single recommended channel, a usable-but-not-best channel, active Wi-Fi/digital occupancy,
+ * or a scan-found video transmitter occupying the channel.
  */
 enum class Rating { BEST, FAIR, TAKEN, BAD }
 
@@ -85,13 +85,14 @@ sealed interface InTheWay {
             else -> Rating.FAIR
         }
 
-        private data class Span(val lo: Double, val hi: Double)
+        private data class Span(val lo: Double, val hi: Double, val targetHdzChannelMhz: Int? = null)
 
         /** A scan-found analog/HDZero pilot overlaps this channel: choosing it would tune into a transmitter. */
         fun hasPilot(ch: Channel, hdzero: Boolean, pilots: List<Found>): Boolean {
             val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
             return pilots.any { pilot ->
                 if (pilot.hdz != hdzero) false
+                else if (hdzero && HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz) false
                 else {
                     val otherHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
                     pilot.mhz + otherHalf > ch.mhz - half && pilot.mhz - otherHalf < ch.mhz + half
@@ -120,7 +121,8 @@ sealed interface InTheWay {
                 }
                 pilots.forEach { pilot ->
                     val signalHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
-                    add(Span(pilot.mhz - signalHalf, pilot.mhz + signalHalf))
+                    val target = if (pilot.hdz) HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz else null
+                    add(Span(pilot.mhz - signalHalf, pilot.mhz + signalHalf, target))
                 }
             }.distinct()
             if (spans.isEmpty()) return null
@@ -131,12 +133,14 @@ sealed interface InTheWay {
                 .filter { ch ->
                     val lo = ch.mhz - half
                     val hi = ch.mhz + half
-                    spans.none { it.lo < hi && it.hi > lo }
+                    spans.filterNot { hdzero && it.targetHdzChannelMhz == ch.mhz }.none { it.lo < hi && it.hi > lo }
                 }
                 .maxByOrNull { ch ->
                     val lo = ch.mhz - half
                     val hi = ch.mhz + half
-                    spans.minOf { signal -> maxOf(0.0, maxOf(signal.lo - hi, lo - signal.hi)) }
+                    spans.filterNot { hdzero && it.targetHdzChannelMhz == ch.mhz }
+                        .minOfOrNull { signal -> maxOf(0.0, maxOf(signal.lo - hi, lo - signal.hi)) }
+                        ?: Double.POSITIVE_INFINITY
                 }
         }
     }
