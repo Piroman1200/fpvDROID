@@ -174,13 +174,8 @@ internal class ChannelPage(
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
             val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedHdzTargetMhz)
-            tile.rating = when {
-                pilot -> Rating.BAD
-                way is InTheWay.OnAir && way.signal.active -> Rating.BAD
-                recommendation?.channel == ch -> Rating.BEST
-                way != null -> Rating.TAKEN
-                else -> Rating.FAIR
-            }
+            tile.rating = if (pilot) Rating.BAD else InTheWay.rating(way)
+            tile.recommended = recommendation?.channel == ch
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
         }
         bestLabel.visibility = if (recommendation == null) View.GONE else View.VISIBLE
