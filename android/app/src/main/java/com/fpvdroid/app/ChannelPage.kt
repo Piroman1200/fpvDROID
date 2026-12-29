@@ -37,7 +37,7 @@ internal class ChannelPage(
     private val tileRows = ArrayList<LinearLayout>()
     // under them, what the marks on them say, and of the channel chosen what is in its way
     private val lastSweep = LastSweep()
-    private val bestLabel = MarkLabel(ctx, Rating.BEST, "")
+    private val bestLabel = MarkLabel(ctx, Rating.RECOMMENDED, "")
     private val takenLabel = MarkLabel(ctx, Rating.TAKEN, str(R.string.channel_taken))
     private val badLabel = MarkLabel(ctx, Rating.BAD, str(R.string.channel_bad))
     private val wayText = label(ctx, "", 12.5f, Skin.TEXT_3).apply {
