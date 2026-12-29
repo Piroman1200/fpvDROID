@@ -89,6 +89,18 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun recommendationIsRestrictedToTheDisplayedBandWhenRequested() {
+        val pick = ChannelRecommendation.best(
+            spectrum = spectrum(),
+            hdzero = false,
+            region = RecommendationRegion.ALL,
+            candidateChannels = Channels.of('F'),
+        )
+        assertNotNull(pick)
+        assertEquals('F', pick!!.band)
+    }
+
+    @Test
     fun noSweepAndNoScanEvidenceDoesNotRecommend() {
         assertNull(ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false))
     }
