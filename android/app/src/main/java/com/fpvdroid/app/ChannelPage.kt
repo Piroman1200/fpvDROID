@@ -39,6 +39,7 @@ internal class ChannelPage(
     private val lastSweep = LastSweep()
     private val bestLabel = MarkLabel(ctx, Rating.BEST, "")
     private val takenLabel = MarkLabel(ctx, Rating.TAKEN, str(R.string.channel_taken))
+    private val badLabel = MarkLabel(ctx, Rating.BAD, "Video found")
     private val wayText = label(ctx, "", 12.5f, Skin.TEXT_3).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -50,6 +51,8 @@ internal class ChannelPage(
     private val foundRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private var foundShown: List<Found>? = null
     private var state = MenuState()
+    private var previousRecommendation: ChannelRecommendation? = null
+    private var previousRecommendationHdzero: Boolean? = null
 
     init {
         // the system on the left, the band on the right, as on the Spectrum tab (BandPickers)
@@ -88,6 +91,7 @@ internal class ChannelPage(
         val marks = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         marks.addView(bestLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
         marks.addView(takenLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
+        marks.addView(badLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
         marks.addView(wayText, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(marks, LinearLayout.LayoutParams(-1, dpi(MARKS_ROW_DP)).apply { topMargin = dpi(MARKS_TOP_DP) })
         val scan = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -141,16 +145,42 @@ internal class ChannelPage(
 
     /** The tiles' marks, and the words under them: by the adapter's own habits and what the last sweep found ([InTheWay]). */
     private fun showMarks() {
-        val heard = lastSweep.over(channels(), SystemClock.elapsedRealtime())
-        var words = if (heard == null) str(R.string.channel_sweep_hint) else ""
+        val now = SystemClock.elapsedRealtime()
+        val heard = lastSweep.over(channels(), now)
+        val spectrum = lastSweep.snapshot(now)
+        val pilots = state.found
+        var words = if (spectrum == null && pilots.isEmpty()) str(R.string.channel_sweep_hint) else ""
+
+        if (previousRecommendationHdzero != s.hdzero) {
+            previousRecommendation = null
+            previousRecommendationHdzero = s.hdzero
+        }
+        // Never publish a winner while the scan is still collecting pilots.
+        val recommendation = if (state.scanning) null else ChannelRecommendation.best(
+            spectrum = spectrum,
+            hdzero = s.hdzero,
+            scanPilots = pilots,
+            previous = previousRecommendation,
+            region = RecommendationRegion.deviceDefault(),
+            beside = state.tunesBeside,
+        )
+        if (recommendation != null) previousRecommendation = recommendation
         for (tile in tiles) {
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
-            tile.rating = InTheWay.rating(way)
+            val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots)
+            tile.rating = when {
+                pilot -> Rating.BAD
+                recommendation?.channel == ch -> Rating.BEST
+                way is InTheWay.OnAir && way.signal.active -> Rating.TAKEN
+                else -> Rating.FAIR
+            }
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
         }
-        bestLabel.say(str(if (heard == null) R.string.channel_best_adapter else R.string.channel_best))
+        bestLabel.visibility = if (recommendation == null) View.GONE else View.VISIBLE
+        bestLabel.say(str(R.string.channel_best))
         takenLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.TAKEN }) View.VISIBLE else View.GONE
+        badLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.BAD }) View.VISIBLE else View.GONE
         wayText.say(words)
     }
 
