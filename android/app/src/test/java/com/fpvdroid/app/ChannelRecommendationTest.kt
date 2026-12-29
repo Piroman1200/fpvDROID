@@ -105,6 +105,45 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun hysteresisSwitchesWhenTheNewChannelGainsFiveMhzOfClearance() {
+        val current = ChannelRecommendation(Channel('R', 4, 5769), 'R', 0.0)
+        val nearbyPilot = Signal(5785.0, 5805.0, SignalKind.DIGITAL, "Nearby pilot")
+        val pick = ChannelRecommendation.best(
+            spectrum(signals = listOf(nearbyPilot)),
+            hdzero = false,
+            previous = current,
+            region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertTrue(pick!!.channel != current.channel)
+    }
+
+    @Test
+    fun unclassifiedCarrierHumpsAffectTheRankingAndCannotBeChosenOver() {
+        val carrier = Carrier(5769.0, 20.0, 30f)
+        val pick = ChannelRecommendation.best(
+            spectrum(carriers = listOf(carrier)),
+            hdzero = false,
+            region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertTrue(pick!!.channel.mhz != 5769)
+    }
+
+    @Test
+    fun scannedHdZeroTargetRemainsEligibleOnItsOwnChannel() {
+        val target = Found(5880.0, "R7", 18f, "HDZero", hdz = true)
+        val pick = ChannelRecommendation.best(
+            spectrum = null,
+            hdzero = true,
+            scanPilots = listOf(target),
+            region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertEquals(5880, pick!!.channel.mhz)
+    }
+
+    @Test
     fun lowbandCandidatesAreNotRankedWithoutLowbandMeasurement() {
         val pick = ChannelRecommendation.best(spectrum(), false, region = RecommendationRegion.ALL)
         assertNotNull(pick)
