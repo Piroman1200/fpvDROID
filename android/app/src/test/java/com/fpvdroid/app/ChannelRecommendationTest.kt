@@ -1,0 +1,113 @@
+package com.fpvdroid.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ChannelRecommendationTest {
+    private fun spectrum(
+        db: FloatArray = FloatArray(321),
+        signals: List<Signal> = emptyList(),
+        carriers: List<Carrier> = emptyList(),
+        sweeps: Int = 1,
+    ) = Spectrum(
+        firstMhz = 5635.0,
+        binMhz = 1.0,
+        db = db,
+        carriers = carriers,
+        sweeps = sweeps,
+        signals = signals,
+    )
+
+    @Test
+    fun fullWidthNoiseChangesTheRanking() {
+        val noisy = FloatArray(321) { i -> if (5635 + i in 5759..5779) 15f else 0f }
+        val pick = ChannelRecommendation.best(spectrum(db = noisy), hdzero = false, region = RecommendationRegion.ALL)
+        assertNotNull(pick)
+        assertTrue(pick!!.channel.mhz != 5769)
+        assertTrue(ChannelRecommendation.score(spectrum(db = noisy), 5769.0, 20.0)!! >
+            ChannelRecommendation.score(spectrum(), 5769.0, 20.0)!!)
+    }
+
+    @Test
+    fun incompleteOccupiedBandwidthCannotBeScoredAsQuiet() {
+        val partial = FloatArray(321) { i ->
+            val mhz = 5635 + i
+            if (mhz in 5760..5779) 0f else Float.NaN
+        }
+        assertNull(ChannelRecommendation.score(spectrum(db = partial), 5769.0, 20.0))
+    }
+
+    @Test
+    fun missingGuardBinsAreNotTreatedAsZeroPower() {
+        val full = ChannelRecommendation.score(spectrum(), 5769.0, 20.0)
+        val edge = ChannelRecommendation.score(
+            Spectrum(5759.0, 1.0, FloatArray(21), emptyList(), sweeps = 1),
+            5769.0, 20.0,
+        )
+        assertNotNull(full)
+        assertNotNull(edge)
+        assertEquals(full!!, edge!!, 0.0001)
+    }
+
+    @Test
+    fun activeVideoAndThirdOrderImdCollisionsAreExcluded() {
+        val signals = listOf(5658, 5732).map {
+            Signal(it - 10.0, it + 10.0, SignalKind.DIGITAL, "Pilot")
+        }
+        val pick = ChannelRecommendation.best(
+            spectrum(signals = signals),
+            hdzero = false,
+            region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertTrue("Candidate 5806 MHz would receive the 2f1-f2 product", pick!!.channel.mhz != 5806)
+        assertTrue(pick.channel.mhz != 5658 && pick.channel.mhz != 5732)
+    }
+
+    @Test
+    fun wifiAndVideoOccupancyHaveDifferentPenalties() {
+        val wifi = Signal(5759.0, 5779.0, SignalKind.WIFI, "Wi-Fi", active = false)
+        val activeVideo = Signal(5759.0, 5779.0, SignalKind.DIGITAL, "Digital")
+        val baseline = ChannelRecommendation.score(spectrum(), 5769.0, 20.0)!!
+        val idleWifi = ChannelRecommendation.score(spectrum(signals = listOf(wifi)), 5769.0, 20.0)!!
+        val video = ChannelRecommendation.score(spectrum(signals = listOf(activeVideo)), 5769.0, 20.0)!!
+        assertTrue(idleWifi > baseline)
+        assertTrue(video > idleWifi)
+    }
+
+    @Test
+    fun euAndUsFiltersApplyToOccupiedEdges() {
+        val eu = ChannelRecommendation.best(spectrum(), false, region = RecommendationRegion.EU)
+        val us = ChannelRecommendation.best(spectrum(), false, region = RecommendationRegion.US)
+        assertNotNull(eu)
+        assertNotNull(us)
+        assertTrue(eu!!.channel.mhz - 10 >= 5732 && eu.channel.mhz + 10 <= 5868)
+        assertTrue(us!!.channel.mhz - 10 >= 5650 && us.channel.mhz + 10 <= 5925)
+    }
+
+    @Test
+    fun noSweepAndNoScanEvidenceDoesNotRecommend() {
+        assertNull(ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false))
+    }
+
+    @Test
+    fun hysteresisRetainsTheCurrentChannelWhenTheGainIsSmall() {
+        val current = ChannelRecommendation(Channel('R', 4, 5769), 'R', 0.0)
+        val bins = FloatArray(321) { i -> if (5635 + i in 5759..5779) 1.5f else 0f }
+        val pick = ChannelRecommendation.best(
+            spectrum(db = bins), false, previous = current, region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertEquals(current.channel, pick!!.channel)
+    }
+
+    @Test
+    fun lowbandCandidatesAreNotRankedWithoutLowbandMeasurement() {
+        val pick = ChannelRecommendation.best(spectrum(), false, region = RecommendationRegion.ALL)
+        assertNotNull(pick)
+        assertTrue(pick!!.channel.mhz >= 5635)
+    }
+}
