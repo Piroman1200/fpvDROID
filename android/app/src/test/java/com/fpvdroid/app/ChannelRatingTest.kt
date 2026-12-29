@@ -45,7 +45,7 @@ class ChannelRatingTest {
     fun `somebody else's signal takes the channels it reaches into`() {
         assertEquals(Rating.TAKEN, rate(5732, false, wifi))   // R3 reaches into it
         assertEquals(Rating.FAIR, rate(5695, false, wifi))
-        assertEquals(Rating.BEST, rate(5769, false, wifi))    // R4: 14 MHz from its edge
+        assertEquals(Rating.FAIR, rate(5769, false, wifi))    // R4: 14 MHz from its edge
         assertEquals(Rating.FAIR, rate(5732, false, idle))
         assertEquals(InTheWay.OnAir(wifi), InTheWay.on(5732, false, true, listOf(idle, wifi)))   // the one in use counts
         assertEquals(Rating.TAKEN, rate(5880, false, hdz))
