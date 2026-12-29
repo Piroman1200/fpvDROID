@@ -52,6 +52,8 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
         }
         Rating.FAIR -> {}
     }
+    // BAD draws a stroked cross; leave the shared paint in its normal fill state for the rest of the tile.
+    paint.style = Paint.Style.FILL
 }
 
 /** What a mark on the channels' tiles means ([drawMark]): the mark, and [words] beside it. */
