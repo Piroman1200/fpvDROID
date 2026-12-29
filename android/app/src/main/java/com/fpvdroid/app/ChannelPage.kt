@@ -79,6 +79,7 @@ internal class ChannelPage(
                 val tile = tiles[r * TILES_PER_ROW + c]
                 tile.setOnClickListener {
                     val ch = tile.channel ?: return@setOnClickListener
+                    if (!ChannelRecommendation.allowed(ch, s.hdzero, s.recommendationRegion)) return@setOnClickListener
                     s.channelMhz = ch.mhz
                     s.band = ch.band
                     syncChannel()
@@ -128,12 +129,13 @@ internal class ChannelPage(
     /** The tab follows [Settings]: the system, the band and its channels, the channel being watched. */
     fun sync() {
         system.select(if (s.hdzero) 1 else 0)
-        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
+        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
         bandName.text = if (s.hdzero) "" else Channels.bands[Channels.indexOf(s.band)].second
         val list = channels()
         for ((i, tile) in tiles.withIndex()) {
             val ch = list.getOrNull(i)
             tile.channel = ch
+            tile.selectable = ch?.let { ChannelRecommendation.allowed(it, s.hdzero, s.recommendationRegion) } ?: false
             tile.chosen = ch?.mhz == s.channelMhz
             tile.bars = ch?.let { barsOn(it) } ?: 0
             tile.snapshot = ch?.let { snapshotOn(it) }
@@ -159,6 +161,7 @@ internal class ChannelPage(
             previousRecommendationHdzero = s.hdzero
         }
         // Never publish a winner while the scan is still collecting pilots.
+        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
         val recommendation = if (!s.recommendBestChannel || !state.radioReady || state.scanning) null else ChannelRecommendation.best(
             spectrum = spectrum,
             hdzero = s.hdzero,
@@ -176,6 +179,7 @@ internal class ChannelPage(
             val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedHdzTargetMhz)
             tile.rating = if (pilot) Rating.BAD else InTheWay.rating(way)
             tile.recommended = recommendation?.channel == ch
+            tile.selectable = ChannelRecommendation.allowed(ch, s.hdzero, s.recommendationRegion)
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
         }
         bestLabel.visibility = if (recommendation == null) View.GONE else View.VISIBLE
