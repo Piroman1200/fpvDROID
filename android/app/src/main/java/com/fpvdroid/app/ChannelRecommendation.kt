@@ -69,19 +69,18 @@ internal data class ChannelRecommendation(
                 val hi = centre + width / 2.0
                 if (region.minMhz != null && lo < region.minMhz) return@mapNotNull null
                 if (region.maxMhz != null && hi > region.maxMhz) return@mapNotNull null
-                // The receiver's RTL8812BU DC blind spot is a hard exclusion. Clock-line proximity remains
-                // represented by the adapter model and is not allowed to override measured RF cleanliness.
-                val adapterPenalty = when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
-                    InTheWay.BlindSpot -> return@mapNotNull null
-                    is InTheWay.ClockLine -> 1.5
-                    else -> 0.0
+                // RTL8812BU DC blind spots and adapter clock lines are deterministic hardware hazards,
+                // not measured RF noise. Exclude them rather than allowing a clean spectrum score to hide them.
+                when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
+                    InTheWay.BlindSpot, is InTheWay.ClockLine -> return@mapNotNull null
+                    else -> Unit
                 }
                 if (pilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) && !(hdzero && p.hdzTarget == channel.mhz) })
                     return@mapNotNull null
                 if (completesImd(centre, width, pilots)) return@mapNotNull null
                 val score = spectrum?.takeIf { it.sweeps > 0 && !it.empty }?.let { score(it, centre, width, pilots) }
                     ?: if (pilots.isNotEmpty()) -clearance(centre, width, pilots) else return@mapNotNull null
-                ChannelRecommendation(channel, channel.band, score + adapterPenalty)
+                ChannelRecommendation(channel, channel.band, score)
             }.sortedWith(compareBy<ChannelRecommendation> { it.scoreDb }
                 .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz })
             val cleanest = ranked.firstOrNull() ?: return null
