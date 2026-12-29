@@ -74,6 +74,7 @@
     <string name="channel_best_adapter">Best for this adapter</string>
     <string name="channel_best">Best</string>
     <string name="channel_taken">Wi-Fi or digital video</string>
+    <string name="channel_bad">Video transmitter found by scan</string>
     <!-- ... then this, until the Spectrum tab has swept the band -->
     <string name="channel_sweep_hint">Sweep on the Spectrum tab to check for Wi-Fi and DJI too</string>
     <!-- ... or what is in the way on the channel picked. %1$s: the channel ("R4"); %2$s: a signal ("Wi-Fi 149", "DJI") -->
