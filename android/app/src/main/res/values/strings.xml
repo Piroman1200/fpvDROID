@@ -73,8 +73,8 @@
     <!-- under the channels: what the star on some of them means, before a sweep and after one, and the dot -->
     <string name="channel_best">Best</string>
     <string name="channel_best_recommendation">Best: %1$s</string>
-    <string name="channel_taken">Wi-Fi or digital video</string>
-    <string name="channel_bad">Video transmitter detected</string>
+    <string name="channel_taken">Some interference</string>
+    <string name="channel_bad">Heavy interference or active overlap</string>
     <!-- ... then this, until the Spectrum tab has swept the band -->
     <string name="channel_sweep_hint">Sweep on the Spectrum tab to check for Wi-Fi and DJI too</string>
     <string name="recommend_best_channel">Recommend best channel</string>
