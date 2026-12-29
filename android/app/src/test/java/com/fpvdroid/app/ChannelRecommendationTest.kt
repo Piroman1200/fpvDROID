@@ -218,6 +218,23 @@ class ChannelRecommendationTest {
         )
         assertNotNull(pick)
         assertTrue("A candidate outside the measured span must not win", pick!!.channel.mhz >= 5635)
+        assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick.channel.band != 'L')
+    }
+
+    @Test
+    fun staleActiveSweepSignalStillExcludesItsChannelFromScanOnlyRecommendation() {
+        val activeWifi = Signal(5722.0, 5742.0, SignalKind.WIFI, "Wi-Fi 149", active = true)
+        val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
+        val pick = ChannelRecommendation.best(
+            spectrum = null,
+            hdzero = false,
+            scanPilots = listOf(pilot),
+            region = RecommendationRegion.ALL,
+            candidateChannels = Channels.of('R'),
+            knownSignals = listOf(activeWifi),
+        )
+        assertNotNull(pick)
+        assertTrue("The channel overlapped by a still-active Wi-Fi signal must not win", pick!!.channel.mhz != 5732)
     }
 
     @Test
