@@ -39,8 +39,11 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
             c.drawPath(star, paint)
         }
         Rating.RECOMMENDED -> {
-            paint.color = Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, onLight)\n            val half = size * 0.48f\n            c.drawRoundRect(cx - half, cy - size * 0.22f, cx + half, cy + size * 0.22f, size * 0.12f, size * 0.12f, paint)
-        }\n        Rating.TAKEN -> {
+            paint.color = Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, onLight)
+            val half = size * 0.48f
+            c.drawRoundRect(cx - half, cy - size * 0.22f, cx + half, cy + size * 0.22f, size * 0.12f, size * 0.12f, paint)
+        }
+        Rating.TAKEN -> {
             paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
             c.drawCircle(cx, cy, size * 0.36f, paint)
         }
