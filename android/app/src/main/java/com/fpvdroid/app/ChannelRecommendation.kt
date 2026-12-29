@@ -8,13 +8,13 @@ import kotlin.math.pow
 /** Occupied-bandwidth limits applied to the complete RF channel, not its centre frequency. */
 internal enum class RecommendationRegion(val label: Int, val minMhz: Double?, val maxMhz: Double?) {
     ALL(R.string.recommendation_region_off, null, null),
-    EU(R.string.recommendation_region_eu, 5732.0, 5868.0),
+    EU(R.string.recommendation_region_eu, 5725.0, 5875.0),
     US(R.string.recommendation_region_us, 5650.0, 5925.0);
 
     companion object {
         fun deviceDefault(): RecommendationRegion = when (Locale.getDefault().country.uppercase(Locale.ROOT)) {
             "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE",
-            "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE" -> EU
+            "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "GB", "CH", "NO", "IS", "LI" -> EU
             "US" -> US
             else -> ALL
         }
@@ -37,9 +37,7 @@ internal data class ChannelRecommendation(
         private const val SCORE_EQUIVALENCE_DB = 2.0
         private const val CLEARANCE_SWITCH_MHZ = 5.0
         private const val MAX_INTERFERENCE_DB = 36.0
-        private const val IMD_PENALTY_DB = 18.0
-        private const val OCCUPIED_PENALTY_DB = 30.0
-
+        
         private data class Pilot(val centre: Double, val width: Double, val selectedTargetChannelMhz: Int? = null) {
             val lo get() = centre - width / 2.0
             val hi get() = centre + width / 2.0
@@ -57,6 +55,7 @@ internal data class ChannelRecommendation(
             if ((spectrum == null || spectrum.empty || spectrum.sweeps <= 0) && scanPilots.isEmpty()) return null
             if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
 
+            val measured = spectrum?.takeIf { it.sweeps > 0 && !it.empty }
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
             val pilots = (spectrum?.let { pilots(it, scanPilots, selectedHdzTargetMhz) } ?: scanPilots.map { f ->
                 Pilot(f.mhz, if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ,
@@ -68,6 +67,7 @@ internal data class ChannelRecommendation(
             // that happens to map to the same nominal channel.
             fun pilotsOtherThanTarget(channel: Channel) =
                 pilots.filterNot { hdzero && it.selectedTargetChannelMhz == channel.mhz }
+
             val ranked = channels.mapNotNull { channel ->
                 val candidatePilots = pilotsOtherThanTarget(channel)
                 val centre = channel.mhz.toDouble()
@@ -75,22 +75,43 @@ internal data class ChannelRecommendation(
                 val hi = centre + width / 2.0
                 if (region.minMhz != null && lo < region.minMhz) return@mapNotNull null
                 if (region.maxMhz != null && hi > region.maxMhz) return@mapNotNull null
-                // RTL8812BU DC blind spots and adapter clock lines are deterministic hardware hazards,
-                // not measured RF noise. Exclude them rather than allowing a clean spectrum score to hide them.
                 when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
                     InTheWay.BlindSpot, is InTheWay.ClockLine -> return@mapNotNull null
                     else -> Unit
                 }
                 if (candidatePilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) }) return@mapNotNull null
                 if (completesImd(centre, width, candidatePilots)) return@mapNotNull null
-                val score = spectrum?.takeIf { it.sweeps > 0 && !it.empty }
-                    ?.let { score(it, centre, width, candidatePilots) }
-                    ?: if (pilots.isNotEmpty()) -clearance(centre, width, candidatePilots) else return@mapNotNull null
-                ChannelRecommendation(channel, channel.band, score)
-            }.sortedWith(compareBy<ChannelRecommendation> { it.scoreDb }
-                .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz })
-            val cleanest = ranked.firstOrNull() ?: return null
 
+                // A usable sweep is authoritative: a channel whose occupied bandwidth is not fully
+                // measured is omitted, never mixed into the dB ranking with a MHz clearance value.
+                val score = if (measured != null) {
+                    score(measured, centre, width, candidatePilots) ?: return@mapNotNull null
+                } else {
+                    if (pilots.isEmpty()) return@mapNotNull null
+                    0.0
+                }
+                ChannelRecommendation(channel, channel.band, score)
+            }
+            if (ranked.isEmpty()) return null
+
+            // Scan-only mode has its own MHz comparison and hysteresis. It never uses the dB window.
+            if (measured == null) {
+                val clearanceOf = { candidate: ChannelRecommendation ->
+                    clearance(candidate.channel.mhz.toDouble(), width, pilotsOtherThanTarget(candidate.channel))
+                }
+                val preferred = ranked.sortedWith(
+                    compareByDescending<ChannelRecommendation> { clearanceOf(it) }
+                        .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz }
+                ).first()
+                val old = previous?.let { prior -> ranked.firstOrNull { it.channel == prior.channel && it.band == prior.band } }
+                return if (old != null && old.channel != preferred.channel &&
+                    clearanceOf(preferred) - clearanceOf(old) < CLEARANCE_SWITCH_MHZ) old else preferred
+            }
+
+            val cleanest = ranked.minWithOrNull(
+                compareBy<ChannelRecommendation> { it.scoreDb }
+                    .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz }
+            ) ?: return null
             val preferred = ranked.asSequence()
                 .filter { it.scoreDb <= cleanest.scoreDb + SCORE_EQUIVALENCE_DB }
                 .sortedWith(
@@ -101,7 +122,6 @@ internal data class ChannelRecommendation(
                         .thenBy { bandPriority(it.band) }
                         .thenBy { it.channel.mhz }
                 ).firstOrNull() ?: cleanest
-
             val old = previous?.let { prior ->
                 ranked.firstOrNull { it.channel == prior.channel && it.band == prior.band }
             }
@@ -183,8 +203,6 @@ internal data class ChannelRecommendation(
                     penalty += 14.0 * overlap * (carrier.snrDb.toDouble() / 30.0).coerceIn(0.15, 1.0)
                 }
             }
-            if (pilots.any { rangesOverlap(lo, hi, it.lo, it.hi) }) penalty += OCCUPIED_PENALTY_DB
-            if (completesImd(centre, width, pilots)) penalty += IMD_PENALTY_DB
             return noiseDb + penalty.coerceAtMost(MAX_INTERFERENCE_DB)
         }
 
@@ -196,7 +214,7 @@ internal data class ChannelRecommendation(
                         if (signal.kind.hdzero) selectedTargetChannel(centre, selectedHdzTargetMhz) else null)
                 }
             val carrierPilots = spectrum.carriers.mapNotNull { c ->
-                if (c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
+                if (c.kind == null || c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
                 val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
                 val represented = spectrum.signals.any { s ->
                     s.active && s.kind != SignalKind.WIFI &&
