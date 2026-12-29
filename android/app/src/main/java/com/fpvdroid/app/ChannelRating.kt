@@ -91,8 +91,7 @@ sealed interface InTheWay {
         fun hasPilot(ch: Channel, hdzero: Boolean, pilots: List<Found>): Boolean {
             val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
             return pilots.any { pilot ->
-                if (pilot.hdz != hdzero) false
-                else if (hdzero && HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz) false
+                if (hdzero && pilot.hdz && HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz) false
                 else {
                     val otherHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
                     pilot.mhz + otherHalf > ch.mhz - half && pilot.mhz - otherHalf < ch.mhz + half
