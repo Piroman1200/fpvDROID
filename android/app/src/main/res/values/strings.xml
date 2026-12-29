@@ -67,7 +67,7 @@
     <string name="scan_stop">Stop</string>
     <string name="scan_running">Scanning</string>
     <!-- beside Scan while it runs: one stable, increasing step count; the scan can add retunes dynamically. -->
-    <string name="scan_progress">%1$d</string>
+    <string name="scan_progress">%1$d of %2$d</string>
     <string name="scan_found_nothing">No video found on any channel</string>
     <string name="scan_hint">Looks for video on every channel</string>
     <!-- under the channels: what the star on some of them means, before a sweep and after one, and the dot -->
