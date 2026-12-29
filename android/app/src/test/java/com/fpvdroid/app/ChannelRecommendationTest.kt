@@ -126,7 +126,7 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun unclassifiedCarrierHumpsAffectTheRankingAndCannotBeChosenOver() {
+    fun unclassifiedCarrierHumpsArePenalizedWithoutBecomingHardExclusions() {
         val carrier = Carrier(5769.0, 20.0, 30f)
         val pick = ChannelRecommendation.best(
             spectrum(carriers = listOf(carrier)),
@@ -180,6 +180,33 @@ class ChannelRecommendationTest {
         assertNotNull(pick)
         assertTrue("Measured carrier must keep R4 from winning", pick!!.channel.mhz != 5769)
         assertTrue("Scan-found pilot must keep an overlapping channel from winning", pick.channel.mhz != 5806)
+    }
+
+    @Test
+    fun partialSweepNeverRanksUnmeasuredLowbandEvenWhenScanFindsAPilot() {
+        val partial = spectrum()
+        val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
+        val pick = ChannelRecommendation.best(
+            spectrum = partial,
+            hdzero = false,
+            scanPilots = listOf(pilot),
+            region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertTrue("A candidate outside the measured span must not win", pick!!.channel.mhz >= 5635)
+    }
+
+    @Test
+    fun scanOnlyRankingUsesClearanceRatherThanTheDbEquivalenceWindow() {
+        val pilots = listOf(
+            Found(5769.0, "nearby", 20f, "PAL"),
+            Found(5843.0, "other", 20f, "PAL"),
+        )
+        val pick = ChannelRecommendation.best(
+            spectrum = null, hdzero = false, scanPilots = pilots, region = RecommendationRegion.ALL,
+        )
+        assertNotNull(pick)
+        assertTrue(pick!!.channel.mhz != 5769 && pick.channel.mhz != 5843)
     }
 
     @Test
