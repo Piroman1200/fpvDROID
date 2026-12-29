@@ -119,7 +119,8 @@ class ChannelRatingTest {
     @Test
     fun `the scanned HDZero target remains a valid recommendation on its own channel`() {
         val target = Found(5880.0, "R7", 18f, "HDZero", hdz = true)
-        val chosen = InTheWay.recommend(HdzBand.RACEBAND.channels, true, true, emptyList(), emptyList(), listOf(target))
+        val targetSignal = Signal(5866.5, 5893.5, SignalKind.HDZERO, "HDZero")
+        val chosen = InTheWay.recommend(HdzBand.RACEBAND.channels, true, true, listOf(targetSignal), emptyList(), listOf(target))
         assertEquals(5880, chosen?.mhz)
         assertTrue(!InTheWay.hasPilot(HdzBand.RACEBAND.channels.first { it.mhz == 5880 }, true, listOf(target)))
     }
