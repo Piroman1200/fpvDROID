@@ -629,7 +629,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         scanOnReturn = false
         scanOnReturnIsPreview = false
         previewScanInProgress = automaticPreview
-        if (!preserveFound) scanSpectrumReady = false
+        // Any new pass rewrites raw bins; an interrupted pass must never inherit the previous pass's completion.
+        scanSpectrumReady = false
         noVideoFound = false
         scanStartedAt = android.os.SystemClock.elapsedRealtime()
         if (!preserveFound) found = emptyList()
