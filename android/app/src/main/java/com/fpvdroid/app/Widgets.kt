@@ -806,12 +806,19 @@ class SectionArrow(ctx: Context, private val onChange: (Boolean) -> Unit) : View
 
     override fun onDraw(c: Canvas) = c.drawPath(arrow, paint)
 
+    /** Set the expanded state without synthesizing a click; [notify] controls whether the rows are updated too. */
+    fun setOpen(open: Boolean, notify: Boolean = true) {
+        if (isOpen == open) return
+        isOpen = open
+        describe()
+        val angle = if (isOpen) 180f else 0f
+        if (isLaidOut) animate().rotation(angle).setDuration(160).start() else rotation = angle
+        if (notify) onChange(isOpen)
+    }
+
     override fun performClick(): Boolean {
         super.performClick()
-        isOpen = !isOpen
-        describe()
-        animate().rotation(if (isOpen) 180f else 0f).setDuration(160).start()
-        onChange(isOpen)
+        setOpen(!isOpen)
         return true
     }
 }

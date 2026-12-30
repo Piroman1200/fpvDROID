@@ -27,7 +27,7 @@ enum class Tone { IDLE, BUSY, LIVE, WARN, ERROR }
 
 /** The menu's tabs, in the rail's order. [title]: its name (a string resource). */
 enum class Tab(val title: Int) {
-    CHANNEL(R.string.tab_channel), SPECTRUM(R.string.tab_spectrum), VIEW(R.string.tab_view),
+    CHANNEL(R.string.tab_channel), TELEMETRY(R.string.tab_telemetry), SPECTRUM(R.string.tab_spectrum), VIEW(R.string.tab_view),
     PICTURE(R.string.tab_picture), SIGNAL(R.string.tab_signal), DVR(R.string.tab_dvr)
 }
 
@@ -59,6 +59,8 @@ data class MenuState(
     /** The last tuned channel, retained as visual context while manual discovery clears the saved selection. */
     val scanAnchorMhz: Int = 0,
     val found: List<Found> = emptyList(),
+    /** Parameters actually observed by the selected telemetry source. */
+    val telemetry: List<TelemetryDisplay> = emptyList(),
     /** Last successfully decoded scan image for each (HDZero, nominal channel MHz), retained across scan passes. */
     val scanSnapshots: Map<Pair<Boolean, Double>, Bitmap> = emptyMap(),
     /** The last scan has ended and saw nothing. */
@@ -105,7 +107,7 @@ data class MenuState(
  * Touches then go through to the picture, but for the status line's action and those buttons.
  */
 @SuppressLint("ViewConstructor")
-class MenuView(ctx: Context, private val s: Settings, private val on: Listener) : FrameLayout(ctx) {
+class MenuView(ctx: Context, private val s: Settings, private val on: Listener, telemetry: TelemetryRegistry = TelemetryRegistry()) : FrameLayout(ctx) {
     interface Listener {
         /** A channel was picked ([Settings.channelMhz] and [Settings.band] are already set). */
         fun onTune()
@@ -141,6 +143,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         /** The DVR tab's Record microphone was turned on: [Settings.dvrMic] is to be set if Android allows it, which may
          * mean asking the user, and [syncDvr] to show what came of it. */
         fun onDvrMic() {}
+        /** Telemetry settings changed; source adapters and radar lifecycle follow these persisted settings. */
+        fun onTelemetrySettingsChanged() {}
         /** Developer options: capture the next [seconds] of the watched channel's IQ, and [again] and again until
          * [onStopCapture] ([DevTools.startCapture]). */
         fun onCapture(seconds: Double, again: Boolean) {}
@@ -211,6 +215,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
     private lateinit var spectrumPage: SpectrumPage
     private lateinit var picturePage: PicturePage
     private lateinit var dvrPage: DvrPage
+    private lateinit var telemetryPage: TelemetryPage
 
     // view page
     private lateinit var fitRow: SettingRow
@@ -245,6 +250,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         }
         for (t in Tab.entries) pages += scrolling(when (t) {
             Tab.CHANNEL -> page().also { channelPage = ChannelPage(it, s, on, ::syncChannel) }
+            Tab.TELEMETRY -> page().also { telemetryPage = TelemetryPage(it, s, telemetry, on::onTelemetrySettingsChanged) }
             Tab.SPECTRUM -> page().also { spectrumPage = SpectrumPage(it, s, on, ::syncChannel) }
             Tab.VIEW -> buildViewPage()
             Tab.PICTURE -> page().also { picturePage = PicturePage(it, s, on::onPicture) }
@@ -839,5 +845,6 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         stats.say(st.stats)
         devOptions.render(st.dev, st.usbCheck)
         spectrumPage.render(st)
+        telemetryPage.render(st.telemetry)
     }
 }
