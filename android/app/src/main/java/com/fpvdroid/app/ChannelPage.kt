@@ -53,6 +53,7 @@ internal class ChannelPage(
     private var state = MenuState()
     private var previousRecommendation: ChannelRecommendation? = null
     private var previousRecommendationHdzero: Boolean? = null
+    private var recommendedBand: Char? = null
 
     init {
         // the system on the left, the band on the right, as on the Spectrum tab (BandPickers)
@@ -70,7 +71,7 @@ internal class ChannelPage(
         bands = BandPickers(head, s, pick = { band ->
             s.band = band
             syncChannel()
-        })
+        }, restrictToRegion = false)
         page.addView(head)
         for (r in 0 until tiles.size / TILES_PER_ROW) {
             val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -130,6 +131,8 @@ internal class ChannelPage(
     fun sync() {
         system.select(if (s.hdzero) 1 else 0)
         bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
+        recommendedBand = recommendation?.band
+        bands.recommend(recommendedBand, s.hdzero)
         bandName.text = if (s.hdzero) "" else Channels.bands[Channels.indexOf(s.band)].second
         val list = channels()
         for ((i, tile) in tiles.withIndex()) {
