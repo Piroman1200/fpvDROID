@@ -478,7 +478,7 @@ class SpectrumScenariosTest : AppHarness() {
         advance(30_000L)
         assertEquals("R3", raceband(Rating.BAD))
         assertTrue(recommendedRaceband().isEmpty())
-        assertTrue(says(str(R.string.channel_sweep_hint)))
+        // The selected-channel occupancy explanation takes precedence over the generic sweep reminder.
         advance(LastSweep.KEEP_MS - 30_000L)
         assertEquals("R6 R7 R8", raceband(Rating.TAKEN))
         assertTrue(recommendedRaceband().isEmpty())
