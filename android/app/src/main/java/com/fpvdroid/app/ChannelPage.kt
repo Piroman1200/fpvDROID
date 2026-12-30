@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -46,7 +45,7 @@ internal class ChannelPage(
         setOnClickListener { if (state.scanning && state.scanCanStop) on.onStopScan() else on.onScan() }
     }
     private val scanText = label(ctx, "", 12.5f, Skin.TEXT_2)
-    private val foundRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val foundRow = FoundChipFlow(ctx)
     private var foundShown: List<Found>? = null
     private var state = MenuState()
     private var previousRecommendation: ChannelRecommendation? = null
@@ -94,12 +93,7 @@ internal class ChannelPage(
         val scan = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         scan.addView(scanButton, LinearLayout.LayoutParams(-2, dpi(SCAN_ROW_DP)))
         scan.addView(scanText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dpi(14f) })
-        val chips = HorizontalScrollView(ctx).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(foundRow)
-        }
-        scan.addView(chips, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dpi(12f) })
+        scan.addView(foundRow, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dpi(12f) })
         page.addView(scan, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(SCAN_TOP_DP) })
     }
 
