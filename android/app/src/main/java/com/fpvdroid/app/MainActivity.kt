@@ -49,6 +49,7 @@ import kotlin.math.roundToInt
 class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private val ui = Handler(Looper.getMainLooper())
     private val engine = Engine.get()
+    private val telemetry = TelemetryRegistry()
     private lateinit var settings: Settings
     private val words = StatusWords(this)
     private lateinit var dvr: DvrControl
@@ -142,6 +143,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings(this)
+        telemetry.selectSource(settings.telemetrySource)
+        telemetry.setDiscoveryEnabled(settings.discoverTelemetry)
         dvr = DvrControl(engine, Recorder.get(this), settings, ui, finished = { result ->
             if (foreground) {
                 toast(result)
@@ -521,6 +524,11 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
 
     override fun onDvrMic() = mic.turnOn()
 
+    override fun onTelemetrySettingsChanged() {
+        engine.log("telemetry: source ${settings.telemetrySource}, discovery ${settings.discoverTelemetry}, radar ${settings.radarMode}")
+        refresh()
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) =
         mic.answered(requestCode)
 
@@ -765,7 +773,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val base = if (running) radioState() else linkState()
         dvr.update(base.videoStd, watchingOnScreen())
         dev.poll()   // whatever the adapter is doing: a capture is cut short by its closing
-        val st = base.copy(record = dvr.state, dev = dev.state, usbCheck = usbCheck.state)
+        val st = base.copy(
+            record = dvr.state,
+            dev = dev.state,
+            usbCheck = usbCheck.state,
+            telemetry = telemetry.snapshot(android.os.SystemClock.elapsedRealtime()),
+        )
         applyView()   // the picture's shape, as the status just said it, on the system picked
         // closed, the menu still shows its status line over the picture
         menu.render(if (running && menu.showsSpectrum) st.copy(spectrum = spectrum()) else st)
@@ -1154,7 +1167,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = dp(InfoLine.ROW_DP + 8f).roundToInt() })
 
-        menu = MenuView(this, settings, this)
+        menu = MenuView(this, settings, this, telemetry)
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
 
         // a tap on the picture: the MENU button, for three seconds
