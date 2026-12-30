@@ -167,7 +167,7 @@ internal data class ChannelRecommendation(
                 val width = carrier.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
                 val carrierLo = carrier.mhz - width / 2.0
                 val carrierHi = carrier.mhz + width / 2.0
-                if (rangesOverlap(lo, hi, carrierLo, carrierHi)) return Rating.BAD
+                if (carrierLo < hi && carrierHi > lo) return Rating.BAD
                 val gap = maxOf(lo - carrierHi, carrierLo - hi, 0.0)
                 if (gap <= GUARD_MHZ) adjacent = true
             }

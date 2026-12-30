@@ -106,7 +106,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals(sweep(low), fake.last("sweep"))
         assertEquals('L', savedSettings().band)
         assertEquals('L', graph.band)
-        assertEquals(5300 to 6000, graph.plan.span)
+        assertEquals(5337 to 5646, graph.plan.span)
     }
 
     @Test

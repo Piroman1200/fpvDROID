@@ -854,7 +854,6 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
                 expireStaleScanResults()
                 activeScanSweep = 0
             } else {
-                scanSpectrumReady = false
                 // A stream test or other takeover interrupts the pass; it is not a missed sweep.
                 abortScanSweep()
             }

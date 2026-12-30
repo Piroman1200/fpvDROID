@@ -559,7 +559,7 @@ class FakeEngine : Engine, Recorder {
         o.put("tunes_beside", offset && superspeed && watchRate.first == 1 && !fallback)
         o.put("centre_hz", 0)
         if (mode == "watch" && locked) o.put("snr_db", 27.0)
-        if (mode == "scan") { o.put("scan_step", 3); o.put("scan_steps", 29) }
+        if (mode == "scan") { o.put("scan_step", 3); o.put("scan_steps", 35) }
         val undecoded = hdzUndecoded.takeIf { watchHdz }
         val pic = locked && undecoded == null
         o.put("video", JSONObject().apply {
