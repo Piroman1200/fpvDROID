@@ -145,7 +145,7 @@ class ChannelRecommendationTest {
     @Test
     fun hysteresisSwitchesWhenTheNewChannelIsMoreThanTwoDbCleaner() {
         val current = ChannelRecommendation(Channel('R', 4, 5769), 'R', 0.0)
-        val cleaner = Channel('R', 6, 5843)
+        val cleaner = Channel('R', 3, 5732)
         val channels = listOf(current.channel, cleaner)
         val bins = FloatArray(321) { i -> if (5635 + i in 5759..5779) 36f else 0f }
         val pick = ChannelRecommendation.best(
