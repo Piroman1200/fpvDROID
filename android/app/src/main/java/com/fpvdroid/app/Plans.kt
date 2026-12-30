@@ -100,7 +100,7 @@ object Plans {
      */
     const val WIDE_MHZ = 30.0
 
-    /** What the tab shows and sweeps (MHz): the low band on its own, every other band and system together. */
+    /** The complete measured 5 GHz span (MHz), shared by every band and video system. */
     val LOW_SPAN = 5150 to 5955
     val MAIN_SPAN = 5150 to 5955
 
