@@ -473,10 +473,10 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals("R3", raceband(Rating.BAD))
         assertFalse(says(str(R.string.channel_sweep_hint)))
         // The recommendation survives the old 30-second timeout until a newer measurement replaces it.
-        advance(LastSweep.RECOMMENDATION_KEEP_MS)
+        advance(30_000L)
         assertEquals("R3", raceband(Rating.BAD))
         assertTrue(recommendedRaceband().isNotEmpty())
-        advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
+        advance(LastSweep.KEEP_MS - 30_000L)
         assertEquals("R6 R7 R8", raceband(Rating.TAKEN))
         assertTrue(recommendedRaceband().isNotEmpty())
     }

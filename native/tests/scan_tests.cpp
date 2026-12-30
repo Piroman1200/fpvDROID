@@ -371,8 +371,8 @@ static void scan_progress_excludes_inserted_steps() {
 }
 
 
-// The plan: the upper bands from 5652 MHz, then the low band from 5370, kStep apart, every HDZero channel in it. A new
-// scan starts it over, with nothing of the last scan left: no step owed, none given, nothing waiting.
+// The plan covers the complete native band picture from 5310 to 5990 MHz in kStep increments. A new scan starts it
+// over, with nothing of the last scan left: no step owed, none given, nothing waiting.
 static void the_plan_and_a_new_scan() {
   const auto p = ScanPlan::plan();
   CHECK(p.size() == 35 && p.front() == 5310e6 && p.back() == 5990e6);

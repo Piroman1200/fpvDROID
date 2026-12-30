@@ -143,6 +143,5 @@ class LastSweep {
 
     companion object {
         const val KEEP_MS = 600_000L
-        const val RECOMMENDATION_KEEP_MS = 30_000L
     }
 }
