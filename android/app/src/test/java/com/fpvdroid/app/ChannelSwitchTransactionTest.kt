@@ -63,6 +63,20 @@ class ChannelSwitchTransactionTest {
     }
 
     @Test
+    fun failedTargetRetuneStillAttemptsToRestoreOriginalReceiverChannel() {
+        val control = FakeControl(original).apply { acceptReceiver = false }
+        val tx = ChannelSwitchTransaction(control)
+        assertTrue(tx.request(target, 0, videoLockedAtRequest = true))
+
+        tx.update(videoLocked = false, nowMs = 100)
+
+        assertEquals(listOf(target, original), control.receiverTuneAttempts)
+        assertEquals(listOf(target, original), control.vtxCommands)
+        val failed = tx.state as ChannelSwitchState.Failed
+        assertFalse(failed.rollbackCommandsAccepted)
+    }
+
+    @Test
     fun failureToReacquireWithinSecondTwoSecondWindowRestoresBothSides() {
         val control = FakeControl(original)
         val tx = ChannelSwitchTransaction(control)

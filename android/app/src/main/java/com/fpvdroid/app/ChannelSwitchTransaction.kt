@@ -67,7 +67,8 @@ class ChannelSwitchTransaction(
                 // A drop observed at the deadline is still a valid drop; process signal state before timeout.
                 !videoLocked -> {
                     if (!control.tuneReceiver(current.target)) {
-                        rollback(current.original, "Could not retune the receiver to the requested channel.", restoreReceiver = false)
+                        // A failed retune may have partially changed hardware state. Always issue an explicit restore.
+                        rollback(current.original, "Could not retune the receiver to the requested channel.", restoreReceiver = true)
                     } else {
                         setState(ChannelSwitchState.WaitingForVideo(
                             current.original, current.target, nowMs + timeoutMs,
