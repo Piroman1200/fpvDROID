@@ -784,8 +784,8 @@ class FoundChipFlow(ctx: Context) : ViewGroup(ctx) {
 
     override fun generateDefaultLayoutParams() = MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
     override fun generateLayoutParams(attrs: android.util.AttributeSet?) = MarginLayoutParams(context, attrs)
-    override fun generateLayoutParams(params: LayoutParams?) = MarginLayoutParams(params)
-    override fun checkLayoutParams(params: LayoutParams?) = params is MarginLayoutParams
+    override fun generateLayoutParams(params: LayoutParams) = MarginLayoutParams(params)
+    override fun checkLayoutParams(params: LayoutParams) = params is MarginLayoutParams
 }
 
 /**
