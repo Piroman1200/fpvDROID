@@ -102,7 +102,7 @@ object Plans {
 
     /** The measured band-picture span (MHz), exactly matching native Sweep::kBandLo..kBandHi. */
     val LOW_SPAN = 5300 to 6000
-    val MAIN_SPAN = 5300 to 6000
+    val MAIN_SPAN = 5300 to 6000  // BandPicture::Look::json returns bins from this same interval
 
     /** The span [band]'s channels are swept in. */
     fun span(band: Char) = if (band == 'L') LOW_SPAN else MAIN_SPAN
