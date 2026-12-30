@@ -66,17 +66,14 @@ internal data class ChannelRecommendation(
             candidateChannels: List<Channel>? = null,
             knownSignals: List<Signal> = emptyList(),
         ): ChannelRecommendation? {
-            if ((spectrum == null || spectrum.empty || (spectrum.sweeps <= 0 && !spectrum.scanComplete)) &&
-                scanPilots.isEmpty()) return null
-            if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
+            // Decoded pilots alone cannot tell an empty channel from an unclassified carrier.
+            // Require a completed raw measurement before producing any recommendation.
+            val measured = spectrum?.takeIf { (it.sweeps > 0 || it.scanComplete) && !it.empty } ?: return null
+            if (!measured.firstMhz.isFinite() || !measured.binMhz.isFinite() || measured.binMhz <= 0.0) return null
 
-            val measured = spectrum?.takeIf { (it.sweeps > 0 || it.scanComplete) && !it.empty }
-            val measuredPower = measured?.let(::LinearSpectrum)
+            val measuredPower = LinearSpectrum(measured)
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
-            val pilots = (spectrum?.let { pilots(it, scanPilots, selectedHdzTargetMhz) } ?: scanPilots.map { f ->
-                Pilot(f.mhz, if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ,
-                    selectedTargetChannel(f.mhz, selectedHdzTargetMhz))
-            })
+            val pilots = pilots(measured, scanPilots, selectedHdzTargetMhz)
             val channels = candidateChannels ?: if (hdzero) HdzBand.entries.flatMap { it.channels }
                 else Channels.bands.flatMap { Channels.of(it.first) }
             // Exempt only the exact HDZero pilot currently being followed, never every transmitter
@@ -106,29 +103,10 @@ internal data class ChannelRecommendation(
 
                 // A usable sweep is authoritative: a channel whose occupied bandwidth is not fully
                 // measured is omitted, never mixed into the dB ranking with a MHz clearance value.
-                val score = if (measured != null) {
-                    score(measuredPower!!, centre, width, candidatePilots) ?: return@mapNotNull null
-                } else {
-                    if (pilots.isEmpty()) return@mapNotNull null
-                    null
-                }
+                val score = score(measuredPower, centre, width, candidatePilots) ?: return@mapNotNull null
                 ChannelRecommendation(channel, channel.band, score)
             }
             if (ranked.isEmpty()) return null
-
-            // Scan-only mode has its own MHz comparison and hysteresis. It never uses the dB window.
-            if (measured == null) {
-                val clearanceOf = { candidate: ChannelRecommendation ->
-                    clearance(candidate.channel.mhz.toDouble(), width, pilotsOtherThanTarget(candidate.channel))
-                }
-                val preferred = ranked.sortedWith(
-                    compareByDescending<ChannelRecommendation> { clearanceOf(it) }
-                        .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz }
-                ).first()
-                val old = previous?.let { prior -> ranked.firstOrNull { it.channel == prior.channel && it.band == prior.band } }
-                return if (old != null && old.channel != preferred.channel &&
-                    clearanceOf(preferred) - clearanceOf(old) < CLEARANCE_SWITCH_MHZ) old else preferred
-            }
 
             val cleanest = ranked.minWithOrNull(
                 compareBy<ChannelRecommendation> { it.scoreDb!! }
