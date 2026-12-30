@@ -51,6 +51,7 @@ internal class ChannelPage(
     private var state = MenuState()
     private var previousRecommendation: ChannelRecommendation? = null
     private var previousRecommendationHdzero: Boolean? = null
+    private var recommendedBand: Char? = null
 
     init {
         // the system on the left, the band on the right, as on the Spectrum tab (BandPickers)
@@ -126,6 +127,7 @@ internal class ChannelPage(
     fun sync() {
         system.select(if (s.hdzero) 1 else 0)
         bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
+        bands.recommend(recommendedBand, s.hdzero)
         bandName.text = if (s.hdzero) "" else Channels.bands[Channels.indexOf(s.band)].second
         val list = channels()
         for ((i, tile) in tiles.withIndex()) {
@@ -166,10 +168,13 @@ internal class ChannelPage(
             region = s.recommendationRegion,
             beside = state.tunesBeside,
             selectedHdzTargetMhz = selectedHdzTargetMhz,
-            candidateChannels = channels(),
+            candidateChannels = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
+                else Channels.bands.flatMap { Channels.of(it.first) },
             knownSignals = heard.orEmpty(),
         )
         if (recommendation != null) previousRecommendation = recommendation
+        recommendedBand = recommendation?.band
+        bands.recommend(recommendedBand, s.hdzero)
         for (tile in tiles) {
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())

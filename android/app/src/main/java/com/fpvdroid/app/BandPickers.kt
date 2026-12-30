@@ -8,7 +8,7 @@ import android.widget.LinearLayout
  * letters (R F A B E L) and HDZero's two bands, as its goggles name them (the one [Settings.band] is in: [HdzBand]),
  * one shown at a time. Both tabs build theirs here, added to their row [head], so that they are as large and sit in
  * the same place on either. [pick]: the band to be in, when one is picked (the tab keeps it in [Settings]). The Channel
- * tab restricts it by region; Spectrum leaves it open so out-of-region frequencies can still be swept.
+ * tab restricts bands by region; Spectrum leaves them open so out-of-region frequencies can still be previewed.
  */
 internal class BandPickers(
     head: LinearLayout,
@@ -44,6 +44,12 @@ internal class BandPickers(
         hdz.select(HdzBand.of(s.band).ordinal)
         analog.visibility = if (system == ChannelSystem.ANALOG) View.VISIBLE else View.GONE
         hdz.visibility = if (system == ChannelSystem.HDZERO) View.VISIBLE else View.GONE
+    }
+
+    /** Show which band contains the current best channel. */
+    fun recommend(band: Char?, hdzero: Boolean) {
+        analog.setRecommended(if (!hdzero && band != null) Channels.indexOf(band) else null)
+        hdz.setRecommended(if (hdzero && band != null) HdzBand.of(band).ordinal else null)
     }
 
     companion object {
