@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = AppHarness.PHONE, shadows = [RecordingUsbManager::class])
 class SpectrumScenariosTest : AppHarness() {
-    private val main = 5150e6 to 5955e6   // the complete measured 5 GHz span
+    private val main = 5300e6 to 6000e6   // native Sweep::kBandLo..kBandHi
     private val low = main
 
     private fun running(mhz: Int = 5760, band: Char = 'F') {
@@ -118,6 +118,7 @@ class SpectrumScenariosTest : AppHarness() {
 
     @Test
     fun foundChannelChipsWrapOntoAdditionalRows() {
+        launch()
         val flow = FoundChipFlow(activity)
         repeat(8) { i ->
             flow.addView(FoundChip(activity, "HDZ R${i + 1}", 3),
@@ -125,8 +126,8 @@ class SpectrumScenariosTest : AppHarness() {
         }
         val width = activity.dpi(220f)
         flow.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED),
         )
         flow.layout(0, 0, width, flow.measuredHeight)
         assertTrue("chips beyond the first row must be laid out below it",
