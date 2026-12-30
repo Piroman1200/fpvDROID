@@ -101,8 +101,8 @@ object Plans {
     const val WIDE_MHZ = 30.0
 
     /** What the tab shows and sweeps (MHz): the low band on its own, every other band and system together. */
-    val LOW_SPAN = 5340 to 5640
-    val MAIN_SPAN = 5635 to 5955
+    val LOW_SPAN = 5150 to 5955
+    val MAIN_SPAN = 5150 to 5955
 
     /** The span [band]'s channels are swept in. */
     fun span(band: Char) = if (band == 'L') LOW_SPAN else MAIN_SPAN
