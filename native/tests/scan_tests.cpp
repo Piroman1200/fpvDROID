@@ -427,7 +427,7 @@ static void extra_step_from_the_one_end_seen() {
   const Scan sc = scan_over({{5352.5, 5371.5}});
   CHECK(after(sc, 5350) == 5370 && after(sc, 5370) == 5360 && after(sc, 5360) == 5390);
   CHECK(sc.extra.size() == 1);
-  if (sc.extra.size() == 1) CHECK(sc.extra[0].hi_hz == 5371.5e6 && sc.extra[0].lo_hz == 0);
+  if (sc.extra.size() == 1) CHECK(sc.extra[0].hi_hz == 5371.5e6 && sc.extra[0].lo_hz == 5352.5e6);
   CHECK(seen_whole(sc, 5362));
 }
 
