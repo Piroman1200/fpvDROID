@@ -173,7 +173,8 @@ internal class ChannelPage(
             region = s.recommendationRegion,
             beside = state.tunesBeside,
             selectedHdzTargetMhz = selectedHdzTargetMhz,
-            candidateChannels = channels(),
+            candidateChannels = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
+                else Channels.bands.flatMap { Channels.of(it.first) },
             knownSignals = heard.orEmpty(),
         )
         if (recommendation != null) previousRecommendation = recommendation
