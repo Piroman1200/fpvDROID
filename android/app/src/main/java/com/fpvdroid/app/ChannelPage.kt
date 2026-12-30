@@ -38,8 +38,6 @@ internal class ChannelPage(
     // under them, what the marks on them say, and of the channel chosen what is in its way
     private val lastSweep = LastSweep()
     private val bestLabel = MarkLabel(ctx, Rating.RECOMMENDED, "")
-    private val takenLabel = MarkLabel(ctx, Rating.TAKEN, str(R.string.channel_some_interference))
-    private val badLabel = MarkLabel(ctx, Rating.BAD, str(R.string.channel_bad))
     private val wayText = label(ctx, "", 12.5f, Skin.TEXT_3).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -91,8 +89,6 @@ internal class ChannelPage(
         }
         val marks = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         marks.addView(bestLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
-        marks.addView(takenLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
-        marks.addView(badLabel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dpi(16f) })
         marks.addView(wayText, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(marks, LinearLayout.LayoutParams(-1, dpi(MARKS_ROW_DP)).apply { topMargin = dpi(MARKS_TOP_DP) })
         val scan = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -185,8 +181,6 @@ internal class ChannelPage(
         }
         bestLabel.visibility = if (recommendation == null) View.GONE else View.VISIBLE
         bestLabel.say(recommendation?.let { str(R.string.channel_best_recommendation, it.channel.name) } ?: str(R.string.channel_best))
-        takenLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.TAKEN }) View.VISIBLE else View.GONE
-        badLabel.visibility = if (tiles.any { it.channel != null && it.rating == Rating.BAD }) View.VISIBLE else View.GONE
         wayText.say(words)
     }
 
