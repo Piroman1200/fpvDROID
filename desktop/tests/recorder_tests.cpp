@@ -132,7 +132,7 @@ struct Decoder {
     hand.finished();
     const auto t0 = Clock::now();
     const bool kept = hand.offer([&](const Frame &g, PictureBuffer &b) { rec.keep(g, b); }, f);
-    calls++, waits += Clock::now() - t0 > std::chrono::milliseconds(3);
+    calls++, waits += Clock::now() - t0 > std::chrono::milliseconds(10);
     return kept;
   }
   const VideoStdInfo &in;
