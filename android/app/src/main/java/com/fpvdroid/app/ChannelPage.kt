@@ -152,7 +152,7 @@ internal class ChannelPage(
         val pilots = state.found
         // Scan pilots alone do not classify Wi-Fi/digital occupancy; keep the sweep reminder until
         // a fresh sweep actually covers this band's channels (an empty result is still valid evidence).
-        var words = if (heard == null) str(R.string.channel_sweep_hint) else ""
+        var words = if (spectrum == null || heard == null) str(R.string.channel_sweep_hint) else ""
         val selectedHdzTargetMhz = state.scanAnchorMhz.takeIf { s.hdzero && it > 0 }
 
         if (previousRecommendationHdzero != s.hdzero) {
