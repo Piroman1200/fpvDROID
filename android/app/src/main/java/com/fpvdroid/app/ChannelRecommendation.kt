@@ -245,26 +245,32 @@ internal data class ChannelRecommendation(
         }
 
         private fun pilots(spectrum: Spectrum, found: List<Found>, selectedHdzTargetMhz: Int? = null): List<Pilot> {
-            val detected = spectrum.signals.filter { it.active && it.kind != SignalKind.WIFI && it.hiMhz > it.loMhz }
+            val detected = spectrum.signals.filter { it.active && it.hiMhz > it.loMhz }
                 .map { signal ->
                     val centre = (signal.loMhz + signal.hiMhz) / 2.0
                     Pilot(centre, signal.hiMhz - signal.loMhz,
                         if (signal.kind.hdzero) selectedTargetChannel(centre, selectedHdzTargetMhz) else null)
                 }
-            val carrierPilots = spectrum.carriers.mapNotNull { c ->
-                // A scan does not classify digital or Wi-Fi carriers, but its raw hump is still occupancy evidence.
-                if (c.kind == null || c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
-                val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
-                val represented = spectrum.signals.any { s ->
-                    s.active && s.kind != SignalKind.WIFI &&
-                        overlapFraction(c.mhz - w / 2.0, c.mhz + w / 2.0, s.loMhz, s.hiMhz) > 0.5
-                }
-                if (represented) null else Pilot(c.mhz, w,
-                    if (c.kind?.hdzero == true) selectedTargetChannel(c.mhz, selectedHdzTargetMhz) else null)
-            }
             val scan = found.map { f ->
                 val w = if (f.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
                 Pilot(f.mhz, w, if (f.hdz) selectedTargetChannel(f.mhz, selectedHdzTargetMhz) else null)
+            }
+            val carrierPilots = spectrum.carriers.mapNotNull { c ->
+                // Every raw carrier is occupancy evidence, including unclassified analog and Wi-Fi humps.
+                if (!c.mhz.isFinite()) return@mapNotNull null
+                val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
+                val carrierLo = c.mhz - w / 2.0
+                val carrierHi = c.mhz + w / 2.0
+                val representedBySignal = spectrum.signals.any { signal ->
+                    signal.active && overlapFraction(carrierLo, carrierHi, signal.loMhz, signal.hiMhz) > 0.5
+                }
+                val representedByScanPilot = found.any { pilot ->
+                    val pilotWidth = if (pilot.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
+                    overlapFraction(carrierLo, carrierHi, pilot.mhz - pilotWidth / 2.0,
+                        pilot.mhz + pilotWidth / 2.0) > 0.5
+                }
+                if (representedBySignal || representedByScanPilot) null else Pilot(c.mhz, w,
+                    if (c.kind?.hdzero == true) selectedTargetChannel(c.mhz, selectedHdzTargetMhz) else null)
             }
             return (detected + carrierPilots + scan).distinctBy { Triple(it.centre, it.width, it.selectedTargetChannelMhz) }
         }
