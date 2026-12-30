@@ -44,7 +44,7 @@ internal class SpectrumPage(
         bands = BandPickers(head, s, pick = { band ->
             replan { s.band = band }
             syncChannel()
-        }, restrictToRegion = false)
+        })
         dji = Segmented(ctx, Plans.djiModels, s.djiModel) { i ->
             replan { s.djiModel = i }
             sync()
@@ -71,7 +71,7 @@ internal class SpectrumPage(
     fun sync() {
         val plan = Plans.of(s)
         system.select(s.spectrumSystem.ordinal)
-        bands.sync(s.spectrumSystem, s.recommendationRegion)
+        bands.sync(s.spectrumSystem)
         dji.select(s.djiModel)
         dji.visibility = if (s.spectrumSystem == ChannelSystem.DJI) View.VISIBLE else View.GONE
         graph.plan = plan
