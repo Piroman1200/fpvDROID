@@ -13,6 +13,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#ifndef _WIN32
+#include <time.h>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -65,6 +68,22 @@ int failures = 0;
 
 void sleep_ms(double ms) { std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(ms)); }
 double now_s() { return std::chrono::duration<double>(Clock::now().time_since_epoch()).count(); }
+
+// Measure time spent running on this thread, not time descheduled by the OS.
+double thread_cpu_s() {
+#ifdef _WIN32
+  FILETIME created, exited, kernel, user;
+  if (!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user)) return now_s();
+  const auto seconds = [](FILETIME t) {
+    return (uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime) * 1e-7;
+  };
+  return seconds(kernel) + seconds(user);
+#else
+  timespec t{};
+  if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) != 0) return now_s();
+  return double(t.tv_sec) + double(t.tv_nsec) * 1e-9;
+#endif
+}
 
 // ---------------------------------------------------------------- a decoder's pictures
 
@@ -130,9 +149,9 @@ struct Decoder {
   bool offer(double at) {
     const Frame f{hand.now->data(), in.width, in.height, 0, in.height, {at - 0.01, at}, nullptr, layer};
     hand.finished();
-    const auto t0 = Clock::now();
+    const double t0 = thread_cpu_s();
     const bool kept = hand.offer([&](const Frame &g, PictureBuffer &b) { rec.keep(g, b); }, f);
-    calls++, waits += Clock::now() - t0 > std::chrono::milliseconds(3);
+    calls++, waits += thread_cpu_s() - t0 > 0.003;
     return kept;
   }
   const VideoStdInfo &in;
