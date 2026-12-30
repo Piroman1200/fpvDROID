@@ -15,8 +15,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = AppHarness.PHONE, shadows = [RecordingUsbManager::class])
 class SpectrumScenariosTest : AppHarness() {
-    private val main = 5635e6 to 5955e6   // the span of every band but L
-    private val low = 5340e6 to 5640e6
+    private val main = 5150e6 to 5955e6   // the complete measured 5 GHz span
+    private val low = main
 
     private fun running(mhz: Int = 5760, band: Char = 'F') {
         saveChannel(mhz, band)
@@ -106,7 +106,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals(sweep(low), fake.last("sweep"))
         assertEquals('L', savedSettings().band)
         assertEquals('L', graph.band)
-        assertEquals(5340 to 5640, graph.plan.span)
+        assertEquals(5150 to 5955, graph.plan.span)
     }
 
     @Test
@@ -125,7 +125,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals(sweep(main), fake.last("sweep"))   // the full plan is still measured, including R1
         fake.clearCalls()
         val g = graph
-        tap(g, ((5658.0 - 5635) / (5955 - 5635) * g.width).toFloat(), g.height * 0.3f)
+        tap(g, ((5658.0 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)
         assertEquals(0, fake.count("watch"))   // graph selection is blocked too
         val spectrumBands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), spectrumBands.indexOf('L'), spectrumBands.size)
@@ -195,7 +195,7 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         val g = graph
         assertTrue("the graph is laid out", g.width > 0)
-        fun x(mhz: Double) = ((mhz - 5635) / (5955 - 5635) * g.width).toFloat()
+        fun x(mhz: Double) = ((mhz - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat()
 
         tap(g, x(5810.0), g.height * 0.3f)   // near the carrier: it
         assertEquals(call("watch", 5806e6, true), fake.last("watch"))
@@ -436,8 +436,8 @@ class SpectrumScenariosTest : AppHarness() {
         assertTrue(says("R3: Wi-Fi 149 is in use there"))
         click(tile("R8"))
         assertTrue(says("R8: close to the adapter's own clock signal at 5920 MHz"))
-        pickBand('L')      // which that sweep was not over
-        assertTrue(says(str(R.string.channel_sweep_hint)))
+        pickBand('L')      // the full-span sweep covered this band too
+        assertFalse(says(str(R.string.channel_sweep_hint)))
         pickBand('R')
         showTab(R.string.tab_spectrum)
         advance(300)
@@ -517,7 +517,7 @@ class SpectrumScenariosTest : AppHarness() {
 
         // a tap on the graph over it: the same
         val g = graph
-        tap(g, ((5696.0 - 5635) / (5955 - 5635) * g.width).toFloat(), g.height * 0.3f)
+        tap(g, ((5696.0 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)
         assertEquals(0, fake.count("watch"))
 
         // the system picker still names the channels: the radio's verdict goes before
@@ -605,7 +605,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals("sweep", fake.mode)
         assertTrue(says("Only analog and HDZero video can be shown"))
         val g = graph
-        tap(g, ((5745.3 - 5635) / (5955 - 5635) * g.width).toFloat(), g.height * 0.3f)   // the network's carrier on the graph
+        tap(g, ((5745.3 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)   // the network's carrier on the graph
         assertEquals(0, fake.count("watch"))
 
         // the low band's span holds none of them
