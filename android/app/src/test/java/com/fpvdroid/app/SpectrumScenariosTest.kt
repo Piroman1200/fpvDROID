@@ -110,23 +110,24 @@ class SpectrumScenariosTest : AppHarness() {
     }
 
     @Test
-    fun regionalSelectionIsBlockedButTheSpectrumSweepStillCoversOutOfRegionFrequencies() {
+    fun regionalFilterOnlyLimitsRecommendationsAndNeverBlocksManualPreview() {
         savedSettings().recommendationRegion = RecommendationRegion.EU
         running(5732, 'R')
         showTab(R.string.tab_channel)
         fake.clearCalls()
-        assertFalse("5658 MHz is outside EU/CEPT; manual channel selection is blocked", tile("R1").isEnabled)
-        assertEquals(0, fake.count("watch"))
+        assertTrue("5658 MHz remains manually selectable outside the recommendation region", tile("R1").isEnabled)
+        click(tile("R1"))
+        assertEquals(1, fake.count("watch"))
         val channelBands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), channelBands.indexOf('L'), channelBands.size)
-        assertEquals('R', savedSettings().band)   // Channel tab cannot select a wholly unavailable band
+        assertEquals('L', savedSettings().band)   // Regional settings never lock band preview
 
         showTab(R.string.tab_spectrum)
         assertEquals(sweep(main), fake.last("sweep"))   // the full plan is still measured, including R1
         fake.clearCalls()
         val g = graph
         tap(g, ((5658.0 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)
-        assertEquals(0, fake.count("watch"))   // graph selection is blocked too
+        assertEquals(1, fake.count("watch"))   // out-of-region graph preview remains selectable
         val spectrumBands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), spectrumBands.indexOf('L'), spectrumBands.size)
         assertEquals(sweep(low), fake.last("sweep"))   // Spectrum can still sweep the out-of-region Lowband
