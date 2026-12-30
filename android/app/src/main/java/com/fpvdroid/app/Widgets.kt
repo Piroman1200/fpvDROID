@@ -467,11 +467,13 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
                 else Skin.mix(Skin.FILL_STRONG, Skin.TEXT_3, 0.45f)
             c.drawText(labels[i], pad + (i + 0.5f) * seg, base, text)
             if (i == recommended) {
+                // Outline the complete recommended band, not just a tiny underline.
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = dp(2f)
                 paint.color = Skin.ACCENT
-                box.set(pad + i * seg + dp(5f), h - dp(4f), pad + (i + 1) * seg - dp(5f), h - dp(2f))
-                c.drawRoundRect(box, dp(1f), dp(1f), paint)
+                box.set(pad + i * seg + dp(2f), pad + dp(2f),
+                    pad + (i + 1) * seg - dp(2f), h - pad - dp(2f))
+                c.drawRoundRect(box, (h - 2 * pad) / 2, (h - 2 * pad) / 2, paint)
                 paint.style = Paint.Style.FILL
             }
             if (!available[i]) {
