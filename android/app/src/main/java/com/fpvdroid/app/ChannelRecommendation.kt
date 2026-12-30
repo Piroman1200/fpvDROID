@@ -167,7 +167,9 @@ internal data class ChannelRecommendation(
                 val width = carrier.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
                 val carrierLo = carrier.mhz - width / 2.0
                 val carrierHi = carrier.mhz + width / 2.0
-                if (carrierLo < hi && carrierHi > lo) return Rating.BAD
+                if (carrierLo < hi && carrierHi > lo) {
+                    return if (carrier.snrDb >= 12f) Rating.BAD else Rating.TAKEN
+                }
                 val gap = maxOf(lo - carrierHi, carrierLo - hi, 0.0)
                 if (gap <= GUARD_MHZ) adjacent = true
             }
@@ -273,7 +275,7 @@ internal data class ChannelRecommendation(
                 }
             val carrierPilots = spectrum.carriers.mapNotNull { c ->
                 // A scan does not classify digital or Wi-Fi carriers, but its raw hump is still occupancy evidence.
-                if (c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
+                if (c.kind == null || c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
                 val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
                 val represented = spectrum.signals.any { s ->
                     s.active && s.kind != SignalKind.WIFI &&

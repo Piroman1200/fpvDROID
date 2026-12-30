@@ -271,8 +271,10 @@ class ChannelRecommendationTest {
         assertNotNull(best)
         assertTrue(best!!.channel.name != "R3")
         assertEquals(Rating.BAD, ChannelRecommendation.rawRating(raw, candidates.first { it.name == "R3" }, false))
-        assertNull(ChannelRecommendation.best(raw, hdzero = false,
-            candidateChannels = listOf(candidates.first { it.name == "R3" })))
+        val onlyOccupied = ChannelRecommendation.best(raw, hdzero = false,
+            candidateChannels = listOf(candidates.first { it.name == "R3" }))
+        assertNotNull("An unclassified carrier is penalized, not treated as a hard exclusion", onlyOccupied)
+        assertEquals("R3", onlyOccupied!!.channel.name)
     }
 
 }
