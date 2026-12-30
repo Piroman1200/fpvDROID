@@ -8,13 +8,12 @@ import android.widget.LinearLayout
  * letters (R F A B E L) and HDZero's two bands, as its goggles name them (the one [Settings.band] is in: [HdzBand]),
  * one shown at a time. Both tabs build theirs here, added to their row [head], so that they are as large and sit in
  * the same place on either. [pick]: the band to be in, when one is picked (the tab keeps it in [Settings]). The Channel
- * tab restricts it by region; Spectrum leaves it open so out-of-region frequencies can still be swept.
+ * both tabs leave bands available so out-of-region frequencies can still be previewed.
  */
 internal class BandPickers(
     head: LinearLayout,
     private val s: Settings,
     pick: (Char) -> Unit,
-    private val restrictToRegion: Boolean = true,
 ) {
     private val analog = Segmented(head.context, Channels.bands.map { it.first.toString() }, Channels.indexOf(s.band)) { i ->
         pick(Channels.bands[i].first)
@@ -29,13 +28,7 @@ internal class BandPickers(
     }
 
     /** They follow [Settings.band]; the one for [system] shows (neither for DJI: it has no bands). */
-    fun sync(system: ChannelSystem, region: RecommendationRegion) {
-        Channels.bands.forEachIndexed { index, band ->
-            analog.setAvailable(index, true)
-        }
-        HdzBand.entries.forEachIndexed { index, band ->
-            hdz.setAvailable(index, true)
-        }
+    fun sync(system: ChannelSystem) {
         analog.select(Channels.indexOf(s.band))
         hdz.select(HdzBand.of(s.band).ordinal)
         analog.visibility = if (system == ChannelSystem.ANALOG) View.VISIBLE else View.GONE
