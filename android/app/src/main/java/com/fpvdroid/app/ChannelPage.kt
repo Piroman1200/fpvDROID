@@ -67,10 +67,10 @@ internal class ChannelPage(
         }.apply { label = str(R.string.picker_system) }
         head.addView(system, BandPickers.systemParams(head, systems.size))
         head.addView(bandName, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dpi(12f) })
-        bands = BandPickers(head, s) { band ->
+        bands = BandPickers(head, s, pick = { band ->
             s.band = band
             syncChannel()
-        }
+        })
         page.addView(head)
         for (r in 0 until tiles.size / TILES_PER_ROW) {
             val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
