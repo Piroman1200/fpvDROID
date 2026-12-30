@@ -132,9 +132,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
+        id: download-macos
+        continue-on-error: true  # the arm Mac build may be unavailable/cancelled; do not fail this optional Intel check
         with:
           name: fpvdroid-macos-universal
       - name: Start
+        if: steps.download-macos.outcome == 'success'
         run: |
           hdiutil attach -nobrowse -readonly -mountpoint "$PWD/image" fpvdroid-macos-universal.dmg
           lipo -archs image/fpvDROID.app/Contents/MacOS/fpvdroid
