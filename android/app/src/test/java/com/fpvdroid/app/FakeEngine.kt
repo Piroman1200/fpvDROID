@@ -339,6 +339,9 @@ class FakeEngine : Engine, Recorder {
     @Synchronized override fun spectrum(loHz: Double, hiHz: Double): String {
         rec("spectrum", loHz, hiHz)
         val lo = loHz / 1e6
+        val hi = hiHz / 1e6
+        val measuredCarriers = carriers.filter { it.mhz + it.widthMhz / 2 >= lo && it.mhz - it.widthMhz / 2 <= hi }
+        val measuredSignals = signals.filter { it.hiMhz > lo && it.loMhz < hi }
         val n = ((hiHz - loHz) / 0.5e6).toInt() + 1
         return JSONObject().apply {
             put("first_mhz", lo); put("bin_mhz", 0.5); put("at_mhz", if (mode == "sweep") (loHz + hiHz) / 2e6 else 0.0)
@@ -348,7 +351,7 @@ class FakeEngine : Engine, Recorder {
                     if (!isOpen) { put(JSONObject.NULL); continue }
                     val f = lo + i * 0.5
                     var v = 0.0
-                    for (c in carriers) {
+                    for (c in measuredCarriers) {
                         val off = abs(f - c.mhz) / (c.widthMhz / 2)
                         if (off < 1.4) v = maxOf(v, c.snrDb * (1 - off * off / 2))
                     }
@@ -356,14 +359,14 @@ class FakeEngine : Engine, Recorder {
                 }
             })
             put("carriers", JSONArray().apply {
-                if (isOpen) for (c in carriers) put(JSONObject().put("mhz", c.mhz).put("width", c.widthMhz).put("snr", c.snrDb.toDouble())
+                if (isOpen) for (c in measuredCarriers) put(JSONObject().put("mhz", c.mhz).put("width", c.widthMhz).put("snr", c.snrDb.toDouble())
                     .apply { c.kind?.let { put("kind", it.code) } })
             })
             put("signals", JSONArray().apply {
                 if (!isOpen) return@apply
                 // a carrier on one of [signals] (a busy Wi-Fi network's) is that one
-                val all = carriers.filter { c -> signals.none { it.kind == c.kind && c.mhz in it.loMhz..it.hiMhz } }
-                    .mapNotNull { c -> c.kind?.let { Signal(c.mhz - c.widthMhz / 2, c.mhz + c.widthMhz / 2, it, it.label) } } + signals
+                val all = measuredCarriers.filter { c -> measuredSignals.none { it.kind == c.kind && c.mhz in it.loMhz..it.hiMhz } }
+                    .mapNotNull { c -> c.kind?.let { Signal(c.mhz - c.widthMhz / 2, c.mhz + c.widthMhz / 2, it, it.label) } } + measuredSignals
                 for (s in all) put(JSONObject().put("lo_mhz", s.loMhz).put("hi_mhz", s.hiMhz).put("kind", s.kind.code)
                     .put("label", s.label).put("active", s.active))
             })
