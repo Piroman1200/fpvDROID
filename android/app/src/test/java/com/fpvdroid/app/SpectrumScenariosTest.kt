@@ -115,7 +115,7 @@ class SpectrumScenariosTest : AppHarness() {
         running(5732, 'R')
         showTab(R.string.tab_channel)
         fake.clearCalls()
-        click(tile("R1"))   // 5658 MHz is outside EU/CEPT; manual channel selection is blocked
+        assertFalse("5658 MHz is outside EU/CEPT; manual channel selection is blocked", tile("R1").isEnabled)
         assertEquals(0, fake.count("watch"))
         val channelBands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), channelBands.indexOf('L'), channelBands.size)
