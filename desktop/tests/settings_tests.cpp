@@ -335,7 +335,8 @@ void the_keys_and_defaults_are_the_android_apps() {
   // and its refresh rate to the system.
   const std::set<std::string> left_out = {"dvr_mic",        "goggles",      "goggles_scale",
                                           "eye_spacing",    "eye_offset_x", "eye_offset_y",
-                                          "brightness_set", "brightness",   "max_screen_hz"};
+                                          "brightness_set", "brightness",   "max_screen_hz",
+                                          "telemetry_source", "discover_telemetry", "radar_mode"};
   // What it has besides.
   const std::set<std::string> own = {"dvr_folder", "dvr_keep_folder", "adapter",   "menu_open",  "menu_width", "window_x",
                                      "window_y",   "window_w",        "window_h",  "maximized",  "fullscreen", "tab"};
