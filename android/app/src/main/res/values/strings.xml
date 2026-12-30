@@ -86,8 +86,8 @@
     <string name="recommendation_region">Frequency region</string>
     <string name="recommendation_region_detail">EU/CEPT: 5725–5875 MHz. US: 5650–5925 MHz amateur allocation (licensed operation only). Off applies no regional filter; always follow local rules.</string>
     <string name="recommendation_region_off">Off</string>
-    <string name="recommendation_region_eu">EU/CEPT</string>
-    <string name="recommendation_region_us">US amateur</string>
+    <string name="recommendation_region_eu">EU</string>
+    <string name="recommendation_region_us">US</string>
     <!-- ... or what is in the way on the channel picked. %1$s: the channel ("R4"); %2$s: a signal ("Wi-Fi 149", "DJI") -->
     <string name="channel_on_air">%1$s: %2$s is in use there</string>
     <string name="channel_on_air_idle">%1$s: %2$s is there, idle now</string>
