@@ -122,7 +122,7 @@ class SpectrumScenariosTest : AppHarness() {
         val flow = FoundChipFlow(activity)
         repeat(8) { i ->
             flow.addView(FoundChip(activity, "HDZ R${i + 1}", 3),
-                android.view.ViewGroup.MarginLayoutParams(-2, -2).apply { rightMargin = activity.dpi(8f) })
+                android.view.ViewGroup.MarginLayoutParams(-2, -2).apply { rightMargin = flow.dpi(8f) })
         }
         val width = flow.dpi(220f)
         flow.measure(
