@@ -13,6 +13,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#ifndef _WIN32
+#include <time.h>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <mutex>
