@@ -514,7 +514,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     override fun onSpectrumSpan() {
-        if (mode == Mode.SWEEP) startSweep()   // the sweep moves to the new span
+        // A manual graph pick temporarily watches that channel, but the Spectrum tab remains open.
+        // Changing its band afterwards must resume measuring the newly selected span.
+        if (menu.isOpen && menu.tab == Tab.SPECTRUM) {
+            sweepOn = true
+            syncSweep()
+        }
     }
 
     override fun onDvrCount() = dvr.keepAndCountClips()
