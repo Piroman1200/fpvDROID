@@ -131,7 +131,6 @@ internal class ChannelPage(
     fun sync() {
         system.select(if (s.hdzero) 1 else 0)
         bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
-        recommendedBand = recommendation?.band
         bands.recommend(recommendedBand, s.hdzero)
         bandName.text = if (s.hdzero) "" else Channels.bands[Channels.indexOf(s.band)].second
         val list = channels()
@@ -164,7 +163,7 @@ internal class ChannelPage(
             previousRecommendationHdzero = s.hdzero
         }
         // Never publish a winner while the scan is still collecting pilots.
-        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
+        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
         val recommendation = if (!s.recommendBestChannel || !state.radioReady || state.scanning) null else ChannelRecommendation.best(
             spectrum = spectrum,
             hdzero = s.hdzero,
