@@ -520,9 +520,9 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         // Changing its band afterwards must resume measuring the newly selected span.
         if (menu.isOpen && menu.tab == Tab.SPECTRUM) {
             sweepOn = true
-            // A band change alters the actual retune plan. Replace the active sweep immediately;
-            // syncSweep intentionally leaves an already-running sweep alone.
-            startSweep()
+            // A band change alters the actual retune plan. Replace an active sweep immediately,
+            // but let an in-progress scan finish before handing control back to Spectrum.
+            if (mode == Mode.SWEEP) startSweep() else syncSweep()
         }
     }
 

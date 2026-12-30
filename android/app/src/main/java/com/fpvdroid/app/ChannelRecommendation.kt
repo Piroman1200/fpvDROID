@@ -257,7 +257,7 @@ internal data class ChannelRecommendation(
             }
             val carrierPilots = spectrum.carriers.mapNotNull { c ->
                 // Every raw carrier is occupancy evidence, including unclassified analog and Wi-Fi humps.
-                if (c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
+                if (c.kind == null || c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
                 val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
                 val carrierLo = c.mhz - w / 2.0
                 val carrierHi = c.mhz + w / 2.0
