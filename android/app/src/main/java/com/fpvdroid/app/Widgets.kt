@@ -23,6 +23,7 @@ import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -727,6 +728,64 @@ fun barsFor(snrDb: Float) = when {
     snrDb >= 15 -> 2
     snrDb > 0 -> 1
     else -> 0
+}
+
+/**
+ * A compact row of found-signal chips. Chips wrap onto another line instead of extending past the screen.
+ * The parent gives this view its remaining width; its height grows with the number of rows.
+ */
+@SuppressLint("ViewConstructor")
+class FoundChipFlow(ctx: Context) : ViewGroup(ctx) {
+    private data class Placement(val child: View, val left: Int, val top: Int)
+    private var placements: List<Placement> = emptyList()
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val widthMode = MeasureSpec.getMode(widthSpec)
+        val widthSize = MeasureSpec.getSize(widthSpec)
+        val available = if (widthMode == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE / 4
+            else (widthSize - paddingLeft - paddingRight).coerceAtLeast(0)
+        var x = paddingLeft
+        var y = paddingTop
+        var rowHeight = 0
+        var widest = 0
+        val placed = ArrayList<Placement>(childCount)
+
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child.visibility == GONE) continue
+            val lp = child.layoutParams as MarginLayoutParams
+            val childWidthSpec = MeasureSpec.makeMeasureSpec(
+                (available - lp.leftMargin - lp.rightMargin).coerceAtLeast(0), MeasureSpec.AT_MOST)
+            child.measure(childWidthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val outerWidth = child.measuredWidth + lp.leftMargin + lp.rightMargin
+            val outerHeight = child.measuredHeight + lp.topMargin + lp.bottomMargin
+            if (x > paddingLeft && x + outerWidth > paddingLeft + available) {
+                widest = maxOf(widest, x - paddingLeft)
+                y += rowHeight
+                x = paddingLeft
+                rowHeight = 0
+            }
+            placed += Placement(child, x + lp.leftMargin, y + lp.topMargin)
+            x += outerWidth
+            rowHeight = maxOf(rowHeight, outerHeight)
+        }
+        widest = maxOf(widest, x - paddingLeft)
+        val desiredWidth = widest + paddingLeft + paddingRight
+        val desiredHeight = y + rowHeight + paddingBottom
+        placements = placed
+        setMeasuredDimension(resolveSize(desiredWidth, widthSpec), resolveSize(desiredHeight, heightSpec))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        for (p in placements) {
+            p.child.layout(p.left, p.top, p.left + p.child.measuredWidth, p.top + p.child.measuredHeight)
+        }
+    }
+
+    override fun generateDefaultLayoutParams() = MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+    override fun generateLayoutParams(attrs: android.util.AttributeSet?) = MarginLayoutParams(context, attrs)
+    override fun generateLayoutParams(params: LayoutParams?) = MarginLayoutParams(params)
+    override fun checkLayoutParams(params: LayoutParams?) = params is MarginLayoutParams
 }
 
 /**
