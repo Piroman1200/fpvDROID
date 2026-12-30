@@ -82,6 +82,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     // A discovery sweep is one completed scan pass. Keep a channel's still for at most three passes without a sighting.
     private var completedScanSweeps = 0
     private var activeScanSweep = 0
+    // Raw spectrum bins are populated during Channel Scan; only a completed, uninterrupted pass is recommendation-grade.
+    private var scanSpectrumReady = false
     private val scanSeenSweep = HashMap<Pair<Boolean, Double>, Int>()
     private var noVideoFound = false       // the last scan came back empty
     private var previewScanInProgress = false
@@ -514,7 +516,14 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
 
     override fun onSpectrumSpan() {
-        if (mode == Mode.SWEEP) startSweep()   // the sweep moves to the new span
+        // A manual graph pick temporarily watches that channel, but the Spectrum tab remains open.
+        // Changing its band afterwards must resume measuring the newly selected span.
+        if (menu.isOpen && menu.tab == Tab.SPECTRUM) {
+            sweepOn = true
+            // A band change alters the actual retune plan. Replace an active sweep immediately,
+            // but let an in-progress scan finish before handing control back to Spectrum.
+            if (mode == Mode.SWEEP) startSweep() else syncSweep()
+        }
     }
 
     override fun onDvrCount() = dvr.keepAndCountClips()
@@ -620,6 +629,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         scanOnReturn = false
         scanOnReturnIsPreview = false
         previewScanInProgress = automaticPreview
+        // Any new pass rewrites raw bins; an interrupted pass must never inherit the previous pass's completion.
+        scanSpectrumReady = false
         noVideoFound = false
         scanStartedAt = android.os.SystemClock.elapsedRealtime()
         if (!preserveFound) found = emptyList()
@@ -707,6 +718,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             scanSeenSweep.clear()
             completedScanSweeps = 0
             activeScanSweep = 0
+            scanSpectrumReady = false
             pendingSnapshotIds.clear()
             soaking = false
             usbCheck.linkChanged()
@@ -768,13 +780,19 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val st = base.copy(record = dvr.state, dev = dev.state, usbCheck = usbCheck.state)
         applyView()   // the picture's shape, as the status just said it, on the system picked
         // closed, the menu still shows its status line over the picture
-        menu.render(if (running && menu.showsSpectrum) st.copy(spectrum = spectrum()) else st)
+        menu.render(if (running && (menu.showsSpectrum || menu.showsChannel)) st.copy(spectrum = spectrum()) else st)
     }
 
-    /** What the radio has seen of the span the Spectrum tab shows. */
+    /** Spectrum uses the selected band's span; Channel Scan recommendations use the complete raw band picture. */
     private fun spectrum(): Spectrum? {
-        val (lo, hi) = Plans.of(settings).span
-        return Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
+        val channelTab = menu.showsChannel
+        val (lo, hi) = if (channelTab) Plans.FULL_SPAN else Plans.of(settings).span
+        val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6)) ?: return null
+        // Native sweep-pass count belongs to Spectrum mode. A completed Channel Scan is separate evidence.
+        val sweeps = if (channelTab && !scanSpectrumReady) 0 else parsed.sweeps
+        return Spectrum(parsed.firstMhz, parsed.binMhz, parsed.db, parsed.carriers,
+            parsed.atMhz, parsed.atWidthMhz, sweeps, parsed.signals,
+            scanComplete = channelTab && scanSpectrumReady)
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
@@ -835,6 +853,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             val completedNormally = !testing && (st.mode == Mode.WATCH || st.mode == Mode.IDLE)
             if (completedNormally && activeScanSweep > 0) {
                 completedScanSweeps = activeScanSweep
+                scanSpectrumReady = true
                 expireStaleScanResults()
                 activeScanSweep = 0
             } else {

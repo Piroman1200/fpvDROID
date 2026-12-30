@@ -744,11 +744,6 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         p.addView(gainRow)
         showGainRow()
         p.addView(divider(context))
-        p.addView(SettingRow(context, str(R.string.recommend_best_channel), str(R.string.recommend_best_channel_detail),
-            Toggle(context, s.recommendBestChannel) { enabled ->
-                s.recommendBestChannel = enabled
-                renderBody(state)
-            }))
         p.addView(SettingRow(context, str(R.string.recommendation_region), str(R.string.recommendation_region_detail),
             Segmented(context, RecommendationRegion.entries.map { str(it.label) }, s.recommendationRegion.ordinal) { i ->
                 s.recommendationRegion = RecommendationRegion.entries[i]

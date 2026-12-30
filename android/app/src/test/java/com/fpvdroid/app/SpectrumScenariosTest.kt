@@ -15,8 +15,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = AppHarness.PHONE, shadows = [RecordingUsbManager::class])
 class SpectrumScenariosTest : AppHarness() {
-    private val main = 5150e6 to 5955e6   // the complete measured 5 GHz span
-    private val low = main
+    private val main = 5620e6 to 5970e6   // common A/B/E/F/R band plus adjacent guard
+    private val low = 5337e6 to 5646e6   // Lowband plus adjacent guard
 
     private fun running(mhz: Int = 5760, band: Char = 'F') {
         saveChannel(mhz, band)
@@ -106,28 +106,57 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals(sweep(low), fake.last("sweep"))
         assertEquals('L', savedSettings().band)
         assertEquals('L', graph.band)
-        assertEquals(5150 to 5955, graph.plan.span)
+        assertEquals(5337 to 5646, graph.plan.span)
     }
 
     @Test
-    fun regionalSelectionIsBlockedButTheSpectrumSweepStillCoversOutOfRegionFrequencies() {
+    fun spectrumPlotUsesTheNativeBandPictureFrequencyLimits() {
+        // Spectrum follows the selected band; only Channel Scan requests the full native band picture.
+        assertEquals(5620 to 5970, Plans.MAIN_SPAN)
+        assertEquals(5337 to 5646, Plans.LOW_SPAN)
+        assertEquals(5300 to 6000, Plans.FULL_SPAN)
+    }
+
+    @Test
+    fun foundChannelChipsWrapOntoAdditionalRows() {
+        launch()
+        val flow = FoundChipFlow(activity)
+        repeat(8) { i ->
+            flow.addView(FoundChip(activity, "HDZ R${i + 1}", 3),
+                android.view.ViewGroup.MarginLayoutParams(-2, -2).apply { rightMargin = flow.dpi(8f) })
+        }
+        val width = flow.dpi(220f)
+        flow.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED),
+        )
+        flow.layout(0, 0, width, flow.measuredHeight)
+        assertTrue("chips beyond the first row must be laid out below it",
+            flow.getChildAt(4).top > flow.getChildAt(0).top)
+    }
+
+    @Test
+    fun regionalFilterOnlyLimitsRecommendationsAndNeverBlocksManualPreview() {
         savedSettings().recommendationRegion = RecommendationRegion.EU
         running(5732, 'R')
         showTab(R.string.tab_channel)
         fake.clearCalls()
-        assertFalse("5658 MHz is outside EU/CEPT; manual channel selection is blocked", tile("R1").isEnabled)
-        assertEquals(0, fake.count("watch"))
+        assertTrue("5658 MHz remains manually selectable outside the recommendation region", tile("R1").isEnabled)
+        click(tile("R1"))
+        assertEquals(1, fake.count("watch"))
         val channelBands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), channelBands.indexOf('L'), channelBands.size)
-        assertEquals('R', savedSettings().band)   // Channel tab cannot select a wholly unavailable band
+        assertEquals('L', savedSettings().band)   // Regional settings never lock band preview
 
         showTab(R.string.tab_spectrum)
-        assertEquals(sweep(main), fake.last("sweep"))   // the full plan is still measured, including R1
+        assertEquals(sweep(low), fake.last("sweep"))   // Spectrum follows the Lowband selected on the Channel tab.
+        val spectrumBands = Channels.bands.map { it.first }
+        pick(segmented(R.string.picker_band), spectrumBands.indexOf('R'), spectrumBands.size)
+        assertEquals(sweep(main), fake.last("sweep"))
         fake.clearCalls()
         val g = graph
         tap(g, ((5658.0 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)
-        assertEquals(0, fake.count("watch"))   // graph selection is blocked too
-        val spectrumBands = Channels.bands.map { it.first }
+        assertEquals(1, fake.count("watch"))   // out-of-region graph preview remains selectable
         pick(segmented(R.string.picker_band), spectrumBands.indexOf('L'), spectrumBands.size)
         assertEquals(sweep(low), fake.last("sweep"))   // Spectrum can still sweep the out-of-region Lowband
     }
@@ -436,8 +465,8 @@ class SpectrumScenariosTest : AppHarness() {
         assertTrue(says("R3: Wi-Fi 149 is in use there"))
         click(tile("R8"))
         assertTrue(says("R8: close to the adapter's own clock signal at 5920 MHz"))
-        pickBand('L')      // the full-span sweep covered this band too
-        assertFalse(says(str(R.string.channel_sweep_hint)))
+        pickBand('L')      // Spectrum now measures only its selected band; Lowband has no sweep evidence yet.
+        assertTrue(says(str(R.string.channel_sweep_hint)))
         pickBand('R')
         showTab(R.string.tab_spectrum)
         advance(300)
@@ -445,13 +474,14 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         assertEquals("R3", raceband(Rating.BAD))
         assertFalse(says(str(R.string.channel_sweep_hint)))
-        // Old interference marks remain for ten minutes, while recommendation evidence expires after thirty seconds.
-        advance(LastSweep.RECOMMENDATION_KEEP_MS)
+        // Recommendation evidence expires after 30 seconds, while the separate interference marks remain for ten minutes.
+        advance(30_000L)
         assertEquals("R3", raceband(Rating.BAD))
-        assertEquals("", recommendedRaceband())
-        advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
+        assertTrue(recommendedRaceband().isEmpty())
+        // The selected-channel occupancy explanation takes precedence over the generic sweep reminder.
+        advance(LastSweep.KEEP_MS - 30_000L)
         assertEquals("R6 R7 R8", raceband(Rating.TAKEN))
-        assertEquals(Rating.BEST, tile("R3").rating)
+        assertTrue(recommendedRaceband().isEmpty())
     }
 
     /**
@@ -608,7 +638,7 @@ class SpectrumScenariosTest : AppHarness() {
         tap(g, ((5745.3 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)   // the network's carrier on the graph
         assertEquals(0, fake.count("watch"))
 
-        // the low band's span holds none of them
+        // The selected Lowband view excludes 5.7-5.9 GHz networks outside that band's measured span.
         val bands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), bands.indexOf('L'), bands.size)
         advance(300)

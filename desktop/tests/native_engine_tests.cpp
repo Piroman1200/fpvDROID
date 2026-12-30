@@ -273,11 +273,15 @@ void a_capture_is_in_its_zip() {
   system.log_file = [&] { return kp::desk::utf8_of(home / "none.log"); };
   system.system_line = [] { return std::string("a computer"); };
   system.free_bytes = [](const std::string &) { return std::optional<int64_t>(); };
+  int64_t expected_samples = 0;
   {
     kp::desk::DevTools dev(r.engine, settings, system, worker, worker, [](const std::string &) {});
     CHECK(r.engine.open(kSim).empty());
     r.engine.watch(5769e6, true, false);
     dev.start_capture(0.3, false);
+    // USB 2 falls back to 20 MS/s, while USB 3 uses the requested 40 MS/s. Assert
+    // the capture against the rate DevTools actually selected on this platform.
+    expected_samples = static_cast<int64_t>(0.3 * dev.state().msps * 1e6);
     CHECK(wait_for([&] {
       dev.poll();
       return dev.state().capture >= DevState::Capture::Saved;
@@ -300,7 +304,8 @@ void a_capture_is_in_its_zip() {
     CHECK(kp::crc32(0, zip.data() + samples, size) == field(14, 4));
     CHECK(field(next, 4) == 0x04034b50);
     const auto meta = Json::parse(zip.substr(next + 30 + field(next + 26, 2), field(next + 18, 4)));
-    CHECK(meta && (*meta)["pk48_bytes"].whole() == int64_t(size) && (*meta)["samples"].whole() == 12000000);
+    CHECK(meta && (*meta)["pk48_bytes"].whole() == int64_t(size) &&
+          (*meta)["samples"].whole() == expected_samples);
   } else {
     CHECK(!"there is a zip");
   }

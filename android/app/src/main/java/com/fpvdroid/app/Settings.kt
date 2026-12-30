@@ -146,7 +146,6 @@ class Settings(private val prefs: SharedPreferences) {
     // signal
     // before Auto, the rate was a switch ("rate40", on by default): on was 40 with the fallback, which is Auto
     var sampleRate by pref("sample_rate", if (prefs.getBoolean("rate40", true)) SampleRate.AUTO else SampleRate.R20)
-    var recommendBestChannel by pref("recommend_best_channel", true)
     var recommendationRegion by pref("recommendation_region", RecommendationRegion.deviceDefault())
     var usbMode by pref("usb_mode", UsbMode.AUTO)
     // a saved Off (antenna A alone) is Best, the cheap one now; before Off, Diversity was a switch ("diversity", on

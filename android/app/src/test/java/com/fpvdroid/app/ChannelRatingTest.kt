@@ -74,7 +74,7 @@ class ChannelRatingTest {
     }
 
     @Test
-    fun `a sweep marks last ten minutes while recommendation evidence expires after thirty seconds`() {
+    fun `a sweep marks age out but recommendation evidence remains until replaced`() {
         val last = LastSweep()
         fun sweep(at: Double, sweeps: Int, vararg on: Signal) =
             Spectrum(5635.0, 1.0, FloatArray(320), emptyList(), atMhz = at, sweeps = sweeps, signals = on.toList())
@@ -88,10 +88,26 @@ class ChannelRatingTest {
         last.note(sweep(0.0, 0), 21_000)          // the same shown again later
         last.note(sweep(5700.0, 0), 22_000)       // a new one, left before it had been over the band
         assertEquals(listOf(wifi), last.over(raceband, 22_000))
-        assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.RECOMMENDATION_KEEP_MS + 1))
-        assertNull(last.snapshot(20_000 + LastSweep.RECOMMENDATION_KEEP_MS))
+        assertEquals(listOf(wifi), last.over(raceband, 20_000 + 30_000L + 1))
+        assertNull("recommendation evidence expires after 30 seconds", last.snapshot(20_000 + 30_000L))
+        assertNull("old sweeps cannot keep recommendation evidence alive", last.snapshot(20_000 + LastSweep.KEEP_MS * 2))
         assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.KEEP_MS - 1))
         assertNull(last.over(raceband, 20_000 + LastSweep.KEEP_MS))
+    }
+
+    @Test
+    fun `identical polling keeps snapshot identity and does not extend its age`() {
+        val last = LastSweep()
+        val bins = FloatArray(100)
+        val first = Spectrum(5600.0, 1.0, bins, emptyList(), sweeps = 1)
+        last.note(first, 1_000L)
+        val retained = last.snapshot(1_000L)
+        assertTrue(retained === first)
+
+        val identicalPoll = Spectrum(5600.0, 1.0, bins.copyOf(), emptyList(), sweeps = 1)
+        last.note(identicalPoll, 20_000L)
+        assertTrue("unchanged polls retain the same snapshot object", last.snapshot(20_000L) === retained)
+        assertNull("unchanged polling must not keep an old recommendation alive", last.snapshot(31_001L))
     }
 
     /** One look at a sweep is all a band's marks need: whichever span it is swept in has all of its channels. */

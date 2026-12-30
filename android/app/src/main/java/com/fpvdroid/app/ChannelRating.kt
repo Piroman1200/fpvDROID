@@ -117,7 +117,14 @@ class LastSweep {
      * more. (Nor is it news while no sweep is under way: [Spectrum.sweeps] is 0 then too.)
      */
     fun note(spectrum: Spectrum, now: Long) {
-        if (spectrum.sweeps == 0) return
+        if ((spectrum.sweeps == 0 && !spectrum.scanComplete) || spectrum.empty) return
+        val previous = last
+        // UI polling is not a new measurement. Keep the original age and object identity while the
+        // retained snapshot is unchanged; ChannelPage can then cache its recommendation by snapshot.
+        if (previous != null && previous.firstMhz == spectrum.firstMhz &&
+            previous.binMhz == spectrum.binMhz && previous.sweeps == spectrum.sweeps &&
+            previous.scanComplete == spectrum.scanComplete && previous.db.contentEquals(spectrum.db) &&
+            previous.carriers == spectrum.carriers && previous.signals == spectrum.signals) return
         last = spectrum
         at = now
     }
@@ -129,8 +136,10 @@ class LastSweep {
         return s.signals.takeIf { channels.all { it.mhz > s.firstMhz && it.mhz < end } }
     }
 
-    /** The complete spectrum snapshot used by the recommendation engine, while it remains fresh. */
-    fun snapshot(now: Long): Spectrum? = last?.takeIf { now - at < RECOMMENDATION_KEEP_MS && it.sweeps > 0 && !it.empty }
+    /** A recent complete spectrum snapshot; leaving Spectrum stops refreshes, so old recommendations expire. */
+    fun snapshot(now: Long): Spectrum? = last?.takeIf {
+        now - at < RECOMMENDATION_KEEP_MS && (it.sweeps > 0 || it.scanComplete) && !it.empty
+    }
 
     companion object {
         const val KEEP_MS = 600_000L

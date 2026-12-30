@@ -12,6 +12,7 @@ class ChannelRecommendationTest {
         signals: List<Signal> = emptyList(),
         carriers: List<Carrier> = emptyList(),
         sweeps: Int = 1,
+        scanComplete: Boolean = false,
     ) = Spectrum(
         firstMhz = 5635.0,
         binMhz = 1.0,
@@ -19,6 +20,7 @@ class ChannelRecommendationTest {
         carriers = carriers,
         sweeps = sweeps,
         signals = signals,
+        scanComplete = scanComplete,
     )
 
     @Test
@@ -117,6 +119,9 @@ class ChannelRecommendationTest {
     @Test
     fun noSweepAndNoScanEvidenceDoesNotRecommend() {
         assertNull(ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false))
+        val pilot = Found(5769.0, "scan pilot", 18f, "PAL")
+        assertNull("Decoded pilots without completed raw coverage must not imply a clear channel",
+            ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false, scanPilots = listOf(pilot)))
     }
 
     @Test
@@ -135,6 +140,31 @@ class ChannelRecommendationTest {
         )
         assertNotNull(pick)
         assertEquals(current.channel, pick!!.channel)
+    }
+
+    @Test
+    fun hysteresisSwitchesWhenTheNewChannelIsMoreThanTwoDbCleaner() {
+        val current = ChannelRecommendation(Channel('R', 4, 5769), 'R', 0.0)
+        val cleaner = Channel('R', 3, 5732)
+        val channels = listOf(current.channel, cleaner)
+        val bins = FloatArray(321) { i -> if (5635 + i in 5759..5779) 36f else 0f }
+        val pick = ChannelRecommendation.best(
+            spectrum(db = bins), false, previous = current,
+            region = RecommendationRegion.ALL, candidateChannels = channels,
+        )
+        assertNotNull(pick)
+        assertEquals(cleaner, pick!!.channel)
+    }
+
+    @Test
+    fun bandPreferenceUsesOneDbToleranceRatherThanExactScoreTies() {
+        val channels = listOf(Channel('E', 4, 5800), Channel('R', 4, 5769))
+        val bins = FloatArray(321) { i -> if (5635 + i in 5759..5779) 0.5f else 0f }
+        val pick = ChannelRecommendation.best(
+            spectrum(db = bins), false, region = RecommendationRegion.ALL, candidateChannels = channels,
+        )
+        assertNotNull(pick)
+        assertEquals('R', pick!!.band)
     }
 
     @Test
@@ -167,7 +197,7 @@ class ChannelRecommendationTest {
     fun scannedHdZeroTargetRemainsEligibleOnItsOwnChannel() {
         val target = Found(5880.0, "R7", 18f, "HDZero", hdz = true)
         val pick = ChannelRecommendation.best(
-            spectrum = null,
+            spectrum = spectrum(sweeps = 0, scanComplete = true),
             hdzero = true,
             scanPilots = listOf(target),
             region = RecommendationRegion.ALL,
@@ -184,7 +214,7 @@ class ChannelRecommendationTest {
         val targetChannel = HdzBand.RACEBAND.channels.first { it.mhz == 5880 }
         assertTrue(InTheWay.hasPilot(targetChannel, true, listOf(selected, second), selectedTargetMhz = 5880))
         val pick = ChannelRecommendation.best(
-            spectrum = null,
+            spectrum = spectrum(sweeps = 0, scanComplete = true),
             hdzero = true,
             scanPilots = listOf(selected, second),
             region = RecommendationRegion.ALL,
@@ -224,11 +254,11 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun staleActiveSweepSignalStillExcludesItsChannelFromScanOnlyRecommendation() {
+    fun staleActiveSweepSignalStillExcludesItsChannelFromRecommendation() {
         val activeWifi = Signal(5722.0, 5742.0, SignalKind.WIFI, "Wi-Fi 149", active = true)
         val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
         val pick = ChannelRecommendation.best(
-            spectrum = null,
+            spectrum = spectrum(sweeps = 0, scanComplete = true),
             hdzero = false,
             scanPilots = listOf(pilot),
             region = RecommendationRegion.ALL,
@@ -240,13 +270,13 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun scanOnlyRankingUsesClearanceRatherThanTheDbEquivalenceWindow() {
+    fun completedScanRankingUsesClearanceRatherThanTheDbEquivalenceWindow() {
         val pilots = listOf(
             Found(5769.0, "nearby", 20f, "PAL"),
             Found(5843.0, "other", 20f, "PAL"),
         )
         val pick = ChannelRecommendation.best(
-            spectrum = null, hdzero = false, scanPilots = pilots, region = RecommendationRegion.ALL,
+            spectrum = spectrum(sweeps = 0, scanComplete = true), hdzero = false, scanPilots = pilots, region = RecommendationRegion.ALL,
         )
         assertNotNull(pick)
         assertTrue(pick!!.channel.mhz != 5769 && pick.channel.mhz != 5843)
@@ -262,4 +292,19 @@ class ChannelRecommendationTest {
         assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick!!.channel.band != 'L')
         assertTrue(pick.channel.mhz >= 5635)
     }
+    @Test
+    fun completedRawScanCanRecommendAndUnclassifiedCarriersCountAsOccupied() {
+        val raw = Spectrum(5300.0, 0.5, FloatArray(1401) { 0f },
+            listOf(Carrier(5732.0, 14.0, 24f)), scanComplete = true)
+        val candidates = Channels.of('R')
+        val best = ChannelRecommendation.best(raw, hdzero = false, candidateChannels = candidates)
+        assertNotNull(best)
+        assertTrue(best!!.channel.name != "R3")
+        assertEquals(Rating.BAD, ChannelRecommendation.rawRating(raw, candidates.first { it.name == "R3" }, false))
+        val onlyOccupied = ChannelRecommendation.best(raw, hdzero = false,
+            candidateChannels = listOf(candidates.first { it.name == "R3" }))
+        assertNotNull("An unclassified carrier is penalized, not treated as a hard exclusion", onlyOccupied)
+        assertEquals("R3", onlyOccupied!!.channel.name)
+    }
+
 }

@@ -100,9 +100,12 @@ object Plans {
      */
     const val WIDE_MHZ = 30.0
 
-    /** The complete measured 5 GHz span (MHz), shared by every band and video system. */
-    val LOW_SPAN = 5150 to 5955
-    val MAIN_SPAN = 5150 to 5955
+    /** The native band-picture bounds (MHz), shared by scan measurements and all selected-band views. */
+    val FULL_SPAN = 5300 to 6000
+
+    /** Selected-band views include the complete channel allocation plus a guard for adjacent interference. */
+    val LOW_SPAN = 5337 to 5646
+    val MAIN_SPAN = 5620 to 5970
 
     /** The span [band]'s channels are swept in. */
     fun span(band: Char) = if (band == 'L') LOW_SPAN else MAIN_SPAN

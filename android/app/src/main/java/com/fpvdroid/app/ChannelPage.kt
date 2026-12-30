@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -46,12 +45,20 @@ internal class ChannelPage(
         setOnClickListener { if (state.scanning && state.scanCanStop) on.onStopScan() else on.onScan() }
     }
     private val scanText = label(ctx, "", 12.5f, Skin.TEXT_2)
-    private val foundRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val foundRow = FoundChipFlow(ctx)
     private var foundShown: List<Found>? = null
     private var state = MenuState()
     private var previousRecommendation: ChannelRecommendation? = null
     private var previousRecommendationHdzero: Boolean? = null
     private var recommendedBand: Char? = null
+    private data class RecommendationCacheKey(
+        val spectrum: Spectrum?, val hdzero: Boolean, val pilots: List<Found>,
+        val previous: ChannelRecommendation?, val region: RecommendationRegion, val beside: Boolean,
+        val selectedHdzTargetMhz: Int?, val knownSignals: List<Signal>,
+        val radioReady: Boolean, val scanning: Boolean,
+    )
+    private var recommendationCacheKey: RecommendationCacheKey? = null
+    private var recommendationCacheValue: ChannelRecommendation? = null
 
     init {
         // the system on the left, the band on the right, as on the Spectrum tab (BandPickers)
@@ -78,7 +85,6 @@ internal class ChannelPage(
                 val tile = tiles[r * TILES_PER_ROW + c]
                 tile.setOnClickListener {
                     val ch = tile.channel ?: return@setOnClickListener
-                    if (!ChannelRecommendation.allowed(ch, s.hdzero, s.recommendationRegion)) return@setOnClickListener
                     s.channelMhz = ch.mhz
                     s.band = ch.band
                     syncChannel()
@@ -95,12 +101,7 @@ internal class ChannelPage(
         val scan = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         scan.addView(scanButton, LinearLayout.LayoutParams(-2, dpi(SCAN_ROW_DP)))
         scan.addView(scanText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dpi(14f) })
-        val chips = HorizontalScrollView(ctx).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(foundRow)
-        }
-        scan.addView(chips, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dpi(12f) })
+        scan.addView(foundRow, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dpi(12f) })
         page.addView(scan, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(SCAN_TOP_DP) })
     }
 
@@ -126,14 +127,14 @@ internal class ChannelPage(
     /** The tab follows [Settings]: the system, the band and its channels, the channel being watched. */
     fun sync() {
         system.select(if (s.hdzero) 1 else 0)
-        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
+        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
         bands.recommend(recommendedBand, s.hdzero)
         bandName.text = if (s.hdzero) "" else Channels.bands[Channels.indexOf(s.band)].second
         val list = channels()
         for ((i, tile) in tiles.withIndex()) {
             val ch = list.getOrNull(i)
             tile.channel = ch
-            tile.selectable = ch?.let { ChannelRecommendation.allowed(it, s.hdzero, s.recommendationRegion) } ?: false
+            tile.selectable = ch != null
             tile.chosen = tile.selectable && ch?.mhz == s.channelMhz
             tile.bars = ch?.let { barsOn(it) } ?: 0
             tile.snapshot = ch?.let { snapshotOn(it) }
@@ -151,7 +152,7 @@ internal class ChannelPage(
         val pilots = state.found
         // Scan pilots alone do not classify Wi-Fi/digital occupancy; keep the sweep reminder until
         // a fresh sweep actually covers this band's channels (an empty result is still valid evidence).
-        var words = if (heard == null) str(R.string.channel_sweep_hint) else ""
+        var words = if (spectrum == null || heard == null) str(R.string.channel_sweep_hint) else ""
         val selectedHdzTargetMhz = state.scanAnchorMhz.takeIf { s.hdzero && it > 0 }
 
         if (previousRecommendationHdzero != s.hdzero) {
@@ -159,19 +160,28 @@ internal class ChannelPage(
             previousRecommendationHdzero = s.hdzero
         }
         // Never publish a winner while the scan is still collecting pilots.
-        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
-        val recommendation = if (!s.recommendBestChannel || !state.radioReady || state.scanning) null else ChannelRecommendation.best(
-            spectrum = spectrum,
-            hdzero = s.hdzero,
-            scanPilots = pilots,
-            previous = previousRecommendation,
-            region = s.recommendationRegion,
-            beside = state.tunesBeside,
-            selectedHdzTargetMhz = selectedHdzTargetMhz,
-            candidateChannels = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
-                else Channels.bands.flatMap { Channels.of(it.first) },
-            knownSignals = heard.orEmpty(),
+        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
+        val cacheKey = RecommendationCacheKey(
+            spectrum, s.hdzero, pilots, previousRecommendation, s.recommendationRegion,
+            state.tunesBeside, selectedHdzTargetMhz, heard.orEmpty(), state.radioReady, state.scanning,
         )
+        val recommendation = if (cacheKey == recommendationCacheKey) recommendationCacheValue else {
+            val next = if (!state.radioReady || state.scanning) null else ChannelRecommendation.best(
+                spectrum = spectrum,
+                hdzero = s.hdzero,
+                scanPilots = pilots,
+                previous = previousRecommendation,
+                region = s.recommendationRegion,
+                beside = state.tunesBeside,
+                selectedHdzTargetMhz = selectedHdzTargetMhz,
+                candidateChannels = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
+                    else Channels.bands.flatMap { Channels.of(it.first) },
+                knownSignals = heard.orEmpty(),
+            )
+            recommendationCacheKey = cacheKey
+            recommendationCacheValue = next
+            next
+        }
         if (recommendation != null) previousRecommendation = recommendation
         recommendedBand = recommendation?.band
         bands.recommend(recommendedBand, s.hdzero)
@@ -179,9 +189,15 @@ internal class ChannelPage(
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
             val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedHdzTargetMhz)
-            tile.rating = if (pilot) Rating.BAD else InTheWay.rating(way)
+            val knownRating = InTheWay.rating(way)
+            val rawRating = ChannelRecommendation.rawRating(spectrum, ch, s.hdzero)
+            tile.rating = when {
+                pilot || knownRating == Rating.BAD || rawRating == Rating.BAD -> Rating.BAD
+                knownRating == Rating.TAKEN || rawRating == Rating.TAKEN -> Rating.TAKEN
+                else -> knownRating
+            }
             tile.recommended = recommendation?.channel == ch
-            tile.selectable = ChannelRecommendation.allowed(ch, s.hdzero, s.recommendationRegion)
+            tile.selectable = true
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
         }
         bestLabel.visibility = if (recommendation == null) View.GONE else View.VISIBLE
@@ -215,7 +231,7 @@ internal class ChannelPage(
 
     fun render(st: MenuState) {
         state = st
-        st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }   // (there only while the Spectrum tab shows)
+        if (!st.scanning) st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
         scanButton.isEnabled = st.radioReady && (!st.scanning || st.scanCanStop)
         scanButton.say(str(if (st.scanning) {
             if (st.scanCanStop) R.string.scan_stop else R.string.scan_running
@@ -249,11 +265,8 @@ internal class ChannelPage(
                 else Channels.nearest(f.mhz, s.band, Channels.SAME_CHANNEL_MHZ)
             val name = ch?.name ?: "${f.mhz.roundToInt()}"
             val chip = FoundChip(ctx, if (f.hdz) "HDZ $name" else name, barsFor(f.snrDb).coerceAtLeast(1))
-            val selectable = ChannelRecommendation.allowedFrequency(f.mhz, f.hdz, s.recommendationRegion)
-            chip.isEnabled = selectable
-            chip.alpha = if (selectable) 1f else 0.42f
+            chip.isEnabled = true
             chip.setOnClickListener {
-                if (!ChannelRecommendation.allowedFrequency(f.mhz, f.hdz, s.recommendationRegion)) return@setOnClickListener
                 s.choose(ch, f.mhz, f.hdz)
                 syncChannel()
                 on.onTune()
