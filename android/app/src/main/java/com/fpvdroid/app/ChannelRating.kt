@@ -117,7 +117,14 @@ class LastSweep {
      * more. (Nor is it news while no sweep is under way: [Spectrum.sweeps] is 0 then too.)
      */
     fun note(spectrum: Spectrum, now: Long) {
-        if (spectrum.sweeps == 0 && !spectrum.scanComplete) return
+        if ((spectrum.sweeps == 0 && !spectrum.scanComplete) || spectrum.empty) return
+        val previous = last
+        // UI polling is not a new measurement. Keep the original measurement time so its
+        // associated "seen on air" annotations can age out; replace only when data changes.
+        if (previous != null && previous.firstMhz == spectrum.firstMhz &&
+            previous.binMhz == spectrum.binMhz && previous.sweeps == spectrum.sweeps &&
+            previous.scanComplete == spectrum.scanComplete && previous.db.contentEquals(spectrum.db) &&
+            previous.carriers == spectrum.carriers && previous.signals == spectrum.signals) return
         last = spectrum
         at = now
     }
