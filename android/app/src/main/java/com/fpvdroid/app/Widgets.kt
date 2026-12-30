@@ -385,6 +385,15 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
     private var thumb = selected.toFloat()   // where the thumb is drawn, in segments
     private var anim: ValueAnimator? = null
     private val available = BooleanArray(labels.size) { true }
+    private var recommended = -1
+
+    /** Mark the segment containing the currently recommended channel. */
+    fun setRecommended(index: Int?) {
+        val next = index ?: -1
+        if (recommended == next) return
+        recommended = next.takeIf { it in labels.indices } ?: -1
+        invalidate()
+    }
 
     /** Disable and visually dim a segment without changing the current selection. */
     fun setAvailable(index: Int, enabled: Boolean) {
@@ -457,6 +466,14 @@ class Segmented(ctx: Context, private val labels: List<String>, selected: Int, p
             text.color = if (available[i]) Skin.mix(Skin.TEXT_2, Skin.ON_LIGHT, 1f - abs(thumb - i))
                 else Skin.mix(Skin.FILL_STRONG, Skin.TEXT_3, 0.45f)
             c.drawText(labels[i], pad + (i + 0.5f) * seg, base, text)
+            if (i == recommended) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(2f)
+                paint.color = Skin.ACCENT
+                box.set(pad + i * seg + dp(5f), h - dp(4f), pad + (i + 1) * seg - dp(5f), h - dp(2f))
+                c.drawRoundRect(box, dp(1f), dp(1f), paint)
+                paint.style = Paint.Style.FILL
+            }
             if (!available[i]) {
                 paint.color = Color.argb(95, 0, 0, 0)
                 box.set(pad + i * seg, pad, pad + (i + 1) * seg, h - pad)
