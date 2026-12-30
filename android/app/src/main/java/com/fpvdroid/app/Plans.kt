@@ -100,9 +100,12 @@ object Plans {
      */
     const val WIDE_MHZ = 30.0
 
-    /** The measured band-picture span (MHz), exactly matching native Sweep::kBandLo..kBandHi. */
-    val LOW_SPAN = 5300 to 6000
-    val MAIN_SPAN = 5300 to 6000  // BandPicture::Look::json returns bins from this same interval
+    /** The native band-picture bounds (MHz), shared by scan measurements and all selected-band views. */
+    val FULL_SPAN = 5300 to 6000
+
+    /** Selected-band views include the complete channel allocation plus a guard for adjacent interference. */
+    val LOW_SPAN = 5337 to 5646
+    val MAIN_SPAN = 5620 to 5970
 
     /** The span [band]'s channels are swept in. */
     fun span(band: Char) = if (band == 'L') LOW_SPAN else MAIN_SPAN
@@ -110,7 +113,7 @@ object Plans {
     fun analog(band: Char) = Plan(Channels.bands.first { it.first == band }.second,
         Channels.of(band).map { Marker(it.name, it.mhz.toDouble(), channel = it) }, analog = true, span = span(band))
 
-    private fun digital(title: String, markers: List<Marker>) = Plan(title, markers, analog = false, span = MAIN_SPAN)
+    private fun digital(title: String, markers: List<Marker>) = Plan(title, markers, analog = false, span = FULL_SPAN)
 
     /** DJI's 5.8 GHz systems, by the name the picker gives each. */
     private val djiByModel = linkedMapOf(

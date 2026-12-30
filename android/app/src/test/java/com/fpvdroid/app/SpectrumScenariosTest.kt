@@ -15,8 +15,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = AppHarness.PHONE, shadows = [RecordingUsbManager::class])
 class SpectrumScenariosTest : AppHarness() {
-    private val main = 5300e6 to 6000e6   // native Sweep::kBandLo..kBandHi
-    private val low = main
+    private val main = 5620e6 to 5970e6   // common A/B/E/F/R band plus adjacent guard
+    private val low = 5337e6 to 5646e6   // Lowband plus adjacent guard
 
     private fun running(mhz: Int = 5760, band: Char = 'F') {
         saveChannel(mhz, band)
@@ -111,9 +111,10 @@ class SpectrumScenariosTest : AppHarness() {
 
     @Test
     fun spectrumPlotUsesTheNativeBandPictureFrequencyLimits() {
-        // Native Sweep::kBandLo..kBandHi and BandMap are 5300..6000 MHz.
-        assertEquals(5300 to 6000, Plans.MAIN_SPAN)
-        assertEquals(5300 to 6000, Plans.LOW_SPAN)
+        // Spectrum follows the selected band; only Channel Scan requests the full native band picture.
+        assertEquals(5620 to 5970, Plans.MAIN_SPAN)
+        assertEquals(5337 to 5646, Plans.LOW_SPAN)
+        assertEquals(5300 to 6000, Plans.FULL_SPAN)
     }
 
     @Test
@@ -471,13 +472,13 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         assertEquals("R3", raceband(Rating.BAD))
         assertFalse(says(str(R.string.channel_sweep_hint)))
-        // Old interference marks remain for ten minutes, while recommendation evidence expires after thirty seconds.
+        // The recommendation survives the old 30-second timeout until a newer measurement replaces it.
         advance(LastSweep.RECOMMENDATION_KEEP_MS)
         assertEquals("R3", raceband(Rating.BAD))
-        assertEquals("", recommendedRaceband())
+        assertTrue(recommendedRaceband().isNotEmpty())
         advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
         assertEquals("R6 R7 R8", raceband(Rating.TAKEN))
-        assertEquals(Rating.BEST, tile("R3").rating)
+        assertTrue(recommendedRaceband().isNotEmpty())
     }
 
     /**
@@ -634,12 +635,12 @@ class SpectrumScenariosTest : AppHarness() {
         tap(g, ((5745.3 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)   // the network's carrier on the graph
         assertEquals(0, fake.count("watch"))
 
-        // Both analog plans now use the native 5300..6000 MHz measured span, so these networks remain in view.
+        // The selected Lowband view excludes 5.7-5.9 GHz networks outside that band's measured span.
         val bands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), bands.indexOf('L'), bands.size)
         advance(300)
-        assertEquals(listOf("Wi-Fi 149, in use", "Wi-Fi 173\u2013177, idle"), wifiChips())
-        assertEquals(listOf("Wi-Fi 149", "Wi-Fi 173\u2013177"), graph.wifi.map { it.label })
+        assertEquals(emptyList<String>(), wifiChips())
+        assertTrue(graph.wifi.isEmpty())
     }
 
     /** With nothing on the air but networks only heard sending their beacons, the tab does not say "In use". */

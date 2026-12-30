@@ -153,7 +153,7 @@ internal class ChannelPage(
         }
         // Never publish a winner while the scan is still collecting pilots.
         bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
-        val recommendation = if (!s.recommendBestChannel || !state.radioReady || state.scanning) null else ChannelRecommendation.best(
+        val recommendation = if (!state.radioReady || state.scanning) null else ChannelRecommendation.best(
             spectrum = spectrum,
             hdzero = s.hdzero,
             scanPilots = pilots,
@@ -172,7 +172,8 @@ internal class ChannelPage(
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
             val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedHdzTargetMhz)
-            tile.rating = if (pilot) Rating.BAD else InTheWay.rating(way)
+            tile.rating = if (pilot) Rating.BAD
+                else ChannelRecommendation.rawRating(spectrum, ch, s.hdzero) ?: InTheWay.rating(way)
             tile.recommended = recommendation?.channel == ch
             tile.selectable = true
             if ((tile.chosen || state.scanAnchorMhz == ch.mhz) && way != null) words = wordsOf(way, ch)
@@ -208,7 +209,7 @@ internal class ChannelPage(
 
     fun render(st: MenuState) {
         state = st
-        st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }   // (there only while the Spectrum tab shows)
+        if (!st.scanning) st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
         scanButton.isEnabled = st.radioReady && (!st.scanning || st.scanCanStop)
         scanButton.say(str(if (st.scanning) {
             if (st.scanCanStop) R.string.scan_stop else R.string.scan_running

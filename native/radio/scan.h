@@ -8,9 +8,8 @@
 
 namespace kp {
 
-// The scan's retunes, kStep apart: the common analog bands first (A, B, E, F, R: 5645..5945 MHz), then the low band
-// (L: 5362..5621), every channel within kStep / 2 of a step. The chip puts each hardware centre on its kGrid (5652 ->
-// 5650), and a step sees +-kEdge of it.
+// The scan's retunes, kStep apart, cover the complete native band picture (5300..6000 MHz).
+// Each step sees +-kEdge; adjacent steps overlap, including at both ends of the supported RF range.
 //
 // A step takes the humps it sees whole (find_step_signals), so a signal is sure to be whole in one only up to
 // 2 kEdge - kStep = 13 MHz wide, as a weak VTX is. One close by is 15-20 MHz wide: halfway between two steps (F2 at

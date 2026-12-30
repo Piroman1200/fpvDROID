@@ -66,10 +66,11 @@ internal data class ChannelRecommendation(
             candidateChannels: List<Channel>? = null,
             knownSignals: List<Signal> = emptyList(),
         ): ChannelRecommendation? {
-            if ((spectrum == null || spectrum.empty || spectrum.sweeps <= 0) && scanPilots.isEmpty()) return null
+            if ((spectrum == null || spectrum.empty || (spectrum.sweeps <= 0 && !spectrum.scanComplete)) &&
+                scanPilots.isEmpty()) return null
             if (spectrum != null && (!spectrum.firstMhz.isFinite() || !spectrum.binMhz.isFinite() || spectrum.binMhz <= 0.0)) return null
 
-            val measured = spectrum?.takeIf { it.sweeps > 0 && !it.empty }
+            val measured = spectrum?.takeIf { (it.sweeps > 0 || it.scanComplete) && !it.empty }
             val measuredPower = measured?.let(::LinearSpectrum)
             val width = if (hdzero) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
             val pilots = (spectrum?.let { pilots(it, scanPilots, selectedHdzTargetMhz) } ?: scanPilots.map { f ->
@@ -151,6 +152,26 @@ internal data class ChannelRecommendation(
                 clearance(old.channel.mhz.toDouble(), width, pilotsOtherThanTarget(old.channel)) >= CLEARANCE_SWITCH_MHZ
             return if (old != null && old.channel != preferred.channel && !clearanceGain &&
                 preferred.scoreDb!! > old.scoreDb!! - SCORE_EQUIVALENCE_DB) old else preferred
+        }
+
+        /** Classify raw, unlabelled scan carriers as occupied (red) or adjacent (yellow). */
+        fun rawRating(spectrum: Spectrum?, channel: Channel, hdzero: Boolean): Rating? {
+            if (spectrum == null || (spectrum.sweeps <= 0 && !spectrum.scanComplete)) return null
+            val halfWidth = if (hdzero) HDZERO_WIDTH_MHZ / 2.0 else ANALOG_WIDTH_MHZ / 2.0
+            val lo = channel.mhz - halfWidth
+            val hi = channel.mhz + halfWidth
+            var adjacent = false
+            for (carrier in spectrum.carriers) {
+                // Recognised signals have their own active/idle classification in InTheWay.
+                if (carrier.kind != null || !carrier.mhz.isFinite()) continue
+                val width = carrier.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
+                val carrierLo = carrier.mhz - width / 2.0
+                val carrierHi = carrier.mhz + width / 2.0
+                if (rangesOverlap(lo, hi, carrierLo, carrierHi)) return Rating.BAD
+                val gap = maxOf(lo - carrierHi, carrierLo - hi, 0.0)
+                if (gap <= GUARD_MHZ) adjacent = true
+            }
+            return Rating.TAKEN.takeIf { adjacent }
         }
 
         internal fun score(spectrum: Spectrum, centreMhz: Double, widthMhz: Double): Double? =
@@ -251,7 +272,8 @@ internal data class ChannelRecommendation(
                         if (signal.kind.hdzero) selectedTargetChannel(centre, selectedHdzTargetMhz) else null)
                 }
             val carrierPilots = spectrum.carriers.mapNotNull { c ->
-                if (c.kind == null || c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
+                // A scan does not classify digital or Wi-Fi carriers, but its raw hump is still occupancy evidence.
+                if (c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
                 val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
                 val represented = spectrum.signals.any { s ->
                     s.active && s.kind != SignalKind.WIFI &&

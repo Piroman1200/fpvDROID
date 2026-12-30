@@ -262,4 +262,17 @@ class ChannelRecommendationTest {
         assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick!!.channel.band != 'L')
         assertTrue(pick.channel.mhz >= 5635)
     }
+    @Test
+    fun completedRawScanCanRecommendAndUnclassifiedCarriersCountAsOccupied() {
+        val raw = Spectrum(5300.0, 0.5, FloatArray(1401) { 0f },
+            listOf(Carrier(5732.0, 14.0, 24f)), scanComplete = true)
+        val candidates = Channels.of('R')
+        val best = ChannelRecommendation.best(raw, hdzero = false, candidateChannels = candidates)
+        assertNotNull(best)
+        assertTrue(best!!.channel.name != "R3")
+        assertEquals(Rating.BAD, ChannelRecommendation.rawRating(raw, candidates.first { it.name == "R3" }, false))
+        assertNull(ChannelRecommendation.best(raw, hdzero = false,
+            candidateChannels = listOf(candidates.first { it.name == "R3" })))
+    }
+
 }

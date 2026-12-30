@@ -13,8 +13,10 @@ double overlap(double a0, double a1, double b0, double b1) { return std::min(a1,
 
 std::vector<double> ScanPlan::plan() {
   std::vector<double> p;
-  for (double c = 5652e6; c <= 5952e6; c += kStep) p.push_back(c);
-  for (double c = 5370e6; c <= 5630e6; c += kStep) p.push_back(c);
+  // Cover the complete band picture (5300..6000 MHz), with the scan's 16.5 MHz usable
+  // half-span overlapping adjacent 20 MHz steps. This retains raw RF measurements at
+  // both edges as well as every analog/HDZero channel and nearby Wi-Fi occupancy.
+  for (double c = 5310e6; c <= 5990e6; c += kStep) p.push_back(c);
   return p;
 }
 

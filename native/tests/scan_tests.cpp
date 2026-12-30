@@ -354,7 +354,7 @@ static CutSignal cut_part(double f0_mhz, double f1_mhz, bool cut_hi, float snr_d
 static void scan_progress_excludes_inserted_steps() {
   ScanPlan p;
   const auto original = p.start();
-  CHECK(original.size() == 30 && p.base_done() == 0);
+  CHECK(original.size() == 35 && p.base_done() == 0);
   // First original step asks for one extra retune after the next step resolves its cut signal.
   CHECK(p.step(5650e6, {}, {cut_part(10, 16.5, true)}).empty());
   CHECK(p.base_done() == 1);
@@ -365,7 +365,7 @@ static void scan_progress_excludes_inserted_steps() {
   CHECK(p.base_done() == 2);
   // Returning to the original plan advances it once, while the denominator remains original.size().
   CHECK(p.step(5690e6, {}, {}).empty());
-  CHECK(p.base_done() == 3 && original.size() == 30);
+  CHECK(p.base_done() == 3 && original.size() == 35);
   p.start();
   CHECK(p.base_done() == 0);
 }
@@ -375,9 +375,10 @@ static void scan_progress_excludes_inserted_steps() {
 // scan starts it over, with nothing of the last scan left: no step owed, none given, nothing waiting.
 static void the_plan_and_a_new_scan() {
   const auto p = ScanPlan::plan();
-  CHECK(p.size() == 30 && p.front() == 5652e6 && p[15] == 5952e6 && p[16] == 5370e6 && p.back() == 5630e6);
-  for (size_t i = 1; i < p.size(); i++)
-    if (i != 16) CHECK(p[i] - p[i - 1] == ScanPlan::kStep);
+  CHECK(p.size() == 35 && p.front() == 5310e6 && p.back() == 5990e6);
+  for (size_t i = 1; i < p.size(); i++) CHECK(p[i] - p[i - 1] == ScanPlan::kStep);
+  CHECK(p.front() - ScanPlan::kEdge <= 5300e6);
+  CHECK(p.back() + ScanPlan::kEdge >= 6000e6);
   ScanPlan s;
   CHECK(s.start() == p);
   for (int scan = 0; scan < 2; scan++) {

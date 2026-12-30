@@ -117,7 +117,7 @@ class LastSweep {
      * more. (Nor is it news while no sweep is under way: [Spectrum.sweeps] is 0 then too.)
      */
     fun note(spectrum: Spectrum, now: Long) {
-        if (spectrum.sweeps == 0) return
+        if (spectrum.sweeps == 0 && !spectrum.scanComplete) return
         last = spectrum
         at = now
     }
@@ -130,7 +130,9 @@ class LastSweep {
     }
 
     /** The complete spectrum snapshot used by the recommendation engine, while it remains fresh. */
-    fun snapshot(now: Long): Spectrum? = last?.takeIf { now - at < RECOMMENDATION_KEEP_MS && it.sweeps > 0 && !it.empty }
+    fun snapshot(now: Long): Spectrum? = last?.takeIf {
+        (it.sweeps > 0 || it.scanComplete) && !it.empty
+    }
 
     companion object {
         const val KEEP_MS = 600_000L
