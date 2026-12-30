@@ -149,12 +149,14 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals('L', savedSettings().band)   // Regional settings never lock band preview
 
         showTab(R.string.tab_spectrum)
-        assertEquals(sweep(main), fake.last("sweep"))   // the full plan is still measured, including R1
+        assertEquals(sweep(low), fake.last("sweep"))   // Spectrum follows the Lowband selected on the Channel tab.
+        val spectrumBands = Channels.bands.map { it.first }
+        pick(segmented(R.string.picker_band), spectrumBands.indexOf('R'), spectrumBands.size)
+        assertEquals(sweep(main), fake.last("sweep"))
         fake.clearCalls()
         val g = graph
         tap(g, ((5658.0 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)
         assertEquals(1, fake.count("watch"))   // out-of-region graph preview remains selectable
-        val spectrumBands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), spectrumBands.indexOf('L'), spectrumBands.size)
         assertEquals(sweep(low), fake.last("sweep"))   // Spectrum can still sweep the out-of-region Lowband
     }
