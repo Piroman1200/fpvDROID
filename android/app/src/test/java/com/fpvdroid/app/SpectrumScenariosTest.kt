@@ -474,13 +474,14 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         assertEquals("R3", raceband(Rating.BAD))
         assertFalse(says(str(R.string.channel_sweep_hint)))
-        // The recommendation survives the old 30-second timeout until a newer measurement replaces it.
+        // Recommendation evidence expires after 30 seconds, while the separate interference marks remain for ten minutes.
         advance(30_000L)
         assertEquals("R3", raceband(Rating.BAD))
-        assertTrue(recommendedRaceband().isNotEmpty())
+        assertTrue(recommendedRaceband().isEmpty())
+        assertTrue(says(str(R.string.channel_sweep_hint)))
         advance(LastSweep.KEEP_MS - 30_000L)
         assertEquals("R6 R7 R8", raceband(Rating.TAKEN))
-        assertTrue(recommendedRaceband().isNotEmpty())
+        assertTrue(recommendedRaceband().isEmpty())
     }
 
     /**

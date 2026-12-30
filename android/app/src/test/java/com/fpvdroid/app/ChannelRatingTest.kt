@@ -89,8 +89,8 @@ class ChannelRatingTest {
         last.note(sweep(5700.0, 0), 22_000)       // a new one, left before it had been over the band
         assertEquals(listOf(wifi), last.over(raceband, 22_000))
         assertEquals(listOf(wifi), last.over(raceband, 20_000 + 30_000L + 1))
-        assertTrue(last.snapshot(20_000 + 30_000L) != null)
-        assertTrue(last.snapshot(20_000 + LastSweep.KEEP_MS * 2) != null)
+        assertNull("recommendation evidence expires after 30 seconds", last.snapshot(20_000 + 30_000L))
+        assertNull("old sweeps cannot keep recommendation evidence alive", last.snapshot(20_000 + LastSweep.KEEP_MS * 2))
         assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.KEEP_MS - 1))
         assertNull(last.over(raceband, 20_000 + LastSweep.KEEP_MS))
     }
