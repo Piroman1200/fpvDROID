@@ -177,6 +177,8 @@ internal class ChannelPage(
             knownSignals = heard.orEmpty(),
         )
         if (recommendation != null) previousRecommendation = recommendation
+        recommendedBand = recommendation?.band
+        bands.recommend(recommendedBand, s.hdzero)
         for (tile in tiles) {
             val ch = tile.channel ?: continue
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
