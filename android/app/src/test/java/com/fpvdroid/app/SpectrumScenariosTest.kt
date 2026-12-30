@@ -110,6 +110,30 @@ class SpectrumScenariosTest : AppHarness() {
     }
 
     @Test
+    fun spectrumPlotUsesTheNativeBandPictureFrequencyLimits() {
+        // Native Sweep::kBandLo..kBandHi and BandMap are 5300..6000 MHz.
+        assertEquals(5300 to 6000, Plans.MAIN_SPAN)
+        assertEquals(5300 to 6000, Plans.LOW_SPAN)
+    }
+
+    @Test
+    fun foundChannelChipsWrapOntoAdditionalRows() {
+        val flow = FoundChipFlow(activity)
+        repeat(8) { i ->
+            flow.addView(FoundChip(activity, "HDZ R${i + 1}", 3),
+                android.view.ViewGroup.MarginLayoutParams(-2, -2).apply { rightMargin = activity.dpi(8f) })
+        }
+        val width = activity.dpi(220f)
+        flow.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        flow.layout(0, 0, width, flow.measuredHeight)
+        assertTrue("chips beyond the first row must be laid out below it",
+            flow.getChildAt(4).top > flow.getChildAt(0).top)
+    }
+
+    @Test
     fun regionalFilterOnlyLimitsRecommendationsAndNeverBlocksManualPreview() {
         savedSettings().recommendationRegion = RecommendationRegion.EU
         running(5732, 'R')
