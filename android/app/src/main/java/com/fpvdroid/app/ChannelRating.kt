@@ -4,14 +4,15 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * How good a channel is to use, on its tile: nothing is known to be in its way; the adapter is, a little, or a Wi-Fi network
- * that is idle; Wi-Fi in use or digital video is.
+ * Channel tile rating: BEST is the unchanged legacy green star when no interference is known; TAKEN is an orange dot for lesser interference (idle Wi-Fi,
+ * adapter blind spot or clock line); BAD is a red cross for an active transmitter overlapping the channel.
  */
-enum class Rating { BEST, FAIR, TAKEN }
+enum class Rating { BEST, FAIR, TAKEN, BAD, RECOMMENDED }
 
 /**
- * What is in the way on a channel. The desktop app has the same rules (desktop/app/channels.h, in_the_way), and
- * the same tests for them.
+ * What is in the way on a channel. The desktop app shares the RF interference limits (desktop/app/channels.h),
+ * but its legacy tile rating is not the Android full-spectrum recommendation: the recommender, scan-pilot cross and
+ * single-winner BEST mark are Android-only for now.
  *
  * What the adapter does by itself, an RTL8812BU, is the same everywhere and known beforehand:
  *  - Its blind spot, where it is tuned to, on whole 5 MHz (native/dsp/dc_restore.h, hdz/resample.h).
@@ -79,10 +80,26 @@ sealed interface InTheWay {
 
         private fun nearest(mhz: Int, step: Int) = (mhz.toDouble() / step).roundToInt() * step
 
+        /** A scan-found analog or HDZero transmitter overlaps this channel's occupied bandwidth. */
+        fun hasPilot(ch: Channel, hdzero: Boolean, pilots: List<Found>, selectedTargetMhz: Int? = null): Boolean {
+            val half = if (hdzero) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+            return pilots.any { pilot ->
+                // Only the frequency-matched HDZero transmitter being followed is allowed on its own channel.
+                val selectedTarget = hdzero && pilot.hdz && selectedTargetMhz != null &&
+                    kotlin.math.abs(pilot.mhz - selectedTargetMhz) <= 1.0 &&
+                    HdzBand.channelAt(pilot.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz
+                if (selectedTarget) false
+                else {
+                    val otherHalf = if (pilot.hdz) HDZERO_HALF_MHZ else ANALOG_HALF_MHZ
+                    pilot.mhz + otherHalf > ch.mhz - half && pilot.mhz - otherHalf < ch.mhz + half
+                }
+            }
+        }
+
         fun rating(inTheWay: InTheWay?): Rating = when {
             inTheWay == null -> Rating.BEST
-            inTheWay is OnAir && inTheWay.signal.active -> Rating.TAKEN
-            else -> Rating.FAIR
+            inTheWay is OnAir && inTheWay.signal.active -> Rating.BAD
+            else -> Rating.TAKEN
         }
     }
 }
@@ -112,7 +129,11 @@ class LastSweep {
         return s.signals.takeIf { channels.all { it.mhz > s.firstMhz && it.mhz < end } }
     }
 
+    /** The complete spectrum snapshot used by the recommendation engine, while it remains fresh. */
+    fun snapshot(now: Long): Spectrum? = last?.takeIf { now - at < RECOMMENDATION_KEEP_MS && it.sweeps > 0 && !it.empty }
+
     companion object {
         const val KEEP_MS = 600_000L
+        const val RECOMMENDATION_KEEP_MS = 30_000L
     }
 }

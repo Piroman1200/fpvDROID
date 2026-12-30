@@ -41,10 +41,10 @@ internal class SpectrumPage(
         head.addView(system, BandPickers.systemParams(head, ChannelSystem.entries.size))
         head.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         // the same band as the Channel tab's: which channels are marked, and (the low band or not) which span is swept
-        bands = BandPickers(head, s) { band ->
+        bands = BandPickers(head, s, pick = { band ->
             replan { s.band = band }
             syncChannel()
-        }
+        }, restrictToRegion = false)
         dji = Segmented(ctx, Plans.djiModels, s.djiModel) { i ->
             replan { s.djiModel = i }
             sync()
@@ -71,7 +71,7 @@ internal class SpectrumPage(
     fun sync() {
         val plan = Plans.of(s)
         system.select(s.spectrumSystem.ordinal)
-        bands.sync(s.spectrumSystem)
+        bands.sync(s.spectrumSystem, s.recommendationRegion)
         dji.select(s.djiModel)
         dji.visibility = if (s.spectrumSystem == ChannelSystem.DJI) View.VISIBLE else View.GONE
         graph.plan = plan
@@ -96,6 +96,8 @@ internal class SpectrumPage(
         val hdz = spot.kind?.hdzero ?: (spot.digital && s.spectrumSystem == ChannelSystem.HDZERO)
         // HDZero's channel the signal is on
         val ch = if (hdz) HdzBand.channelAt(spot.mhz, HdzBand.SNAP_MHZ) else null
+        // Regional selection rules also apply to graph taps and signal chips, not only channel tiles.
+        if (!ChannelRecommendation.allowedFrequency(spot.mhz, hdz, s.recommendationRegion)) return
         when {
             ch != null -> s.choose(ch, ch.mhz.toDouble(), hdz = true)
             spot.digital -> {
@@ -143,6 +145,7 @@ internal class SpectrumPage(
 
     fun render(st: MenuState) {
         state = st
+        bands.sync(s.spectrumSystem, s.recommendationRegion)
         val sp = st.spectrum
         graph.spectrum = sp
         graph.emptyText = when {
@@ -152,6 +155,8 @@ internal class SpectrumPage(
         }
         sweepButton.isEnabled = st.radioReady && !st.sweeping && !st.scanning
         sweepButton.say(ctx.getString(if (st.sweeping) R.string.sweep_running else R.string.sweep))
+        // The regional filter never clips the measured span: a sweep still measures every frequency
+        // in the selected plan, including channels that cannot be selected for tuning.
         val (lo, hi) = graph.plan.span
         sweepText.sayOrGo(when {
             SystemClock.uptimeMillis() - analogOnlyAt < ANALOG_ONLY_MS -> ctx.getString(R.string.spectrum_analog_only)

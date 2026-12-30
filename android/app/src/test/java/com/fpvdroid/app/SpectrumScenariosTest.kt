@@ -97,6 +97,7 @@ class SpectrumScenariosTest : AppHarness() {
 
     @Test
     fun theLowBandIsSweptOnItsOwn() {
+        savedSettings().recommendationRegion = RecommendationRegion.EU
         running()
         showTab(R.string.tab_spectrum)
         assertEquals(sweep(main), fake.last("sweep"))
@@ -106,6 +107,29 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals('L', savedSettings().band)
         assertEquals('L', graph.band)
         assertEquals(5340 to 5640, graph.plan.span)
+    }
+
+    @Test
+    fun regionalSelectionIsBlockedButTheSpectrumSweepStillCoversOutOfRegionFrequencies() {
+        savedSettings().recommendationRegion = RecommendationRegion.EU
+        running(5732, 'R')
+        showTab(R.string.tab_channel)
+        fake.clearCalls()
+        assertFalse("5658 MHz is outside EU/CEPT; manual channel selection is blocked", tile("R1").isEnabled)
+        assertEquals(0, fake.count("watch"))
+        val channelBands = Channels.bands.map { it.first }
+        pick(segmented(R.string.picker_band), channelBands.indexOf('L'), channelBands.size)
+        assertEquals('R', savedSettings().band)   // Channel tab cannot select a wholly unavailable band
+
+        showTab(R.string.tab_spectrum)
+        assertEquals(sweep(main), fake.last("sweep"))   // the full plan is still measured, including R1
+        fake.clearCalls()
+        val g = graph
+        tap(g, ((5658.0 - 5635) / (5955 - 5635) * g.width).toFloat(), g.height * 0.3f)
+        assertEquals(0, fake.count("watch"))   // graph selection is blocked too
+        val spectrumBands = Channels.bands.map { it.first }
+        pick(segmented(R.string.picker_band), spectrumBands.indexOf('L'), spectrumBands.size)
+        assertEquals(sweep(low), fake.last("sweep"))   // Spectrum can still sweep the out-of-region Lowband
     }
 
     @Test
@@ -368,25 +392,27 @@ class SpectrumScenariosTest : AppHarness() {
 
     /** The channels of Raceband that have [mark] on the Channel tab. */
     private fun raceband(mark: Rating) = Channels.of('R').map { it.name }.filter { tile(it).rating == mark }.joinToString(" ")
+    private fun recommendedRaceband() = Channels.of('R').map { it.name }.filter { tile(it).recommended }.joinToString(" ")
 
-    /** What a sweep finds is marked on the Channel tab's tiles afterwards, and said of the channel picked; not for good. */
+    /** A completed sweep supplies one recommendation; scan/adapter state alone does not invent a BEST tile. */
     @Test
-    fun theChannelTabMarksWhatTheSweepFound() {
+    fun theChannelTabMarksSweepEvidenceAndExpiresItAtTheRightTimes() {
+        savedSettings().recommendationRegion = RecommendationRegion.ALL
         running()
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R1"))
         assertEquals(Rating.BEST, tile("R3").rating)
-        assertEquals(Rating.FAIR, tile("R8").rating)   // the adapter's own clock
-        assertTrue(says(str(R.string.channel_best_adapter)) && says(str(R.string.channel_sweep_hint)))
-        assertFalse(says(str(R.string.channel_taken)))
-        // at 20 MS/s the radio is on the channel, and its blind spot in the picture
+        assertEquals(Rating.TAKEN, tile("R8").rating)   // the adapter's own clock
+        assertTrue(says(str(R.string.channel_sweep_hint)))
+        assertTrue(says(str(R.string.channel_some_interference)))
+        // At 20 MS/s the receiver's blind spot is still described, but no BEST is claimed without a sweep.
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.R20.ordinal, SampleRate.entries.size)
         showTab(R.string.tab_channel)
         click(tile("R5"))
         advance(300)
-        assertEquals(listOf(Rating.BEST, Rating.FAIR), listOf("R1", "R5").map { tile(it).rating })
+        assertEquals(listOf(Rating.BEST, Rating.TAKEN), listOf("R1", "R5").map { tile(it).rating })
         assertTrue(says("R5: the receiver's blind spot is inside the picture"))
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.AUTO.ordinal, SampleRate.entries.size)
@@ -401,63 +427,63 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         showTab(R.string.tab_channel)
         advance(300)
-        assertEquals(Rating.TAKEN, tile("R3").rating)
-        assertEquals("R3, 5732 megahertz, Wi-Fi or digital video", tile("R3").contentDescription)
-        assertEquals("R4, 5769 megahertz, Best", tile("R4").contentDescription)
-        assertTrue(says(str(R.string.channel_best)) && says(str(R.string.channel_taken)))
+        assertEquals(Rating.BAD, tile("R3").rating)
+        assertEquals("R3, 5732 megahertz, Heavy interference or active overlap", tile("R3").contentDescription)
+        assertTrue(views(menu).any { it is TextView && it.isShown && it.text.toString().startsWith("Best: ") })
+        assertTrue(says(str(R.string.channel_bad)))
         assertFalse(says(str(R.string.channel_sweep_hint)))
         click(tile("R3"))
         assertTrue(says("R3: Wi-Fi 149 is in use there"))
         click(tile("R8"))
         assertTrue(says("R8: close to the adapter's own clock signal at 5920 MHz"))
         pickBand('L')      // which that sweep was not over
-        assertTrue(says(str(R.string.channel_best_adapter)) && says(str(R.string.channel_sweep_hint)))
+        assertTrue(says(str(R.string.channel_sweep_hint)))
         pickBand('R')
-        // a look at the Spectrum tab that is over before its sweep has been over the band changes nothing
         showTab(R.string.tab_spectrum)
         advance(300)
         showTab(R.string.tab_channel)
         advance(300)
-        assertEquals("R3", raceband(Rating.TAKEN))
+        assertEquals("R3", raceband(Rating.BAD))
         assertFalse(says(str(R.string.channel_sweep_hint)))
-        advance(LastSweep.KEEP_MS)
-        assertEquals("", raceband(Rating.TAKEN))
+        // Old interference marks remain for ten minutes, while recommendation evidence expires after thirty seconds.
+        advance(LastSweep.RECOMMENDATION_KEEP_MS)
+        assertEquals("R3", raceband(Rating.BAD))
+        assertEquals("", recommendedRaceband())
+        advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
+        assertEquals("R6 R7 R8", raceband(Rating.TAKEN))
         assertEquals(Rating.BEST, tile("R3").rating)
     }
 
     /**
-     * On a USB 2 link, and where 40 MS/s has not held, the radio is on the channel whatever it does meanwhile: the marks
-     * are for that in a watch, in a scan and after one.
+     * Adapter availability, USB speed and scan progress do not create a recommendation without a completed spectrum
+     * sweep. The radio can still be described independently of the recommendation.
      */
     @Test
-    fun theMarksGoByWhereTheRadioWouldTuneNotByAWatch() {
+    fun noSweepMeansNoBestChannelDuringWatchScanOrAdapterReconnect() {
         fake.superspeed = false
         running()
         showTab(R.string.tab_channel)
         pickBand('R')
         click(tile("R5"))
-        fun holds(stars: String) {
+        fun hasNoBest() {
             advance(300)
-            assertEquals(stars, raceband(Rating.BEST))
-            assertEquals(stars == "R1 R3", says("R5: the receiver's blind spot is inside the picture"))
+            assertEquals("", recommendedRaceband())
         }
-        holds("R1 R3")
+        hasNoBest()
         click(pill(R.string.scan))
         assertEquals("scan", fake.mode)
-        holds("R1 R3")
+        hasNoBest()
         fake.finishScan(emptyList())
-        holds("R1 R3")
-        // the adapter out, there is only the settings to go by; in again, on USB 3
+        hasNoBest()
         unplug(usb.deviceList.values.single())
-        holds("R1 R2 R3 R4 R5")
+        hasNoBest()
         fake.superspeed = true
         plug(adapter())
         settle()
-        holds("R1 R2 R3 R4 R5")
+        hasNoBest()
         fake.fallback = true
-        holds("R1 R3")
+        hasNoBest()
         assertEquals("manual discovery remains active until a channel is selected", "scan", fake.mode)
-        holds("R1 R3")
     }
 
     // ------------------------------------------------------------------------------------------ told apart by the radio
@@ -557,6 +583,7 @@ class SpectrumScenariosTest : AppHarness() {
      */
     @Test
     fun wifiNetworksAreNamedButNotTuned() {
+        savedSettings().recommendationRegion = RecommendationRegion.ALL
         running()
         fake.carriers += Carrier(5769.2, 12.0, 31f)   // R4
         fake.carriers += Carrier(5745.3, 17.5, 20f, SignalKind.WIFI)   // the network on 149, in use: on the air, on A7's frequency

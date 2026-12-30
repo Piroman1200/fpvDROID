@@ -43,13 +43,22 @@ class ChannelRatingTest {
 
     @Test
     fun `somebody else's signal takes the channels it reaches into`() {
-        assertEquals(Rating.TAKEN, rate(5732, false, wifi))   // R3 reaches into it
+        assertEquals(Rating.BAD, rate(5732, false, wifi))   // R3 reaches into it
         assertEquals(Rating.BEST, rate(5695, false, wifi))
         assertEquals(Rating.BEST, rate(5769, false, wifi))    // R4: 14 MHz from its edge
-        assertEquals(Rating.FAIR, rate(5732, false, idle))
+        assertEquals(Rating.TAKEN, rate(5732, false, idle))
         assertEquals(InTheWay.OnAir(wifi), InTheWay.on(5732, false, true, listOf(idle, wifi)))   // the one in use counts
-        assertEquals(Rating.TAKEN, rate(5880, false, hdz))
-        assertEquals(Rating.TAKEN, rate(5740, true, wifi))
+        assertEquals(Rating.BAD, rate(5880, false, hdz))
+        assertEquals(Rating.BAD, rate(5740, true, wifi))
+    }
+
+    @Test
+    fun `orange dot means lesser interference and red cross means active overlap`() {
+        assertEquals(Rating.BEST, rate(5695, false))
+        assertEquals(Rating.TAKEN, rate(5732, false, idle))
+        assertEquals(Rating.BAD, rate(5732, false, wifi))
+        val clock = InTheWay.on(5917, false, true, emptyList())
+        assertEquals(Rating.TAKEN, InTheWay.rating(clock))
     }
 
     @Test
@@ -57,7 +66,7 @@ class ChannelRatingTest {
         assertEquals(Rating.BEST, rate(5880, true, hdz))
         val onF1 = Signal(5727.0, 5754.5, SignalKind.HDZERO, "HDZero")   // its middle 0.75 MHz out, as measured
         val narrow = Signal(5731.5, 5748.5, SignalKind.HDZERO_NARROW, "HDZero narrow")
-        val taken = { on: Signal -> HdzBand.RACEBAND.channels.filter { rate(it.mhz, true, on) == Rating.TAKEN }.joinToString(" ") { it.name } }
+        val taken = { on: Signal -> HdzBand.RACEBAND.channels.filter { rate(it.mhz, true, on) == Rating.BAD }.joinToString(" ") { it.name } }
         assertEquals("R3 F2", taken(onF1))
         assertEquals("R3 F2", taken(narrow))
         assertEquals(Rating.BEST, rate(5740, true, onF1))
@@ -65,7 +74,7 @@ class ChannelRatingTest {
     }
 
     @Test
-    fun `a sweep counts once it has been over the band, and for ten minutes`() {
+    fun `a sweep marks last ten minutes while recommendation evidence expires after thirty seconds`() {
         val last = LastSweep()
         fun sweep(at: Double, sweeps: Int, vararg on: Signal) =
             Spectrum(5635.0, 1.0, FloatArray(320), emptyList(), atMhz = at, sweeps = sweeps, signals = on.toList())
@@ -76,9 +85,11 @@ class ChannelRatingTest {
         last.note(sweep(5700.0, 1, wifi), 20_000)
         assertEquals(listOf(wifi), last.over(raceband, 20_000))
         assertNull(last.over(Channels.of('L'), 20_000))    // the low band was not swept
-        last.note(sweep(0.0, 0), 400_000)          // the same shown again later
-        last.note(sweep(5700.0, 0), 500_000)       // a new one, left before it had been over the band
-        assertEquals(listOf(wifi), last.over(raceband, 500_000))
+        last.note(sweep(0.0, 0), 21_000)          // the same shown again later
+        last.note(sweep(5700.0, 0), 22_000)       // a new one, left before it had been over the band
+        assertEquals(listOf(wifi), last.over(raceband, 22_000))
+        assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.RECOMMENDATION_KEEP_MS + 1))
+        assertNull(last.snapshot(20_000 + LastSweep.RECOMMENDATION_KEEP_MS))
         assertEquals(listOf(wifi), last.over(raceband, 20_000 + LastSweep.KEEP_MS - 1))
         assertNull(last.over(raceband, 20_000 + LastSweep.KEEP_MS))
     }

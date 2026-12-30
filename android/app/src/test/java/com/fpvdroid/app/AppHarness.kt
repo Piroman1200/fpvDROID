@@ -126,6 +126,8 @@ abstract class AppHarness {
         Recorder.standIn = fake
         DevFolder.standIn = folder
         app.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().clear().commit()
+        // Scenario tests exercise unrestricted legacy channel behavior unless a test opts into a region explicitly.
+        Settings(app).recommendationRegion = RecommendationRegion.ALL
         ShadowUsbManager.reset()
         RecordingUsbManager.requests.clear()
     }

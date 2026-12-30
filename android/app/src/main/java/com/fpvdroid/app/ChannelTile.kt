@@ -18,10 +18,11 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * How good a channel is to use ([Rating]), [size] px across in the middle of [cx], [cy]: a star on the best, a dot on one
- * that Wi-Fi or digital video is on, nothing on the others. [onLight]: this much of the way to a white ground under it (0..1).
+ * Draw a legacy rating mark ([Rating]): the existing green star, an orange dot for some interference, or a red cross for heavy interference/active overlap. The independent recommendation is drawn as a green tile outline. [onLight]: blend for a light ground (0..1).
  */
 fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size: Float, onLight: Float = 0f) {
+    val previousStrokeWidth = paint.strokeWidth
+    val previousStrokeCap = paint.strokeCap
     paint.style = Paint.Style.FILL
     when (rating) {
         Rating.BEST -> {
@@ -37,12 +38,29 @@ fun drawMark(c: Canvas, paint: Paint, rating: Rating, cx: Float, cy: Float, size
             star.close()
             c.drawPath(star, paint)
         }
+        Rating.RECOMMENDED -> {
+            paint.color = Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, onLight)
+            val half = size * 0.48f
+            c.drawRoundRect(cx - half, cy - size * 0.22f, cx + half, cy + size * 0.22f, size * 0.12f, size * 0.12f, paint)
+        }
         Rating.TAKEN -> {
             paint.color = Skin.mix(Skin.WARN, Skin.WARN_ON_LIGHT, onLight)
             c.drawCircle(cx, cy, size * 0.36f, paint)
         }
+        Rating.BAD -> {
+            paint.color = Skin.ERROR
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = size * 0.2f
+            c.drawLine(cx - size * 0.36f, cy - size * 0.36f, cx + size * 0.36f, cy + size * 0.36f, paint)
+            c.drawLine(cx + size * 0.36f, cy - size * 0.36f, cx - size * 0.36f, cy + size * 0.36f, paint)
+            paint.style = Paint.Style.FILL
+        }
         Rating.FAIR -> {}
     }
+    // Paint is shared with the rest of the tile; the cross must not leak its stroke settings.
+    paint.strokeWidth = previousStrokeWidth
+    paint.strokeCap = previousStrokeCap
+    paint.style = Paint.Style.FILL
 }
 
 /** What a mark on the channels' tiles means ([drawMark]): the mark, and [words] beside it. */
@@ -63,7 +81,7 @@ class MarkLabel(ctx: Context, private val rating: Rating, words: String) : TextV
 }
 
 /**
- * One channel in the picker: its name with a mark for how good it is to use ([rating]), its frequency, and signal bars when
+ * One channel in the picker: its legacy rating mark ([rating]), an independent recommendation outline ([recommended]), its frequency, and signal bars when
  * a scan found video on it.
  */
 class ChannelTile(ctx: Context) : View(ctx) {
@@ -88,6 +106,18 @@ class ChannelTile(ctx: Context) : View(ctx) {
         set(v) { field = v; describe(); invalidate() }
     var rating = Rating.FAIR
         set(v) { if (field != v) { field = v; describe(); invalidate() } }
+    var recommended = false
+        set(v) { if (field != v) { field = v; describe(); invalidate() } }
+    var selectable = true
+        set(v) {
+            if (field != v) {
+                field = v
+                isEnabled = v
+                alpha = if (v) 1f else 0.42f
+                describe()
+                invalidate()
+            }
+        }
     var bars = 0
         set(v) { if (field != v) { field = v; invalidate() } }
     var chosen = false
@@ -122,16 +152,26 @@ class ChannelTile(ctx: Context) : View(ctx) {
         updateLabelTextSizes()
     }
 
-    /** For a screen reader: "R4, 5769 megahertz", and what the mark says. */
+    /** For a screen reader: channel, interference status, independent recommendation, and regional availability. */
     private fun describe() {
         val name = channel?.let { context.getString(R.string.a11y_channel, it.name, it.mhz) }
+        if (name == null) {
+            contentDescription = null
+            return
+        }
+        val details = ArrayList<String>(3)
         val mark = when (rating) {
             Rating.BEST -> R.string.channel_best
-            Rating.TAKEN -> R.string.channel_taken
+            Rating.RECOMMENDED -> null
+            Rating.TAKEN -> R.string.channel_some_interference
+            Rating.BAD -> R.string.channel_bad
             Rating.FAIR -> null
         }
-        contentDescription = if (name == null || mark == null) name
-            else context.getString(R.string.a11y_noted, name, context.getString(mark))
+        mark?.let { details += context.getString(it) }
+        if (recommended) details += context.getString(R.string.channel_recommended)
+        if (!selectable) details += context.getString(R.string.channel_region_unavailable)
+        contentDescription = if (details.isEmpty()) name
+            else context.getString(R.string.a11y_noted, name, details.joinToString(", "))
     }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(resolveSize(dpi(120f), w), resolveSize(dpi(60f), h))
@@ -144,7 +184,11 @@ class ChannelTile(ctx: Context) : View(ctx) {
 
         // Transparent channel surface: the live FPV image remains visible behind the picker.
         paint.style = Paint.Style.FILL
-        paint.color = if (isPressed) Color.argb(28, 255, 255, 255) else Color.TRANSPARENT
+        paint.color = when {
+            !selectable -> Color.argb(92, 0, 0, 0)
+            isPressed -> Color.argb(28, 255, 255, 255)
+            else -> Color.TRANSPARENT
+        }
         c.drawRoundRect(box, r, r, paint)
 
         val bitmap = _snapshot
@@ -201,9 +245,21 @@ class ChannelTile(ctx: Context) : View(ctx) {
         drawBars(c, paint, barsRight, barsBottom, dp(3.2f), bars,
             Skin.ACCENT, Skin.FILL_STRONG)
 
+        // A diagonal strike makes regional unavailability unmistakable, even over a video snapshot.
+        if (!selectable) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(2f)
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = Color.argb(190, 185, 190, 198)
+            c.drawLine(box.left + dp(9f), box.bottom - dp(9f),
+                box.right - dp(9f), box.top + dp(9f), paint)
+            paint.strokeCap = Paint.Cap.BUTT
+        }
+
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1f)
-        paint.color = Skin.mix(Skin.STROKE, Color.TRANSPARENT, sel)
+        paint.strokeWidth = if (recommended) dp(2.5f) else dp(1f)
+        paint.color = if (!selectable) Skin.mix(Skin.STROKE, Color.BLACK, 0.62f) else if (recommended) Skin.mix(Skin.ACCENT, Skin.ACCENT_ON_LIGHT, if (bitmap != null) 0.25f else 0f)
+            else Skin.mix(Skin.STROKE, Color.TRANSPARENT, sel)
         c.drawRoundRect(box, r, r, paint)
     }
 
