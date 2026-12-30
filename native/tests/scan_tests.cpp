@@ -421,11 +421,11 @@ static void no_extra_step_for_a_signal_seen_whole() {
   CHECK(sc.extra.empty() && seen_whole(sc, 5732));
 }
 
-// Cut by one step and not seen by the next at all, a signal gets its step after that one, kReach inside the end seen:
-// L1 at 19 MHz wide (5352.5-5371.5), which the first step of its band cuts.
+// Cut by adjacent steps and not seen whole by either, a signal gets its step after the second one:
+// L1 at 19 MHz wide (5352.5-5371.5), cut at the 5350 and 5370 MHz steps.
 static void extra_step_from_the_one_end_seen() {
   const Scan sc = scan_over({{5352.5, 5371.5}});
-  CHECK(after(sc, 5370) == 5390 && after(sc, 5390) == 5360 && after(sc, 5360) == 5410);
+  CHECK(after(sc, 5350) == 5370 && after(sc, 5370) == 5360 && after(sc, 5360) == 5390);
   CHECK(sc.extra.size() == 1);
   if (sc.extra.size() == 1) CHECK(sc.extra[0].hi_hz == 5371.5e6 && sc.extra[0].lo_hz == 0);
   CHECK(seen_whole(sc, 5362));
