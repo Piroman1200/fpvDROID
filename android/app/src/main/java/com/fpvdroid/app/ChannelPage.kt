@@ -130,7 +130,7 @@ internal class ChannelPage(
     /** The tab follows [Settings]: the system, the band and its channels, the channel being watched. */
     fun sync() {
         system.select(if (s.hdzero) 1 else 0)
-        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
+        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
         bands.recommend(recommendedBand, s.hdzero)
         bandName.text = if (s.hdzero) "" else Channels.bands[Channels.indexOf(s.band)].second
         val list = channels()
