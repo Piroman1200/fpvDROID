@@ -95,6 +95,21 @@ class ChannelRatingTest {
         assertNull(last.over(raceband, 20_000 + LastSweep.KEEP_MS))
     }
 
+    @Test
+    fun `identical polling keeps snapshot identity and does not extend its age`() {
+        val last = LastSweep()
+        val bins = FloatArray(100)
+        val first = Spectrum(5600.0, 1.0, bins, emptyList(), sweeps = 1)
+        last.note(first, 1_000L)
+        val retained = last.snapshot(1_000L)
+        assertTrue(retained === first)
+
+        val identicalPoll = Spectrum(5600.0, 1.0, bins.copyOf(), emptyList(), sweeps = 1)
+        last.note(identicalPoll, 20_000L)
+        assertTrue("unchanged polls retain the same snapshot object", last.snapshot(20_000L) === retained)
+        assertNull("unchanged polling must not keep an old recommendation alive", last.snapshot(31_001L))
+    }
+
     /** One look at a sweep is all a band's marks need: whichever span it is swept in has all of its channels. */
     @Test
     fun `a band's channels are all in the span it is swept in`() {
