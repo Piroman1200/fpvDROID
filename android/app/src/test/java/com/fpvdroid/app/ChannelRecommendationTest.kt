@@ -96,7 +96,9 @@ class ChannelRecommendationTest {
         assertTrue(!ChannelRecommendation.allowed(low, false, RecommendationRegion.EU))
         assertTrue(ChannelRecommendation.allowed(middle, false, RecommendationRegion.EU))
         assertTrue(!ChannelRecommendation.allowed(low, true, RecommendationRegion.US))
-        assertTrue(ChannelRecommendation.allowed(middle, true, RecommendationRegion.EU))
+        assertTrue(!ChannelRecommendation.allowed(middle, true, RecommendationRegion.EU))
+        val euHdzSafe = HdzBand.entries.flatMap { it.channels }.first { it.mhz == 5752 }
+        assertTrue(ChannelRecommendation.allowed(euHdzSafe, true, RecommendationRegion.EU))
         assertTrue(ChannelRecommendation.allowed(low, false, RecommendationRegion.ALL))
     }
 
