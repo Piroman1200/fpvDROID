@@ -245,7 +245,7 @@ internal data class ChannelRecommendation(
         }
 
         private fun pilots(spectrum: Spectrum, found: List<Found>, selectedHdzTargetMhz: Int? = null): List<Pilot> {
-            val detected = spectrum.signals.filter { it.active && it.hiMhz > it.loMhz }
+            val detected = spectrum.signals.filter { it.active && it.kind != SignalKind.WIFI && it.hiMhz > it.loMhz }
                 .map { signal ->
                     val centre = (signal.loMhz + signal.hiMhz) / 2.0
                     Pilot(centre, signal.hiMhz - signal.loMhz,
@@ -257,12 +257,13 @@ internal data class ChannelRecommendation(
             }
             val carrierPilots = spectrum.carriers.mapNotNull { c ->
                 // Every raw carrier is occupancy evidence, including unclassified analog and Wi-Fi humps.
-                if (!c.mhz.isFinite()) return@mapNotNull null
+                if (c.kind == SignalKind.WIFI || !c.mhz.isFinite()) return@mapNotNull null
                 val w = c.widthMhz.takeIf { it.isFinite() && it > 0.0 } ?: 10.0
                 val carrierLo = c.mhz - w / 2.0
                 val carrierHi = c.mhz + w / 2.0
                 val representedBySignal = spectrum.signals.any { signal ->
-                    signal.active && overlapFraction(carrierLo, carrierHi, signal.loMhz, signal.hiMhz) > 0.5
+                    signal.active && signal.kind != SignalKind.WIFI &&
+                        overlapFraction(carrierLo, carrierHi, signal.loMhz, signal.hiMhz) > 0.5
                 }
                 val representedByScanPilot = found.any { pilot ->
                     val pilotWidth = if (pilot.hdz) HDZERO_WIDTH_MHZ else ANALOG_WIDTH_MHZ
