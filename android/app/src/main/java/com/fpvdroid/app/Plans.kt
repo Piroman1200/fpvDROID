@@ -100,9 +100,9 @@ object Plans {
      */
     const val WIDE_MHZ = 30.0
 
-    /** The complete measured 5 GHz span (MHz), shared by every band and video system. */
-    val LOW_SPAN = 5150 to 5955
-    val MAIN_SPAN = 5150 to 5955
+    /** The measured band-picture span (MHz), exactly matching native Sweep::kBandLo..kBandHi. */
+    val LOW_SPAN = 5300 to 6000
+    val MAIN_SPAN = 5300 to 6000
 
     /** The span [band]'s channels are swept in. */
     fun span(band: Char) = if (band == 'L') LOW_SPAN else MAIN_SPAN
