@@ -113,7 +113,7 @@ object Plans {
     fun analog(band: Char) = Plan(Channels.bands.first { it.first == band }.second,
         Channels.of(band).map { Marker(it.name, it.mhz.toDouble(), channel = it) }, analog = true, span = span(band))
 
-    private fun digital(title: String, markers: List<Marker>) = Plan(title, markers, analog = false, span = FULL_SPAN)
+    private fun digital(title: String, markers: List<Marker>) = Plan(title, markers, analog = false, span = MAIN_SPAN)
 
     /** DJI's 5.8 GHz systems, by the name the picker gives each. */
     private val djiByModel = linkedMapOf(
