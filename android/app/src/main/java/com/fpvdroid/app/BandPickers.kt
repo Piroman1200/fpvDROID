@@ -14,12 +14,17 @@ internal class BandPickers(
     head: LinearLayout,
     private val s: Settings,
     pick: (Char) -> Unit,
+    private val restrictToRegion: Boolean = true,
 ) {
     private val analog = Segmented(head.context, Channels.bands.map { it.first.toString() }, Channels.indexOf(s.band)) { i ->
-        pick(Channels.bands[i].first)
+        if (!restrictToRegion || Channels.of(Channels.bands[i].first).any {
+                ChannelRecommendation.allowed(it, false, s.recommendationRegion)
+            }) pick(Channels.bands[i].first)
     }.apply { label = head.context.getString(R.string.picker_band) }
     private val hdz = Segmented(head.context, HdzBand.entries.map { it.title }, HdzBand.of(s.band).ordinal) { i ->
-        pick(HdzBand.entries[i].pickedOn(s.band))
+        if (!restrictToRegion || HdzBand.entries[i].channels.any {
+                ChannelRecommendation.allowed(it, true, s.recommendationRegion)
+            }) pick(HdzBand.entries[i].pickedOn(s.band))
     }.apply { label = head.context.getString(R.string.picker_hdzero_band) }
 
     init {
@@ -28,7 +33,13 @@ internal class BandPickers(
     }
 
     /** They follow [Settings.band]; the one for [system] shows (neither for DJI: it has no bands). */
-    fun sync(system: ChannelSystem) {
+    fun sync(system: ChannelSystem, region: RecommendationRegion) {
+        Channels.bands.forEachIndexed { index, band ->
+            analog.setAvailable(index, !restrictToRegion || Channels.of(band.first).any { ChannelRecommendation.allowed(it, false, region) })
+        }
+        HdzBand.entries.forEachIndexed { index, band ->
+            hdz.setAvailable(index, !restrictToRegion || band.channels.any { ChannelRecommendation.allowed(it, true, region) })
+        }
         analog.select(Channels.indexOf(s.band))
         hdz.select(HdzBand.of(s.band).ordinal)
         analog.visibility = if (system == ChannelSystem.ANALOG) View.VISIBLE else View.GONE
