@@ -47,6 +47,7 @@ internal data class ChannelRecommendation(
         }
         private const val GUARD_MHZ = 5.0
         private const val SCORE_EQUIVALENCE_DB = 2.0
+        private const val BAND_PREFERENCE_TOLERANCE_DB = 1.0
         private const val CLEARANCE_SWITCH_MHZ = 5.0
         private const val MAX_INTERFERENCE_DB = 36.0
         
@@ -112,14 +113,16 @@ internal data class ChannelRecommendation(
                 compareBy<ChannelRecommendation> { it.scoreDb!! }
                     .thenBy { bandPriority(it.band) }.thenBy { it.channel.mhz }
             ) ?: return null
+            // Within 1 dB of the cleanest candidate, prefer conventional FPV bands over E/L.
+            // A fraction-dB measurement fluctuation should not make a restricted band win.
             val preferred = ranked.asSequence()
-                .filter { it.scoreDb!! <= cleanest.scoreDb!! + SCORE_EQUIVALENCE_DB }
+                .filter { it.scoreDb!! <= cleanest.scoreDb!! + BAND_PREFERENCE_TOLERANCE_DB }
                 .sortedWith(
                     compareBy<ChannelRecommendation> {
                         if (region == RecommendationRegion.ALL && it.channel.mhz !in 5658..5917) 1 else 0
-                    }.thenByDescending { clearance(it.channel.mhz.toDouble(), width, pilotsOtherThanTarget(it.channel)) }
+                    }.thenBy { bandPriority(it.band) }
+                        .thenByDescending { clearance(it.channel.mhz.toDouble(), width, pilotsOtherThanTarget(it.channel)) }
                         .thenBy { it.scoreDb!! }
-                        .thenBy { bandPriority(it.band) }
                         .thenBy { it.channel.mhz }
                 ).firstOrNull() ?: cleanest
             val old = previous?.let { prior ->

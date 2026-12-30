@@ -51,6 +51,14 @@ internal class ChannelPage(
     private var previousRecommendation: ChannelRecommendation? = null
     private var previousRecommendationHdzero: Boolean? = null
     private var recommendedBand: Char? = null
+    private data class RecommendationCacheKey(
+        val spectrum: Spectrum?, val hdzero: Boolean, val pilots: List<Found>,
+        val previous: ChannelRecommendation?, val region: RecommendationRegion, val beside: Boolean,
+        val selectedHdzTargetMhz: Int?, val knownSignals: List<Signal>,
+        val radioReady: Boolean, val scanning: Boolean,
+    )
+    private var recommendationCacheKey: RecommendationCacheKey? = null
+    private var recommendationCacheValue: ChannelRecommendation? = null
 
     init {
         // the system on the left, the band on the right, as on the Spectrum tab (BandPickers)
@@ -153,18 +161,27 @@ internal class ChannelPage(
         }
         // Never publish a winner while the scan is still collecting pilots.
         bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
-        val recommendation = if (!state.radioReady || state.scanning) null else ChannelRecommendation.best(
-            spectrum = spectrum,
-            hdzero = s.hdzero,
-            scanPilots = pilots,
-            previous = previousRecommendation,
-            region = s.recommendationRegion,
-            beside = state.tunesBeside,
-            selectedHdzTargetMhz = selectedHdzTargetMhz,
-            candidateChannels = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
-                else Channels.bands.flatMap { Channels.of(it.first) },
-            knownSignals = heard.orEmpty(),
+        val cacheKey = RecommendationCacheKey(
+            spectrum, s.hdzero, pilots, previousRecommendation, s.recommendationRegion,
+            state.tunesBeside, selectedHdzTargetMhz, heard.orEmpty(), state.radioReady, state.scanning,
         )
+        val recommendation = if (cacheKey == recommendationCacheKey) recommendationCacheValue else {
+            val next = if (!state.radioReady || state.scanning) null else ChannelRecommendation.best(
+                spectrum = spectrum,
+                hdzero = s.hdzero,
+                scanPilots = pilots,
+                previous = previousRecommendation,
+                region = s.recommendationRegion,
+                beside = state.tunesBeside,
+                selectedHdzTargetMhz = selectedHdzTargetMhz,
+                candidateChannels = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
+                    else Channels.bands.flatMap { Channels.of(it.first) },
+                knownSignals = heard.orEmpty(),
+            )
+            recommendationCacheKey = cacheKey
+            recommendationCacheValue = next
+            next
+        }
         if (recommendation != null) previousRecommendation = recommendation
         recommendedBand = recommendation?.band
         bands.recommend(recommendedBand, s.hdzero)
