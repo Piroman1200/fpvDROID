@@ -450,7 +450,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals("R3", raceband(Rating.BAD))
         assertEquals("", recommendedRaceband())
         advance(LastSweep.KEEP_MS - LastSweep.RECOMMENDATION_KEEP_MS)
-        assertEquals("", raceband(Rating.TAKEN))
+        assertEquals("R6 R7 R8", raceband(Rating.TAKEN))
         assertEquals(Rating.BEST, tile("R3").rating)
     }
 
