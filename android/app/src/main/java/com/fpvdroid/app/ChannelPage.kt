@@ -163,7 +163,7 @@ internal class ChannelPage(
             previousRecommendationHdzero = s.hdzero
         }
         // Never publish a winner while the scan is still collecting pilots.
-        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
+        bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG, s.recommendationRegion)
         val recommendation = if (!s.recommendBestChannel || !state.radioReady || state.scanning) null else ChannelRecommendation.best(
             spectrum = spectrum,
             hdzero = s.hdzero,
