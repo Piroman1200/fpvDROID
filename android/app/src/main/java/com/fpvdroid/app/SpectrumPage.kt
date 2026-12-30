@@ -44,7 +44,7 @@ internal class SpectrumPage(
         bands = BandPickers(head, s, pick = { band ->
             replan { s.band = band }
             syncChannel()
-        }, restrictToRegion = false)
+        })
         dji = Segmented(ctx, Plans.djiModels, s.djiModel) { i ->
             replan { s.djiModel = i }
             sync()
@@ -71,7 +71,7 @@ internal class SpectrumPage(
     fun sync() {
         val plan = Plans.of(s)
         system.select(s.spectrumSystem.ordinal)
-        bands.sync(s.spectrumSystem, s.recommendationRegion)
+        bands.sync(s.spectrumSystem)
         dji.select(s.djiModel)
         dji.visibility = if (s.spectrumSystem == ChannelSystem.DJI) View.VISIBLE else View.GONE
         graph.plan = plan
@@ -96,8 +96,6 @@ internal class SpectrumPage(
         val hdz = spot.kind?.hdzero ?: (spot.digital && s.spectrumSystem == ChannelSystem.HDZERO)
         // HDZero's channel the signal is on
         val ch = if (hdz) HdzBand.channelAt(spot.mhz, HdzBand.SNAP_MHZ) else null
-        // Regional selection rules also apply to graph taps and signal chips, not only channel tiles.
-        if (!ChannelRecommendation.allowedFrequency(spot.mhz, hdz, s.recommendationRegion)) return
         when {
             ch != null -> s.choose(ch, ch.mhz.toDouble(), hdz = true)
             spot.digital -> {
