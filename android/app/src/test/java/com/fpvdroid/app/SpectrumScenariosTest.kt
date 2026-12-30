@@ -405,7 +405,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals(Rating.BEST, tile("R3").rating)
         assertEquals(Rating.TAKEN, tile("R8").rating)   // the adapter's own clock
         assertTrue(says(str(R.string.channel_sweep_hint)))
-        assertTrue(says(str(R.string.channel_some_interference)))
+        assertFalse("the removed interference legend is not shown", says(str(R.string.channel_some_interference)))
         // At 20 MS/s the receiver's blind spot is still described, but no BEST is claimed without a sweep.
         showTab(R.string.tab_signal)
         pick(control(R.string.sample_rate) as Segmented, SampleRate.R20.ordinal, SampleRate.entries.size)
@@ -430,7 +430,7 @@ class SpectrumScenariosTest : AppHarness() {
         assertEquals(Rating.BAD, tile("R3").rating)
         assertEquals("R3, 5732 megahertz, Heavy interference or active overlap", tile("R3").contentDescription)
         assertTrue(views(menu).any { it is TextView && it.isShown && it.text.toString().startsWith("Best: ") })
-        assertTrue(says(str(R.string.channel_bad)))
+        assertFalse("the removed heavy-interference legend is not shown", says(str(R.string.channel_bad)))
         assertFalse(says(str(R.string.channel_sweep_hint)))
         click(tile("R3"))
         assertTrue(says("R3: Wi-Fi 149 is in use there"))
