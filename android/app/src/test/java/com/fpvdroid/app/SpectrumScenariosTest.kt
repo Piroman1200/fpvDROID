@@ -634,12 +634,12 @@ class SpectrumScenariosTest : AppHarness() {
         tap(g, ((5745.3 - g.plan.span.first) / (g.plan.span.second - g.plan.span.first) * g.width).toFloat(), g.height * 0.3f)   // the network's carrier on the graph
         assertEquals(0, fake.count("watch"))
 
-        // the low band's span holds none of them
+        // Both analog plans now use the native 5300..6000 MHz measured span, so these networks remain in view.
         val bands = Channels.bands.map { it.first }
         pick(segmented(R.string.picker_band), bands.indexOf('L'), bands.size)
         advance(300)
-        assertEquals(emptyList<String>(), wifiChips())
-        assertTrue(graph.wifi.isEmpty())
+        assertEquals(listOf("Wi-Fi 149, in use", "Wi-Fi 173\u2013177, idle"), wifiChips())
+        assertEquals(listOf("Wi-Fi 149", "Wi-Fi 173\u2013177"), graph.wifi.map { it.label })
     }
 
     /** With nothing on the air but networks only heard sending their beacons, the tab does not say "In use". */
