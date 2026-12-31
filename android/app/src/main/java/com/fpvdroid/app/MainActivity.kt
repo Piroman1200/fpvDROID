@@ -84,6 +84,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private var activeScanSweep = 0
     // Raw spectrum bins are populated during Channel Scan; only a completed, uninterrupted pass is recommendation-grade.
     private var scanSpectrumReady = false
+    /** Last completed full-range Channel Scan, independent of any pass currently running. */
+    private val completedScanEvidence = CompletedScanEvidence()
     private val scanSeenSweep = HashMap<Pair<Boolean, Double>, Int>()
     private var noVideoFound = false       // the last scan came back empty
     private var previewScanInProgress = false
@@ -721,6 +723,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             completedScanSweeps = 0
             activeScanSweep = 0
             scanSpectrumReady = false
+            completedScanEvidence.clear()
             scanStartedAt = 0L
             scanEvidenceGeneration++
             pendingSnapshotIds.clear()
@@ -800,6 +803,32 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             scanGeneration = scanEvidenceGeneration)
     }
 
+    /**
+     * Snapshot the just-finished pass before an automatic/manual loop starts rewriting native spectrum bins.
+     *
+     * The app's scan-step counters are the completion handshake: finish_scan() publishes step == steps before
+     * changing Mode::Scan to Watch/Idle. Do not depend solely on scan_complete in the spectrum JSON, since the
+     * status transition and the spectrum read are separate JNI calls and a stale/incomplete read must not silently
+     * discard an otherwise completed pass.
+     */
+    private fun captureCompletedScanEvidence(scanStep: Int, scanSteps: Int) {
+        val (lo, hi) = Plans.FULL_SPAN
+        val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
+        val validBins = parsed?.db?.count { it.isFinite() } ?: 0
+        if (parsed == null || validBins == 0 || scanSteps <= 0 || scanStep < scanSteps) {
+            engine.log("channel scan: completed transition without usable full-range spectrum " +
+                "(step $scanStep/$scanSteps, bins $validBins); keeping previous evidence")
+            return
+        }
+        // finish_scan() is the only normal path that leaves Scan with the final step count published.
+        // Treat that handshake as authoritative even if scan_complete was stale in this independent spectrum read.
+        val snapshot = Spectrum(parsed.firstMhz, parsed.binMhz, parsed.db, parsed.carriers,
+            parsed.atMhz, parsed.atWidthMhz, parsed.sweeps, parsed.signals,
+            scanComplete = true, scanGeneration = scanEvidenceGeneration)
+        if (!completedScanEvidence.replace(snapshot, found, android.os.SystemClock.elapsedRealtime()))
+            engine.log("channel scan: completed full-range spectrum was rejected by evidence store")
+    }
+
     private fun linkState(): MenuState = words.link(link).let { st ->
         // trouble: the Signal tab says it again, with the radio's own words for what went wrong (the status line
         // keeps to plain words, and a small screen may cut even those short)
@@ -855,11 +884,13 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
         for (id in scanPictures.keys.filter { it !in liveIds }) scanPictures.remove(id)
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
-            val completedNormally = !testing && (st.mode == Mode.WATCH || st.mode == Mode.IDLE)
+            val completedNormally = !testing && (st.mode == Mode.WATCH || st.mode == Mode.IDLE) &&
+                st.scanSteps > 0 && st.scanStep >= st.scanSteps
             if (completedNormally && activeScanSweep > 0) {
                 completedScanSweeps = activeScanSweep
                 scanSpectrumReady = true
-                expireStaleScanResults()
+                expireStaleScanResults()   // first: an expired pilot must not be saved with the scan
+                captureCompletedScanEvidence(st.scanStep, st.scanSteps)
                 activeScanSweep = 0
             } else {
                 // A stream test or other takeover interrupts the pass; it is not a missed sweep.
@@ -916,6 +947,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             scanSteps = st.scanSteps, found = found, scanSnapshots = scanSnapshots.toMap(), scanAnchorMhz = scanAnchorMhz,
             scanFoundNothing = noVideoFound, stats = stats,
             locked = mode == Mode.WATCH && locked, sweeping = mode == Mode.SWEEP,
+            recommendationPilots = completedScanEvidence.current(now)?.pilots.orEmpty(),
+            completedScan = completedScanEvidence.current(now)?.spectrum,
             videoStd = if (mode == Mode.WATCH && locked) v?.videoStd else null, info = info, tunesBeside = st.tunesBeside)
         return when (mode) {
             Mode.SCAN -> base.copy(tone = Tone.BUSY, headline = getString(R.string.status_scanning),

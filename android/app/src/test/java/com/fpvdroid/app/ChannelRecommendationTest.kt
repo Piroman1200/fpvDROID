@@ -211,6 +211,21 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun liveCarrierDetectionsCanMarkTilesBeforeTheScanCompletes() {
+        val live = Spectrum(
+            firstMhz = 5300.0,
+            binMhz = 0.5,
+            db = FloatArray(1401),
+            carriers = listOf(Carrier(5769.0, 20.0, 30f)),
+            scanComplete = false,
+            sweeps = 0,
+        )
+        assertEquals(Rating.BAD, ChannelRecommendation.rawRating(
+            live, Channels.of('R').first { it.mhz == 5769 }, hdzero = false,
+        ))
+    }
+
+    @Test
     fun identicalRawSpectrumFromANewCompletedScanRefreshesItsAge() {
         val sweep = LastSweep()
         val bins = FloatArray(321)

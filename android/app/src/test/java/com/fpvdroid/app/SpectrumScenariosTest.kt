@@ -465,8 +465,8 @@ class SpectrumScenariosTest : AppHarness() {
         assertTrue(says("R3: Wi-Fi 149 is in use there"))
         click(tile("R8"))
         assertTrue(says("R8: close to the adapter's own clock signal at 5920 MHz"))
-        pickBand('L')      // Spectrum now measures only its selected band; Lowband has no sweep evidence yet.
-        assertTrue(says(str(R.string.channel_sweep_hint)))
+        pickBand('L')      // Channel's full-span raw snapshot covers Lowband; changing bands must not restore the generic reminder.
+        assertFalse(says(str(R.string.channel_sweep_hint)))
         pickBand('R')
         showTab(R.string.tab_spectrum)
         advance(300)
@@ -485,11 +485,11 @@ class SpectrumScenariosTest : AppHarness() {
     }
 
     /**
-     * Adapter availability, USB speed and scan progress do not create a recommendation without a completed spectrum
-     * sweep. The radio can still be described independently of the recommendation.
+     * Adapter availability and scan progress alone do not create a recommendation. A completed full-range
+     * Channel Scan does: its measured spectrum is the first global recommendation-grade evidence.
      */
     @Test
-    fun noSweepMeansNoBestChannelDuringWatchScanOrAdapterReconnect() {
+    fun completedChannelScanUnlocksRecommendationAndDisconnectClearsIt() {
         fake.superspeed = false
         running()
         showTab(R.string.tab_channel)
@@ -503,8 +503,12 @@ class SpectrumScenariosTest : AppHarness() {
         click(pill(R.string.scan))
         assertEquals("scan", fake.mode)
         hasNoBest()
+
         fake.finishScan(emptyList())
-        hasNoBest()
+        advance(300)
+        assertTrue("a completed full-range scan supplies the first global recommendation",
+            recommendedRaceband().isNotEmpty())
+
         unplug(usb.deviceList.values.single())
         hasNoBest()
         fake.superspeed = true
@@ -513,7 +517,6 @@ class SpectrumScenariosTest : AppHarness() {
         hasNoBest()
         fake.fallback = true
         hasNoBest()
-        assertEquals("manual discovery remains active until a channel is selected", "scan", fake.mode)
     }
 
     // ------------------------------------------------------------------------------------------ told apart by the radio

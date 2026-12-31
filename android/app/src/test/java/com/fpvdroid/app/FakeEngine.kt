@@ -185,6 +185,9 @@ class FakeEngine : Engine, Recorder {
     var testResult: JSONObject? = null
     private var resumeHz = 0.0
     private var resumeHdz = false
+    // Native status retains the final scan counters after finish_scan() leaves Scan mode.
+    private var scanStep = 0
+    private var scanSteps = 0
     var statusCalls = 0
         private set
 
@@ -216,6 +219,8 @@ class FakeEngine : Engine, Recorder {
             ?: found.firstOrNull { abs(it.mhz * 1e6 - resumeHz) < 4e6 })?.let { next = it.mhz * 1e6; hdz = it.hdz }
         if (next == 0.0) found.maxByOrNull { it.snr }?.let { next = it.mhz * 1e6; hdz = it.hdz }
         if (next == 0.0 && resumeHz > 0) next = resumeHz
+        // Model finish_scan(): publish the terminal progress before changing the mode.
+        if (scanSteps > 0) scanStep = scanSteps
         if (next > 0) {
             watchHz = next
             watchHdz = hdz
@@ -294,6 +299,8 @@ class FakeEngine : Engine, Recorder {
         seenAt.clear()
         resumeHz = if (preferHz > 0) preferHz else if (mode == "watch") watchHz else 0.0
         resumeHdz = if (preferHz > 0) hdzero else watchHdz
+        scanStep = 3
+        scanSteps = 35
         mode = "scan"
     }
 
@@ -562,7 +569,11 @@ class FakeEngine : Engine, Recorder {
         o.put("tunes_beside", offset && superspeed && watchRate.first == 1 && !fallback)
         o.put("centre_hz", 0)
         if (mode == "watch" && locked) o.put("snr_db", 27.0)
-        if (mode == "scan") { o.put("scan_step", 3); o.put("scan_steps", 35) }
+        // These counters remain available after the scan transitions to Watch/Idle, as in native status.
+        if (scanSteps > 0) {
+            o.put("scan_step", scanStep)
+            o.put("scan_steps", scanSteps)
+        }
         val undecoded = hdzUndecoded.takeIf { watchHdz }
         val pic = locked && undecoded == null
         o.put("video", JSONObject().apply {
