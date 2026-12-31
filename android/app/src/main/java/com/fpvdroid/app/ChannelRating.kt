@@ -123,7 +123,8 @@ class LastSweep {
         // retained snapshot is unchanged; ChannelPage can then cache its recommendation by snapshot.
         if (previous != null && previous.firstMhz == spectrum.firstMhz &&
             previous.binMhz == spectrum.binMhz && previous.sweeps == spectrum.sweeps &&
-            previous.scanComplete == spectrum.scanComplete && previous.db.contentEquals(spectrum.db) &&
+            previous.scanComplete == spectrum.scanComplete && previous.scanGeneration == spectrum.scanGeneration &&
+            previous.db.contentEquals(spectrum.db) &&
             previous.carriers == spectrum.carriers && previous.signals == spectrum.signals) return
         last = spectrum
         at = now
