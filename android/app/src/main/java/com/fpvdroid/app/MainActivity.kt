@@ -804,18 +804,30 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             scanGeneration = scanEvidenceGeneration)
     }
 
-    /** Snapshot the just-finished pass before an automatic/manual loop starts rewriting native spectrum bins. */
-    private fun captureCompletedScanEvidence() {
+    /**
+     * Snapshot the just-finished pass before an automatic/manual loop starts rewriting native spectrum bins.
+     *
+     * The app's scan-step counters are the completion handshake: finish_scan() publishes step == steps before
+     * changing Mode::Scan to Watch/Idle. Do not depend solely on scan_complete in the spectrum JSON, since the
+     * status transition and the spectrum read are separate JNI calls and a stale/incomplete read must not silently
+     * discard an otherwise completed pass.
+     */
+    private fun captureCompletedScanEvidence(scanStep: Int, scanSteps: Int) {
         val (lo, hi) = Plans.FULL_SPAN
         val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
-        if (parsed == null || !parsed.scanComplete) {
-            engine.log("channel scan: completed pass had no complete full-range spectrum; keeping previous evidence")
+        val validBins = parsed?.db?.count { it.isFinite() } ?: 0
+        if (parsed == null || validBins == 0 || scanSteps <= 0 || scanStep < scanSteps) {
+            engine.log("channel scan: completed transition without usable full-range spectrum " +
+                "(step $scanStep/$scanSteps, bins $validBins); keeping previous evidence")
             return
         }
+        // finish_scan() is the only normal path that leaves Scan with the final step count published.
+        // Treat that handshake as authoritative even if scan_complete was stale in this independent spectrum read.
         val snapshot = Spectrum(parsed.firstMhz, parsed.binMhz, parsed.db, parsed.carriers,
             parsed.atMhz, parsed.atWidthMhz, parsed.sweeps, parsed.signals,
             scanComplete = true, scanGeneration = scanEvidenceGeneration)
-        completedScanEvidence.replace(snapshot, found, android.os.SystemClock.elapsedRealtime())
+        if (!completedScanEvidence.replace(snapshot, found, android.os.SystemClock.elapsedRealtime()))
+            engine.log("channel scan: completed full-range spectrum was rejected by evidence store")
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
@@ -873,11 +885,12 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val liveIds = st.pilots.mapNotNull { it.picId.takeIf { id -> id != 0L } }.toSet()
         for (id in scanPictures.keys.filter { it !in liveIds }) scanPictures.remove(id)
         if (before == Mode.SCAN && st.mode != Mode.SCAN) {
-            val completedNormally = !testing && (st.mode == Mode.WATCH || st.mode == Mode.IDLE)
+            val completedNormally = !testing && (st.mode == Mode.WATCH || st.mode == Mode.IDLE) &&
+                st.scanSteps > 0 && st.scanStep >= st.scanSteps
             if (completedNormally && activeScanSweep > 0) {
                 completedScanSweeps = activeScanSweep
                 scanSpectrumReady = true
-                captureCompletedScanEvidence()
+                captureCompletedScanEvidence(st.scanStep, st.scanSteps)
                 expireStaleScanResults()
                 activeScanSweep = 0
             } else {
