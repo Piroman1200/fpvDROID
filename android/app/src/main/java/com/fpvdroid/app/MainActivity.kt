@@ -793,7 +793,6 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     /** Spectrum uses the selected band's span; Channel Scan recommendations use the complete raw band picture. */
     private fun spectrum(): Spectrum? {
         val channelTab = menu.showsChannel
-        if (channelTab) completedScanEvidence.current(android.os.SystemClock.elapsedRealtime())?.let { return it.spectrum }
         val (lo, hi) = if (channelTab) Plans.FULL_SPAN else Plans.of(settings).span
         val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6)) ?: return null
         // Native sweep-pass count belongs to Spectrum mode. A completed Channel Scan is separate evidence.
@@ -890,8 +889,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             if (completedNormally && activeScanSweep > 0) {
                 completedScanSweeps = activeScanSweep
                 scanSpectrumReady = true
+                expireStaleScanResults()   // first: an expired pilot must not be saved with the scan
                 captureCompletedScanEvidence(st.scanStep, st.scanSteps)
-                expireStaleScanResults()
                 activeScanSweep = 0
             } else {
                 // A stream test or other takeover interrupts the pass; it is not a missed sweep.
@@ -949,6 +948,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             scanFoundNothing = noVideoFound, stats = stats,
             locked = mode == Mode.WATCH && locked, sweeping = mode == Mode.SWEEP,
             recommendationPilots = completedScanEvidence.current(now)?.pilots.orEmpty(),
+            completedScan = completedScanEvidence.current(now)?.spectrum,
             videoStd = if (mode == Mode.WATCH && locked) v?.videoStd else null, info = info, tunesBeside = st.tunesBeside)
         return when (mode) {
             Mode.SCAN -> base.copy(tone = Tone.BUSY, headline = getString(R.string.status_scanning),
