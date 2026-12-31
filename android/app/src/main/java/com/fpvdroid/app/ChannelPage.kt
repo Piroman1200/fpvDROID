@@ -62,7 +62,7 @@ internal class ChannelPage(
         val spectrum: Spectrum?, val hdzero: Boolean, val pilots: List<Found>,
         val previous: ChannelRecommendation?, val region: RecommendationRegion, val beside: Boolean,
         val selectedHdzTargetMhz: Int?, val knownSignals: List<Signal>,
-        val radioReady: Boolean, val scanning: Boolean,
+        val radioReady: Boolean,
     )
     private var recommendationCacheKey: RecommendationCacheKey? = null
     private var recommendationCacheValue: ChannelRecommendation? = null
@@ -157,7 +157,7 @@ internal class ChannelPage(
         val now = SystemClock.elapsedRealtime()
         val heard = lastSweep.over(channels(), now)
         val spectrum = lastSweep.snapshot(now)
-        val pilots = state.found
+        val pilots = state.recommendationPilots
         // Scan pilots alone do not classify Wi-Fi/digital occupancy; keep the sweep reminder until
         // a fresh sweep actually covers this band's channels (an empty result is still valid evidence).
         var words = if (spectrum == null || heard == null) str(R.string.channel_sweep_hint) else ""
@@ -171,10 +171,10 @@ internal class ChannelPage(
         bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
         val cacheKey = RecommendationCacheKey(
             spectrum, s.hdzero, pilots, previousRecommendation, s.recommendationRegion,
-            state.tunesBeside, selectedHdzTargetMhz, heard.orEmpty(), state.radioReady, state.scanning,
+            state.tunesBeside, selectedHdzTargetMhz, heard.orEmpty(), state.radioReady,
         )
         val recommendation = if (cacheKey == recommendationCacheKey) recommendationCacheValue else {
-            val next = if (!state.radioReady || state.scanning) null else ChannelRecommendation.best(
+            val next = if (!state.radioReady) null else ChannelRecommendation.best(
                 spectrum = spectrum,
                 hdzero = s.hdzero,
                 scanPilots = pilots,
