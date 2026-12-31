@@ -61,6 +61,8 @@ data class MenuState(
     val found: List<Found> = emptyList(),
     /** Pilots belonging to the last completed full-range Channel Scan, not the pass currently collecting. */
     val recommendationPilots: List<Found> = emptyList(),
+    /** That scan's spectrum, kept apart from [spectrum] so that it never hides newer live data. */
+    val completedScan: Spectrum? = null,
     /** Last successfully decoded scan image for each (HDZero, nominal channel MHz), retained across scan passes. */
     val scanSnapshots: Map<Pair<Boolean, Double>, Bitmap> = emptyMap(),
     /** The last scan has ended and saw nothing. */
