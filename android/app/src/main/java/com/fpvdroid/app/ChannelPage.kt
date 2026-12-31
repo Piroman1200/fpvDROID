@@ -161,7 +161,17 @@ internal class ChannelPage(
         // retained fallback after live polling stops.
         val live = state.spectrum?.takeUnless { it.empty }
         val sweep = live ?: lastSweep.snapshot(now)
-        val sweepHeard = lastSweep.over(channels(), now) ?: live?.signals?.takeIf { it.isNotEmpty() }
+        val currentChannels = channels()
+        // Live spectrum may still be the previous band's partial sweep while the Channel band picker
+        // changes. Only treat it as sweep evidence when its measured span covers every channel shown.
+        val liveCoversChannels = live?.takeIf { measured ->
+            currentChannels.all { channel ->
+                channel.mhz > measured.firstMhz &&
+                    channel.mhz < measured.firstMhz + measured.binMhz * measured.db.size
+            }
+        }
+        val sweepHeard = lastSweep.over(currentChannels, now)
+            ?: liveCoversChannels?.signals?.takeIf { it.isNotEmpty() }
         val heard = (sweepHeard.orEmpty() + sweep?.signals.orEmpty() + scan?.signals.orEmpty()).distinct()
         val spectrum = sweep ?: scan
         val pilots = combinedPilots(state.found, state.recommendationPilots)
