@@ -215,10 +215,22 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun spectrumParserReadsNativeScanCompletionFlag() {
-        val parsed = Spectrum.parse("""{"first_mhz":5300,"bin_mhz":0.5,"db":[0],"scan_complete":true}""")
+    fun spectrumParserReadsNativeScanCompletionAndGeneration() {
+        val parsed = Spectrum.parse("""{"first_mhz":5300,"bin_mhz":0.5,"db":[0],"scan_complete":true,"scan_generation":123}""")
         assertNotNull(parsed)
         assertTrue(parsed!!.scanComplete)
+        assertEquals(123L, parsed.scanGeneration)
+    }
+
+    @Test
+    fun invalidatingAtNewScanStartDropsThePreviousRecommendationSnapshot() {
+        val sweep = LastSweep()
+        val completed = Spectrum(5635.0, 1.0, FloatArray(321), emptyList(),
+            scanComplete = true, scanGeneration = 1000L)
+        sweep.note(completed, 1000L)
+        assertNotNull(sweep.snapshot(1001L))
+        sweep.invalidate()
+        assertNull(sweep.snapshot(1002L))
     }
 
     @Test
