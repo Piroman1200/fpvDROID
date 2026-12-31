@@ -218,6 +218,7 @@ internal data class ChannelRecommendation(
             if (data.invalid(guardFirst, guardLast + 1) != 0) return null
 
             val corePower = data.sum(first, coreEnd)
+            val meanPower = corePower / coreCount
             val leftStart = guardFirst
             val leftEnd = first
             val rightStart = last + 1
