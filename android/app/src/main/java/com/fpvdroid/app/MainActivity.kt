@@ -84,6 +84,8 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     private var activeScanSweep = 0
     // Raw spectrum bins are populated during Channel Scan; only a completed, uninterrupted pass is recommendation-grade.
     private var scanSpectrumReady = false
+    /** Last completed full-range Channel Scan, independent of any pass currently running. */
+    private val completedScanEvidence = CompletedScanEvidence()
     private val scanSeenSweep = HashMap<Pair<Boolean, Double>, Int>()
     private var noVideoFound = false       // the last scan came back empty
     private var previewScanInProgress = false
@@ -721,6 +723,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             completedScanSweeps = 0
             activeScanSweep = 0
             scanSpectrumReady = false
+            completedScanEvidence.clear()
             scanStartedAt = 0L
             scanEvidenceGeneration++
             pendingSnapshotIds.clear()
@@ -790,6 +793,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     /** Spectrum uses the selected band's span; Channel Scan recommendations use the complete raw band picture. */
     private fun spectrum(): Spectrum? {
         val channelTab = menu.showsChannel
+        if (channelTab) completedScanEvidence.current(android.os.SystemClock.elapsedRealtime())?.let { return it.spectrum }
         val (lo, hi) = if (channelTab) Plans.FULL_SPAN else Plans.of(settings).span
         val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6)) ?: return null
         // Native sweep-pass count belongs to Spectrum mode. A completed Channel Scan is separate evidence.
@@ -798,6 +802,20 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             parsed.atMhz, parsed.atWidthMhz, sweeps, parsed.signals,
             scanComplete = channelTab && scanSpectrumReady && parsed.scanComplete,
             scanGeneration = scanEvidenceGeneration)
+    }
+
+    /** Snapshot the just-finished pass before an automatic/manual loop starts rewriting native spectrum bins. */
+    private fun captureCompletedScanEvidence() {
+        val (lo, hi) = Plans.FULL_SPAN
+        val parsed = Spectrum.parse(engine.spectrum(lo * 1e6, hi * 1e6))
+        if (parsed == null || !parsed.scanComplete) {
+            engine.log("channel scan: completed pass had no complete full-range spectrum; keeping previous evidence")
+            return
+        }
+        val snapshot = Spectrum(parsed.firstMhz, parsed.binMhz, parsed.db, parsed.carriers,
+            parsed.atMhz, parsed.atWidthMhz, parsed.sweeps, parsed.signals,
+            scanComplete = true, scanGeneration = scanEvidenceGeneration)
+        completedScanEvidence.replace(snapshot, found, android.os.SystemClock.elapsedRealtime())
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
@@ -859,6 +877,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             if (completedNormally && activeScanSweep > 0) {
                 completedScanSweeps = activeScanSweep
                 scanSpectrumReady = true
+                captureCompletedScanEvidence()
                 expireStaleScanResults()
                 activeScanSweep = 0
             } else {
@@ -916,6 +935,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             scanSteps = st.scanSteps, found = found, scanSnapshots = scanSnapshots.toMap(), scanAnchorMhz = scanAnchorMhz,
             scanFoundNothing = noVideoFound, stats = stats,
             locked = mode == Mode.WATCH && locked, sweeping = mode == Mode.SWEEP,
+            recommendationPilots = completedScanEvidence.current(now)?.pilots.orEmpty(),
             videoStd = if (mode == Mode.WATCH && locked) v?.videoStd else null, info = info, tunesBeside = st.tunesBeside)
         return when (mode) {
             Mode.SCAN -> base.copy(tone = Tone.BUSY, headline = getString(R.string.status_scanning),
