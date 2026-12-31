@@ -300,8 +300,9 @@ internal class ChannelPage(
         out.append("Global recommendation — ")
         if (recommendation == null) {
             val reason = when {
-                spectrum == null -> "no raw spectrum snapshot is available."
-                !spectrum.scanComplete -> "waiting for a completed full-range Channel Scan."
+                state.completedScan == null && (spectrum == null || spectrum.empty) ->
+                    "no raw spectrum snapshot is available."
+                state.completedScan == null -> "waiting for a completed full-range Channel Scan."
                 else -> "no global winner is publishable: the remaining candidate set is excluded or not fully scoreable."
             }
             out.append(reason + "\n")
