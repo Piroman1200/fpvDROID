@@ -84,30 +84,31 @@ internal data class ChannelRecommendation(
             fun pilotsOtherThanTarget(channel: Channel) =
                 pilots.filterNot { hdzero && it.selectedTargetChannelMhz == channel.mhz }
 
-            val ranked = channels.mapNotNull { channel ->
+            val ranked = mutableListOf<ChannelRecommendation>()
+            for (channel in channels) {
                 val candidatePilots = pilotsOtherThanTarget(channel)
                 val centre = channel.mhz.toDouble()
                 val lo = centre - width / 2.0
                 val hi = centre + width / 2.0
-                if (region.minMhz != null && lo < region.minMhz) return@mapNotNull null
-                if (region.maxMhz != null && hi > region.maxMhz) return@mapNotNull null
+                if (region.minMhz != null && lo < region.minMhz) continue
+                if (region.maxMhz != null && hi > region.maxMhz) continue
                 // Older sweep marks remain visible for ten minutes. Even after recommendation
                 // scoring expires, never recommend a channel that is still marked actively occupied.
                 val interferenceHalfWidth = if (hdzero) HDZERO_WIDTH_MHZ / 2.0 else 9.0
                 if (knownSignals.any {
                         it.active && rangesOverlap(centre - interferenceHalfWidth, centre + interferenceHalfWidth, it.loMhz, it.hiMhz)
-                    }) return@mapNotNull null
+                    }) continue
                 when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
-                    InTheWay.BlindSpot, is InTheWay.ClockLine -> return@mapNotNull null
+                    InTheWay.BlindSpot, is InTheWay.ClockLine -> continue
                     else -> Unit
                 }
-                if (candidatePilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) }) return@mapNotNull null
-                if (completesImd(centre, width, candidatePilots)) return@mapNotNull null
+                if (candidatePilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) }) continue
+                if (completesImd(centre, width, candidatePilots)) continue
 
-                // A usable sweep is authoritative: a channel whose occupied bandwidth is not fully
-                // measured is omitted, never mixed into the dB ranking with a MHz clearance value.
-                val score = score(measuredPower, centre, width, candidatePilots) ?: return@mapNotNull null
-                ChannelRecommendation(channel, channel.band, score)
+                // Every otherwise-eligible channel must have a complete occupied-width and guard-band
+                // measurement. Omitting an unmeasured candidate could let it hide a cleaner channel.
+                val score = score(measuredPower, centre, width, candidatePilots) ?: return null
+                ranked += ChannelRecommendation(channel, channel.band, score)
             }
             if (ranked.isEmpty()) return null
 
