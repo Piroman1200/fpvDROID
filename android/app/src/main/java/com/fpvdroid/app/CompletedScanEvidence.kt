@@ -53,3 +53,9 @@ internal class CompletedScanEvidence(
         const val KEEP_MS = 10 * 60 * 1000L
     }
 }
+
+/** Pilots on the air now, plus those of the saved scan that have not been seen again since. */
+internal fun combinedPilots(live: List<Found>, saved: List<Found>): List<Found> =
+    live + saved.filter { old ->
+        live.none { it.hdz == old.hdz && kotlin.math.abs(it.mhz - old.mhz) < Channels.SAME_CHANNEL_MHZ }
+    }
