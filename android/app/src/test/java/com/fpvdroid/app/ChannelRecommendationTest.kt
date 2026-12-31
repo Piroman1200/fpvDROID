@@ -12,7 +12,7 @@ class ChannelRecommendationTest {
         signals: List<Signal> = emptyList(),
         carriers: List<Carrier> = emptyList(),
         sweeps: Int = 1,
-        scanComplete: Boolean = false,
+        scanComplete: Boolean = true,
     ) = Spectrum(
         firstMhz = 5635.0,
         binMhz = 1.0,
@@ -118,10 +118,10 @@ class ChannelRecommendationTest {
 
     @Test
     fun noSweepAndNoScanEvidenceDoesNotRecommend() {
-        assertNull(ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false))
+        assertNull(ChannelRecommendation.best(spectrum(sweeps = 0, scanComplete = false), hdzero = false))
         val pilot = Found(5769.0, "scan pilot", 18f, "PAL")
         assertNull("Decoded pilots without completed raw coverage must not imply a clear channel",
-            ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false, scanPilots = listOf(pilot)))
+            ChannelRecommendation.best(spectrum(sweeps = 0, scanComplete = false), hdzero = false, scanPilots = listOf(pilot)))
     }
 
     @Test
