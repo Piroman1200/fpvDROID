@@ -53,6 +53,7 @@ internal class ChannelPage(
         visibility = View.GONE
     }
     private var foundShown: List<Found>? = null
+    private var seenScanGeneration = 0L
     private var state = MenuState()
     private var previousRecommendation: ChannelRecommendation? = null
     private var previousRecommendationHdzero: Boolean? = null
@@ -319,6 +320,11 @@ internal class ChannelPage(
     private fun barsOn(ch: Channel): Int = foundOn(ch)?.let { barsFor(it.snrDb).coerceAtLeast(1) } ?: 0
 
     fun render(st: MenuState) {
+        val scanGeneration = st.spectrum?.scanGeneration ?: 0L
+        if (!st.radioReady || scanGeneration != seenScanGeneration) {
+            lastSweep.invalidate()
+            seenScanGeneration = if (st.radioReady) scanGeneration else 0L
+        }
         state = st
         if (!st.scanning) st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
         scanButton.isEnabled = st.radioReady && (!st.scanning || st.scanCanStop)
