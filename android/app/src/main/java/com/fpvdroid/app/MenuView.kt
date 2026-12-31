@@ -59,6 +59,8 @@ data class MenuState(
     /** The last tuned channel, retained as visual context while manual discovery clears the saved selection. */
     val scanAnchorMhz: Int = 0,
     val found: List<Found> = emptyList(),
+    /** Pilots belonging to the last completed full-range Channel Scan, not the pass currently collecting. */
+    val recommendationPilots: List<Found> = emptyList(),
     /** Last successfully decoded scan image for each (HDZero, nominal channel MHz), retained across scan passes. */
     val scanSnapshots: Map<Pair<Boolean, Double>, Bitmap> = emptyMap(),
     /** The last scan has ended and saw nothing. */
