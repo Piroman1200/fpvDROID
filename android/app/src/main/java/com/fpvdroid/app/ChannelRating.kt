@@ -114,7 +114,7 @@ class LastSweep {
 
     /**
      * [spectrum], as it is at [now] (ms). Kept once the sweep has been over all of it: until then the sweep before knows
-     * more. (Nor is it news while no sweep is under way: [Spectrum.sweeps] is 0 then too.)
+     * more. A new scan generation is distinct evidence even when its bins are identical to the last scan.
      */
     fun note(spectrum: Spectrum, now: Long) {
         if ((spectrum.sweeps == 0 && !spectrum.scanComplete) || spectrum.empty) return
@@ -128,6 +128,12 @@ class LastSweep {
             previous.carriers == spectrum.carriers && previous.signals == spectrum.signals) return
         last = spectrum
         at = now
+    }
+
+    /** Drop all previous evidence when a new or interrupted scan starts. */
+    fun invalidate() {
+        last = null
+        at = 0L
     }
 
     /** What was on the air by the last sweep; null: none lately that went over all of [channels]. */
