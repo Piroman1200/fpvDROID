@@ -95,6 +95,21 @@ static const Carrier *at(const std::vector<Carrier> &cs, double mhz) {
 }
 
 // ---------------------------------------------------------------------------------------- the tests
+static void a_complete_channel_scan_covers_the_raw_band() {
+  BandMap map(Sweep::kBandLo, Sweep::kBandHi, Sweep::kBandBin);
+  const std::vector<float> bins(1024, 0.f);
+  const std::vector<float> sm = smooth_db(bins, kFs / bins.size());
+  int64_t t = 1000;
+  for (double centre : ScanPlan::plan()) map.add(sm, kFs, centre, ScanPlan::kEdge, t++);
+
+  double first = 0;
+  const std::vector<float> full = map.get(Sweep::kBandLo, Sweep::kBandHi, &first);
+  int unseen = 0;
+  for (float v : full) if (v == BandMap::kNone) unseen++;
+  CHECK(full.size() == 1401);
+  CHECK(unseen == 0);  // every 0.5 MHz bin, including DC gaps bridged by adjacent scan retunes
+}
+
 static void scan_completion_is_serialized() {
   BandPicture::Look look;
   CHECK(look.json().find("\"scan_complete\":false") != std::string::npos);
@@ -495,6 +510,7 @@ int main(int argc, char **argv) {
     time_it();
     return 0;
   }
+  a_complete_channel_scan_covers_the_raw_band();
   scan_completion_is_serialized();
   the_fft_is_the_dft();
   the_sweep_covers_its_span_on_two_grids();
