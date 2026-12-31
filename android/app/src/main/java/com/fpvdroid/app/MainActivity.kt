@@ -719,6 +719,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             completedScanSweeps = 0
             activeScanSweep = 0
             scanSpectrumReady = false
+            scanStartedAt = 0L
             pendingSnapshotIds.clear()
             soaking = false
             usbCheck.linkChanged()
@@ -793,7 +794,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         return Spectrum(parsed.firstMhz, parsed.binMhz, parsed.db, parsed.carriers,
             parsed.atMhz, parsed.atWidthMhz, sweeps, parsed.signals,
             scanComplete = channelTab && scanSpectrumReady,
-            scanGeneration = if (channelTab && scanSpectrumReady) scanStartedAt else 0L)
+            scanGeneration = if (channelTab) scanStartedAt else 0L)
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
