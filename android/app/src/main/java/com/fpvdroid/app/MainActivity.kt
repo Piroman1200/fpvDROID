@@ -120,6 +120,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
     }
     private var scanOnReturn = false       // a scan is owed: the first one, or one the background cut short
     private var scanStartedAt = 0L         // when the last scan began (elapsedRealtime); 0: none this session
+    private var scanEvidenceGeneration = 0L // changes for every scan attempt and adapter reset, even if interrupted
     private var scanAnchorMhz = 0          // the channel the radio was on when manual discovery began
     private var statusBroken = false
     /**
@@ -631,6 +632,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         previewScanInProgress = automaticPreview
         // Any new pass rewrites raw bins; an interrupted pass must never inherit the previous pass's completion.
         scanSpectrumReady = false
+        scanEvidenceGeneration++
         noVideoFound = false
         scanStartedAt = android.os.SystemClock.elapsedRealtime()
         if (!preserveFound) found = emptyList()
@@ -720,6 +722,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
             activeScanSweep = 0
             scanSpectrumReady = false
             scanStartedAt = 0L
+            scanEvidenceGeneration++
             pendingSnapshotIds.clear()
             soaking = false
             usbCheck.linkChanged()
@@ -794,7 +797,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         return Spectrum(parsed.firstMhz, parsed.binMhz, parsed.db, parsed.carriers,
             parsed.atMhz, parsed.atWidthMhz, sweeps, parsed.signals,
             scanComplete = channelTab && scanSpectrumReady,
-            scanGeneration = if (channelTab) scanStartedAt else 0L)
+            scanGeneration = scanEvidenceGeneration)
     }
 
     private fun linkState(): MenuState = words.link(link).let { st ->
