@@ -796,7 +796,7 @@ class MainActivity : Activity(), MenuView.Listener, UsbLink.Events {
         val sweeps = if (channelTab && !scanSpectrumReady) 0 else parsed.sweeps
         return Spectrum(parsed.firstMhz, parsed.binMhz, parsed.db, parsed.carriers,
             parsed.atMhz, parsed.atWidthMhz, sweeps, parsed.signals,
-            scanComplete = channelTab && scanSpectrumReady,
+            scanComplete = channelTab && scanSpectrumReady && parsed.scanComplete,
             scanGeneration = scanEvidenceGeneration)
     }
 
