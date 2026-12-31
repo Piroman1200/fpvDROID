@@ -485,11 +485,11 @@ class SpectrumScenariosTest : AppHarness() {
     }
 
     /**
-     * Adapter availability, USB speed and scan progress do not create a recommendation without a completed spectrum
-     * sweep. The radio can still be described independently of the recommendation.
+     * Adapter availability and scan progress alone do not create a recommendation. A completed full-range
+     * Channel Scan does: its measured spectrum is the first global recommendation-grade evidence.
      */
     @Test
-    fun noSweepMeansNoBestChannelDuringWatchScanOrAdapterReconnect() {
+    fun completedChannelScanUnlocksRecommendationAndDisconnectClearsIt() {
         fake.superspeed = false
         running()
         showTab(R.string.tab_channel)
@@ -503,8 +503,12 @@ class SpectrumScenariosTest : AppHarness() {
         click(pill(R.string.scan))
         assertEquals("scan", fake.mode)
         hasNoBest()
+
         fake.finishScan(emptyList())
-        hasNoBest()
+        advance(300)
+        assertTrue("a completed full-range scan supplies the first global recommendation",
+            recommendedRaceband().isNotEmpty())
+
         unplug(usb.deviceList.values.single())
         hasNoBest()
         fake.superspeed = true
@@ -513,7 +517,6 @@ class SpectrumScenariosTest : AppHarness() {
         hasNoBest()
         fake.fallback = true
         hasNoBest()
-        assertEquals("manual discovery remains active until a channel is selected", "scan", fake.mode)
     }
 
     // ------------------------------------------------------------------------------------------ told apart by the radio
