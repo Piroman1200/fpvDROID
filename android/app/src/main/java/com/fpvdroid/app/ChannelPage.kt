@@ -62,7 +62,7 @@ internal class ChannelPage(
         val spectrum: Spectrum?, val hdzero: Boolean, val pilots: List<Found>,
         val previous: ChannelRecommendation?, val region: RecommendationRegion, val beside: Boolean,
         val selectedHdzTargetMhz: Int?, val knownSignals: List<Signal>,
-        val radioReady: Boolean,
+        val radioReady: Boolean, val candidates: List<Channel>,
     )
     private var recommendationCacheKey: RecommendationCacheKey? = null
     private var recommendationCacheValue: ChannelRecommendation? = null
@@ -155,12 +155,19 @@ internal class ChannelPage(
     /** The tiles' marks, and the words under them: by the adapter's own habits and what the last sweep found ([InTheWay]). */
     private fun showMarks() {
         val now = SystemClock.elapsedRealtime()
-        val heard = lastSweep.over(channels(), now)
-        val spectrum = lastSweep.snapshot(now)
-        val pilots = state.recommendationPilots
+        // The completed scan and the live sweep are separate evidence: what either saw is in the way.
+        val scan = state.completedScan
+        val sweep = lastSweep.snapshot(now)
+        val sweepHeard = lastSweep.over(channels(), now)
+        val heard = (sweepHeard.orEmpty() + scan?.signals.orEmpty()).distinct()
+        val spectrum = scan ?: sweep
+        val pilots = combinedPilots(state.found, state.recommendationPilots)
+        val candidates = (if (s.hdzero) HdzBand.entries.flatMap { it.channels }
+            else Channels.bands.flatMap { Channels.of(it.first) })
+            .filter { ChannelRecommendation.rawRating(sweep, it, s.hdzero) == null }
         // Scan pilots alone do not classify Wi-Fi/digital occupancy; keep the sweep reminder until
         // a fresh sweep actually covers this band's channels (an empty result is still valid evidence).
-        var words = if (spectrum == null || heard == null) str(R.string.channel_sweep_hint) else ""
+        var words = if (scan == null && (sweep == null || sweepHeard == null)) str(R.string.channel_sweep_hint) else ""
         val selectedHdzTargetMhz = state.scanAnchorMhz.takeIf { s.hdzero && it > 0 }
 
         if (previousRecommendationHdzero != s.hdzero) {
@@ -171,20 +178,19 @@ internal class ChannelPage(
         bands.sync(if (s.hdzero) ChannelSystem.HDZERO else ChannelSystem.ANALOG)
         val cacheKey = RecommendationCacheKey(
             spectrum, s.hdzero, pilots, previousRecommendation, s.recommendationRegion,
-            state.tunesBeside, selectedHdzTargetMhz, heard.orEmpty(), state.radioReady,
+            state.tunesBeside, selectedHdzTargetMhz, heard, state.radioReady, candidates,
         )
         val recommendation = if (cacheKey == recommendationCacheKey) recommendationCacheValue else {
             val next = if (!state.radioReady) null else ChannelRecommendation.best(
-                spectrum = spectrum,
+                spectrum = scan,
                 hdzero = s.hdzero,
                 scanPilots = pilots,
                 previous = previousRecommendation,
                 region = s.recommendationRegion,
                 beside = state.tunesBeside,
                 selectedHdzTargetMhz = selectedHdzTargetMhz,
-                candidateChannels = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
-                    else Channels.bands.flatMap { Channels.of(it.first) },
-                knownSignals = heard.orEmpty(),
+                candidateChannels = candidates,
+                knownSignals = heard,
             )
             recommendationCacheKey = cacheKey
             recommendationCacheValue = next
@@ -195,13 +201,16 @@ internal class ChannelPage(
         bands.recommend(recommendedBand, s.hdzero)
         for (tile in tiles) {
             val ch = tile.channel ?: continue
-            val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard.orEmpty())
+            val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard)
             val pilot = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedHdzTargetMhz)
             val knownRating = InTheWay.rating(way)
-            val rawRating = ChannelRecommendation.rawRating(spectrum, ch, s.hdzero)
+            val raw = listOfNotNull(
+                ChannelRecommendation.rawRating(scan, ch, s.hdzero),
+                ChannelRecommendation.rawRating(sweep, ch, s.hdzero),
+            )
             tile.rating = when {
-                pilot || knownRating == Rating.BAD || rawRating == Rating.BAD -> Rating.BAD
-                knownRating == Rating.TAKEN || rawRating == Rating.TAKEN -> Rating.TAKEN
+                pilot || knownRating == Rating.BAD || Rating.BAD in raw -> Rating.BAD
+                knownRating == Rating.TAKEN || Rating.TAKEN in raw -> Rating.TAKEN
                 else -> knownRating
             }
             tile.recommended = recommendation?.channel == ch
@@ -211,7 +220,7 @@ internal class ChannelPage(
         bestLabel.visibility = if (recommendation == null) View.GONE else View.VISIBLE
         bestLabel.say(recommendation?.let { str(R.string.channel_best_recommendation, it.channel.name) } ?: str(R.string.channel_best))
         wayText.say(words)
-        showDiagnostics(spectrum, pilots, heard.orEmpty(), recommendation)
+        showDiagnostics(spectrum, pilots, heard, recommendation)
     }
 
     /** Developer-only decision trace. Marker reasons are scoped to this band; the winner trace is global. */
@@ -340,8 +349,7 @@ internal class ChannelPage(
         }
         state = st
         // A saved completed Channel Scan remains recommendation-grade during the next pass.
-        if (!st.scanning || st.spectrum?.scanComplete == true)
-            st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
+        if (!st.scanning) st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
         scanButton.isEnabled = st.radioReady && (!st.scanning || st.scanCanStop)
         scanButton.say(str(if (st.scanning) {
             if (st.scanCanStop) R.string.scan_stop else R.string.scan_running
