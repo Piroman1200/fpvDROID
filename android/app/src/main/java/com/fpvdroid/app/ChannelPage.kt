@@ -231,7 +231,15 @@ internal class ChannelPage(
         val span = spectrum?.let { "%.1f–%.1f MHz".format(it.firstMhz, it.firstMhz + it.binMhz * it.db.size) } ?: "unavailable"
         val out = StringBuilder()
         out.append("Channel markers — ${s.band} band only\n")
-        out.append("Raw scan: ${if (spectrum?.scanComplete == true) "complete" else "incomplete / unavailable"}; ")
+        val scanProgress = if (state.scanSteps > 0) "${state.scanStep.coerceAtMost(state.scanSteps)}/${state.scanSteps}" else "not reported"
+        val scanState = when {
+            spectrum == null -> "no spectrum response"
+            spectrum.empty -> "no measured bins yet"
+            spectrum.scanComplete -> "complete"
+            state.scanning -> "collecting"
+            else -> "incomplete"
+        }
+        out.append("Raw scan: $scanState; progress $scanProgress; ")
         out.append("$validBins valid bins; $span; ${spectrum?.carriers?.size ?: 0} raw carriers.\n")
         for (ch in channels()) {
             val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard)
