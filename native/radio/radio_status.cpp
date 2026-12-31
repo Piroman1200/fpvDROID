@@ -148,7 +148,10 @@ std::string Radio::recording_json() {
 BandPicture::Look Radio::spectrum(double lo_hz, double hi_hz) {
   std::lock_guard<std::mutex> l(_m);
   const double at = _mode == Mode::Sweep || _mode == Mode::Scan ? _req_hz : 0;
-  return _band.look(lo_hz, hi_hz, at, 2 * ScanPlan::kEdge, _mode == Mode::Sweep ? _sweep.passes() : 0);
+  BandPicture::Look look = _band.look(lo_hz, hi_hz, at, 2 * ScanPlan::kEdge,
+                                      _mode == Mode::Sweep ? _sweep.passes() : 0);
+  look.scan_complete = _scan_complete;
+  return look;
 }
 
 // Under _m: the adapter's stream, as the status line of either kind of watch and of a stream test has it. What it has

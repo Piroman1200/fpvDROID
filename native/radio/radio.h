@@ -446,6 +446,7 @@ private:
   // far, so the count can grow while the scan runs). Atomic: read there while the DSP thread moves it on, and set
   // back to the start by scan() for the status to show until that thread takes the new scan up.
   std::atomic<size_t> _step{0}, _plan_n{0};
+  bool _scan_complete = false;  // under _m; recommendation-grade only after finish_scan()
   int _step_sel = 1;  // the steps' rate_sel
   std::vector<Hump> _humps;  // this step's candidates (from the first kPsdSpan of the capture)
   StepAnalysers _analysers;  // what each sweep step's capture is measured for (sweep.h)

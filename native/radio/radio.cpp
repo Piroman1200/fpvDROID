@@ -272,6 +272,7 @@ void Radio::scan(double prefer_hz, Kind prefer_kind) {
   _resume_hz = prefer_hz > 0 ? prefer_hz : _mode == Mode::Watch ? _watch_hz : 0;
   _resume_kind = prefer_hz > 0 ? prefer_kind : _watch_kind;
   _mode = Mode::Scan;
+  _scan_complete = false;  // invalidate the previous scan when a new one starts
   _mode_epoch++;
   // the status says "scan" from here on: its progress with it, not what the scan before left (the DSP thread
   // sets both again when it takes the scan up, and moves the step on only for the scan it is working on)
@@ -815,6 +816,7 @@ void Radio::finish_scan() {
   std::lock_guard<std::mutex> l(_m);
   if (_mode_epoch != _epoch_seen) return;
   _step = _plan_n.load();  // only report the final step complete after candidate validation is finished
+  _scan_complete = true;  // base plan and every required candidate-validation retune are complete
   const WatchPick w = _pilots.watch_after_scan(_resume_hz / 1e6, _resume_kind);
   KP_LOGI("scan: done, %zu pilot(s), %zu extra step(s), %zu place(s) tried by themselves%s", _pilots.list().size(),
           _scan.given(), _tries.size(), w.mhz > 0 ? (w.kind == Kind::Hdz ? ", watching HDZero" : ", watching") : "");

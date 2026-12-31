@@ -12,6 +12,7 @@
 #include <cstring>
 #include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "live_snr.h"
@@ -94,6 +95,13 @@ static const Carrier *at(const std::vector<Carrier> &cs, double mhz) {
 }
 
 // ---------------------------------------------------------------------------------------- the tests
+static void scan_completion_is_serialized() {
+  BandPicture::Look look;
+  CHECK(look.json().find("\"scan_complete\":false") != std::string::npos);
+  look.scan_complete = true;
+  CHECK(look.json().find("\"scan_complete\":true") != std::string::npos);
+}
+
 // Nothing on the air: the picture is the floor, everywhere (every step's gain and the chip's passband taken out), and
 // nothing is found. No dips at the steps' DC points, which the other grid's steps see 15 MHz off their centres, where
 // the passband is 2.8 dB down: left in, they read 2-2.5 dB under the bins around them.
@@ -487,6 +495,7 @@ int main(int argc, char **argv) {
     time_it();
     return 0;
   }
+  scan_completion_is_serialized();
   the_fft_is_the_dft();
   the_sweep_covers_its_span_on_two_grids();
   the_floor_is_flat_and_empty();

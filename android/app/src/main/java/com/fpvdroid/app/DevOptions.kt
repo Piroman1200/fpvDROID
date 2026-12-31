@@ -15,10 +15,14 @@ internal class CaptureAction(val label: Int, val press: (() -> Unit)?)
  * folder they are all saved to (Open). What they do is the listener's ([MenuView.Listener]: the activity's [UsbCheck] and
  * [DevTools]); what has become of it comes back in [render].
  */
-internal class DevOptions(page: LinearLayout, private val s: Settings, private val on: MenuView.Listener) {
+internal class DevOptions(
+    page: LinearLayout, private val s: Settings, private val on: MenuView.Listener,
+    private val onExpandedChanged: () -> Unit = {},
+) {
     private val ctx = page.context
     private val res = ctx.resources
     private var open = false
+    val isOpen get() = open
     private var seconds = LENGTHS_S[1]
     private var again = false   // captures one after another, until stopped
 
@@ -69,6 +73,7 @@ internal class DevOptions(page: LinearLayout, private val s: Settings, private v
         toggle.text = res.getString(if (open) R.string.dev_options_hide else R.string.dev_options)
         if (open) draw()
         showRows(open, rows)
+        onExpandedChanged()
     }
 
     /** The capture's size, for the length set and the rate it will be at ([DevTools.captureBytes]). */

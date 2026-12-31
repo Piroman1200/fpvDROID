@@ -244,7 +244,8 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
             clipToOutline = true
         }
         for (t in Tab.entries) pages += scrolling(when (t) {
-            Tab.CHANNEL -> page().also { channelPage = ChannelPage(it, s, on, ::syncChannel) }
+            Tab.CHANNEL -> page().also { channelPage = ChannelPage(it, s, on, ::syncChannel,
+                developerOptionsEnabled = { ::devOptions.isInitialized && devOptions.isOpen }) }
             Tab.SPECTRUM -> page().also { spectrumPage = SpectrumPage(it, s, on, ::syncChannel) }
             Tab.VIEW -> buildViewPage()
             Tab.PICTURE -> page().also { picturePage = PicturePage(it, s, on::onPicture) }
@@ -758,7 +759,7 @@ class MenuView(ctx: Context, private val s: Settings, private val on: Listener) 
         p.addView(divider(context))
         stats.setLineSpacing(dp(3f), 1f)
         p.addView(stats, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
-        devOptions = DevOptions(p, s, on)
+        devOptions = DevOptions(p, s, on) { channelPage.render(state) }
         return p
     }
 

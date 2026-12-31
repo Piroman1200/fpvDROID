@@ -125,10 +125,14 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun completedCleanSweepStillProducesARecommendation() {
-        val pick = ChannelRecommendation.best(spectrum(sweeps = 1), hdzero = false, region = RecommendationRegion.ALL)
-        assertNotNull("An empty completed sweep is evidence that the measured band is clear", pick)
-        assertTrue(pick!!.channel.mhz in 5658..5917)
+    fun completedScanCanRankCandidatesAcrossBands() {
+        val full = Spectrum(5300.0, 0.5, FloatArray(1401), emptyList(), scanComplete = true)
+        val low = Channels.of('L').first()
+        val race = Channels.of('R').first()
+        val pick = ChannelRecommendation.best(full, hdzero = false,
+            candidateChannels = listOf(low, race), region = RecommendationRegion.ALL)
+        assertNotNull("A completed full-range scan measures lowband and Raceband candidates", pick)
+        assertTrue(pick!!.channel == low || pick.channel == race)
     }
 
     @Test
@@ -191,6 +195,18 @@ class ChannelRecommendationTest {
         )
         assertNotNull(pick)
         assertTrue(pick!!.channel.mhz != 5769)
+    }
+
+    @Test
+    fun aPerBandSpectrumSweepCannotAuthorizeGlobalRecommendation() {
+        assertNull(ChannelRecommendation.best(spectrum(sweeps = 2, scanComplete = false), hdzero = false))
+    }
+
+    @Test
+    fun spectrumParserReadsNativeScanCompletionFlag() {
+        val parsed = Spectrum.parse("""{"first_mhz":5300,"bin_mhz":0.5,"db":[0],"scan_complete":true}""")
+        assertNotNull(parsed)
+        assertTrue(parsed!!.scanComplete)
     }
 
     @Test

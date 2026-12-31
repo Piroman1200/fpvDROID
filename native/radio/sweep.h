@@ -122,6 +122,7 @@ public:
     std::vector<Signal> signals;         // by where they begin
     double at_hz = 0, at_width_hz = 0;   // the step being taken now (0: none), and what a step covers
     uint64_t sweeps = 0;                 // passes finished
+    bool scan_complete = false;          // true only after every scan and validation retune has finished
     std::string json() const;            // as Radio::spectrum_json gives it (radio.h has the format)
   };
   Look look(double lo_hz, double hi_hz, double at_hz, double at_width_hz, uint64_t sweeps) const;

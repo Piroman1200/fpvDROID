@@ -76,6 +76,7 @@ class Spectrum(
                 atMhz = o.optDouble("at_mhz", 0.0).let { if (it.isFinite()) it else 0.0 },
                 atWidthMhz = o.optDouble("at_width_mhz", 33.0),
                 sweeps = o.optInt("sweeps"),
+                scanComplete = o.optBoolean("scan_complete", false),
                 signals = buildList {
                     val ss = o.optJSONArray("signals") ?: return@buildList
                     for (i in 0 until ss.length()) {
