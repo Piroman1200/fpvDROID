@@ -56,6 +56,13 @@ class CompletedScanEvidenceTest {
     }
 
     @Test
+    fun livePilotsAreAddedToSavedOnesWithoutDuplicates() {
+        val saved = listOf(Found(5769.0, "R4", 18f, "PAL"), Found(5806.0, "R5", 15f, "PAL"))
+        val live = listOf(Found(5770.0, "R4", 20f, "PAL"), Found(5917.0, "R8", 12f, "PAL"))
+        assertEquals(listOf(5770.0, 5917.0, 5806.0), combinedPilots(live, saved).map { it.mhz })
+    }
+
+    @Test
     fun savedSpectrumOwnsItsRawBins() {
         val evidence = CompletedScanEvidence()
         val source = spectrum()
