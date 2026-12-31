@@ -331,7 +331,9 @@ internal class ChannelPage(
             seenScanGeneration = if (st.radioReady) scanGeneration else 0L
         }
         state = st
-        if (!st.scanning) st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
+        // A saved completed Channel Scan remains recommendation-grade during the next pass.
+        if (!st.scanning || st.spectrum?.scanComplete == true)
+            st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
         scanButton.isEnabled = st.radioReady && (!st.scanning || st.scanCanStop)
         scanButton.say(str(if (st.scanning) {
             if (st.scanCanStop) R.string.scan_stop else R.string.scan_running
