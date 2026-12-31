@@ -157,10 +157,13 @@ internal class ChannelPage(
         val now = SystemClock.elapsedRealtime()
         // The completed scan and the live sweep are separate evidence: what either saw is in the way.
         val scan = state.completedScan
-        val sweep = lastSweep.snapshot(now)
-        val sweepHeard = lastSweep.over(channels(), now)
-        val heard = (sweepHeard.orEmpty() + scan?.signals.orEmpty()).distinct()
-        val spectrum = scan ?: sweep
+        // Prefer the receiver's current spectrum while a scan is collecting; LastSweep is only the
+        // retained fallback after live polling stops.
+        val live = state.spectrum?.takeUnless { it.empty }
+        val sweep = live ?: lastSweep.snapshot(now)
+        val sweepHeard = lastSweep.over(channels(), now) ?: live?.signals?.takeIf { it.isNotEmpty() }
+        val heard = (sweepHeard.orEmpty() + sweep?.signals.orEmpty() + scan?.signals.orEmpty()).distinct()
+        val spectrum = sweep ?: scan
         val pilots = combinedPilots(state.found, state.recommendationPilots)
         val candidates = (if (s.hdzero) HdzBand.entries.flatMap { it.channels }
             else Channels.bands.flatMap { Channels.of(it.first) })
