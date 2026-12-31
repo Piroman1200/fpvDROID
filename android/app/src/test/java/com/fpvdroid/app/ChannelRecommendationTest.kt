@@ -43,15 +43,14 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun missingGuardBinsAreNotTreatedAsZeroPower() {
+    fun candidateRequiresCompleteMeasuredGuardBands() {
         val full = ChannelRecommendation.score(spectrum(), 5769.0, 20.0)
         val edge = ChannelRecommendation.score(
             Spectrum(5759.0, 1.0, FloatArray(21), emptyList(), sweeps = 1),
             5769.0, 20.0,
         )
         assertNotNull(full)
-        assertNotNull(edge)
-        assertEquals(full!!, edge!!, 0.0001)
+        assertNull("Missing adjacent guard bins must not be synthesized from channel noise", edge)
     }
 
     @Test
@@ -207,6 +206,29 @@ class ChannelRecommendationTest {
         val parsed = Spectrum.parse("""{"first_mhz":5300,"bin_mhz":0.5,"db":[0],"scan_complete":true}""")
         assertNotNull(parsed)
         assertTrue(parsed!!.scanComplete)
+    }
+
+    @Test
+    fun aPerBandSpectrumSweepCannotAuthorizeGlobalRecommendation() {
+        assertNull(ChannelRecommendation.best(spectrum(sweeps = 2, scanComplete = false), hdzero = false))
+    }
+
+    @Test
+    fun spectrumParserReadsNativeScanCompletionFlag() {
+        val parsed = Spectrum.parse("""{"first_mhz":5300,"bin_mhz":0.5,"db":[0],"scan_complete":true}""")
+        assertNotNull(parsed)
+        assertTrue(parsed!!.scanComplete)
+    }
+
+    @Test
+    fun completedFullRangeScanCanRankAcrossBands() {
+        val full = Spectrum(5300.0, 0.5, FloatArray(1401), emptyList(), scanComplete = true)
+        val low = Channels.of('L').first()
+        val race = Channels.of('R').first()
+        val pick = ChannelRecommendation.best(full, hdzero = false,
+            candidateChannels = listOf(low, race), region = RecommendationRegion.ALL)
+        assertNotNull(pick)
+        assertTrue(pick!!.channel == low || pick.channel == race)
     }
 
     @Test
