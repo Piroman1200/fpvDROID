@@ -13,15 +13,24 @@ class ChannelRecommendationTest {
         carriers: List<Carrier> = emptyList(),
         sweeps: Int = 1,
         scanComplete: Boolean = true,
-    ) = Spectrum(
-        firstMhz = 5635.0,
-        binMhz = 1.0,
-        db = db,
-        carriers = carriers,
-        sweeps = sweeps,
-        signals = signals,
-        scanComplete = scanComplete,
-    )
+    ): Spectrum {
+        // Test fixtures model a complete raw scan. Overlay the 5635..5955 MHz test profile into
+        // a full 5300..6000 MHz map so every global candidate has explicit measured bins.
+        val fullDb = FloatArray(1401) { i ->
+            val mhz = 5300.0 + i * 0.5
+            if (mhz < 5635.0 || mhz > 5955.0) 0f
+            else db[((mhz - 5635.0).toInt()).coerceIn(0, db.lastIndex)]
+        }
+        return Spectrum(
+            firstMhz = 5300.0,
+            binMhz = 0.5,
+            db = fullDb,
+            carriers = carriers,
+            sweeps = sweeps,
+            signals = signals,
+            scanComplete = scanComplete,
+        )
+    }
 
     @Test
     fun fullWidthNoiseChangesTheRanking() {
@@ -302,8 +311,8 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun partialSweepNeverRanksUnmeasuredLowbandEvenWhenScanFindsAPilot() {
-        val partial = spectrum()
+    fun incompleteGlobalCoverageBlocksRecommendationEvenWhenScanFindsAPilot() {
+        val partial = Spectrum(5635.0, 1.0, FloatArray(321), emptyList(), scanComplete = true)
         val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
         val pick = ChannelRecommendation.best(
             spectrum = partial,
@@ -311,9 +320,7 @@ class ChannelRecommendationTest {
             scanPilots = listOf(pilot),
             region = RecommendationRegion.ALL,
         )
-        assertNotNull(pick)
-        assertTrue("A candidate outside the measured span must not win", pick!!.channel.mhz >= 5635)
-        assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick.channel.band != 'L')
+        assertNull("An unmeasured Lowband candidate could be cleaner, so no global winner is valid", pick)
     }
 
     @Test
@@ -346,14 +353,13 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun lowbandCandidatesAreNotRankedWithoutLowbandMeasurement() {
+    fun missingLowbandCoverageBlocksGlobalRecommendation() {
+        val partial = Spectrum(5635.0, 1.0, FloatArray(321), emptyList(), scanComplete = true)
         val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
         val pick = ChannelRecommendation.best(
-            spectrum(), false, scanPilots = listOf(pilot), region = RecommendationRegion.ALL,
+            partial, false, scanPilots = listOf(pilot), region = RecommendationRegion.ALL,
         )
-        assertNotNull(pick)
-        assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick!!.channel.band != 'L')
-        assertTrue(pick.channel.mhz >= 5635)
+        assertNull("Global ranking must wait until every eligible channel has measured coverage", pick)
     }
     @Test
     fun completedRawScanCanRecommendAndUnclassifiedCarriersCountAsOccupied() {
