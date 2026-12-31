@@ -69,7 +69,9 @@ internal data class ChannelRecommendation(
         ): ChannelRecommendation? {
             // Decoded pilots alone cannot tell an empty channel from an unclassified carrier.
             // Require a completed raw measurement before producing any recommendation.
-            val measured = spectrum?.takeIf { (it.sweeps > 0 || it.scanComplete) && !it.empty } ?: return null
+            // The Spectrum tab sweeps only its selected band. A global winner across every band therefore requires
+            // the dedicated full-range Channel Scan, not a partial per-band sweep.
+            val measured = spectrum?.takeIf { it.scanComplete && !it.empty } ?: return null
             if (!measured.firstMhz.isFinite() || !measured.binMhz.isFinite() || measured.binMhz <= 0.0) return null
 
             val measuredPower = LinearSpectrum(measured)
@@ -82,30 +84,31 @@ internal data class ChannelRecommendation(
             fun pilotsOtherThanTarget(channel: Channel) =
                 pilots.filterNot { hdzero && it.selectedTargetChannelMhz == channel.mhz }
 
-            val ranked = channels.mapNotNull { channel ->
+            val ranked = mutableListOf<ChannelRecommendation>()
+            for (channel in channels) {
                 val candidatePilots = pilotsOtherThanTarget(channel)
                 val centre = channel.mhz.toDouble()
                 val lo = centre - width / 2.0
                 val hi = centre + width / 2.0
-                if (region.minMhz != null && lo < region.minMhz) return@mapNotNull null
-                if (region.maxMhz != null && hi > region.maxMhz) return@mapNotNull null
+                if (region.minMhz != null && lo < region.minMhz) continue
+                if (region.maxMhz != null && hi > region.maxMhz) continue
                 // Older sweep marks remain visible for ten minutes. Even after recommendation
                 // scoring expires, never recommend a channel that is still marked actively occupied.
                 val interferenceHalfWidth = if (hdzero) HDZERO_WIDTH_MHZ / 2.0 else 9.0
                 if (knownSignals.any {
                         it.active && rangesOverlap(centre - interferenceHalfWidth, centre + interferenceHalfWidth, it.loMhz, it.hiMhz)
-                    }) return@mapNotNull null
+                    }) continue
                 when (InTheWay.on(channel.mhz, hdzero, beside, emptyList())) {
-                    InTheWay.BlindSpot, is InTheWay.ClockLine -> return@mapNotNull null
+                    InTheWay.BlindSpot, is InTheWay.ClockLine -> continue
                     else -> Unit
                 }
-                if (candidatePilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) }) return@mapNotNull null
-                if (completesImd(centre, width, candidatePilots)) return@mapNotNull null
+                if (candidatePilots.any { p -> rangesOverlap(lo, hi, p.lo, p.hi) }) continue
+                if (completesImd(centre, width, candidatePilots)) continue
 
-                // A usable sweep is authoritative: a channel whose occupied bandwidth is not fully
-                // measured is omitted, never mixed into the dB ranking with a MHz clearance value.
-                val score = score(measuredPower, centre, width, candidatePilots) ?: return@mapNotNull null
-                ChannelRecommendation(channel, channel.band, score)
+                // Every otherwise-eligible channel must have a complete occupied-width and guard-band
+                // measurement. Omitting an unmeasured candidate could let it hide a cleaner channel.
+                val score = score(measuredPower, centre, width, candidatePilots) ?: return null
+                ranked += ChannelRecommendation(channel, channel.band, score)
             }
             if (ranked.isEmpty()) return null
 
@@ -204,18 +207,27 @@ internal data class ChannelRecommendation(
             val lastFrequency = spectrum.firstMhz + last * spectrum.binMhz
             if (firstFrequency > lo + halfBin + 1e-9 || lastFrequency < hi - halfBin - 1e-9) return null
 
+            // Guard bands are evidence too: do not infer missing bins from the candidate's own noise level.
+            val guardLo = lo - GUARD_MHZ
+            val guardHi = hi + GUARD_MHZ
+            val guardFirst = data.firstAtOrAbove(guardLo)
+            val guardLast = data.lastAtOrBelow(guardHi)
+            if (guardFirst >= data.source.db.size || guardLast < 0 || guardFirst > guardLast) return null
+            val guardFirstFrequency = spectrum.firstMhz + guardFirst * spectrum.binMhz
+            val guardLastFrequency = spectrum.firstMhz + guardLast * spectrum.binMhz
+            if (guardFirstFrequency > guardLo + halfBin + 1e-9 || guardLastFrequency < guardHi - halfBin - 1e-9) return null
+            if (data.invalid(guardFirst, guardLast + 1) != 0) return null
+
             val corePower = data.sum(first, coreEnd)
             val meanPower = corePower / coreCount
-            val leftStart = data.firstAtOrAbove(lo - GUARD_MHZ)
-            val leftEnd = data.firstAtOrAbove(lo)
+            val leftStart = guardFirst
+            val leftEnd = first
             val rightStart = last + 1
-            val rightEnd = data.lastAtOrBelow(hi + GUARD_MHZ) + 1
+            val rightEnd = guardLast + 1
             val guardPower = data.sum(leftStart, leftEnd) + data.sum(rightStart, rightEnd)
             val guardCount = data.count(leftStart, leftEnd) + data.count(rightStart, rightEnd)
-            val expectedGuard = 2 * ceil(GUARD_MHZ / spectrum.binMhz).toInt()
-            val missingGuard = (expectedGuard - guardCount).coerceAtLeast(0)
-            val adjacentPower = (guardPower + missingGuard * meanPower) /
-                (guardCount + missingGuard).coerceAtLeast(1)
+            if (guardCount <= 0) return null
+            val adjacentPower = guardPower / guardCount
             val noiseDb = 10.0 * log10((meanPower + adjacentPower * 0.25).coerceAtLeast(1e-12))
 
             var penalty = 0.0

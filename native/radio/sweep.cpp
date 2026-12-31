@@ -92,7 +92,8 @@ std::string BandPicture::Look::json() const {
   o.setf(std::ios::fixed);
   o.precision(1);
   o << "{\"first_mhz\":" << first_hz / 1e6 << ",\"bin_mhz\":" << bin_hz / 1e6 << ",\"at_mhz\":" << at_hz / 1e6
-    << ",\"at_width_mhz\":" << at_width_hz / 1e6 << ",\"sweeps\":" << sweeps << ",\"db\":[";
+    << ",\"at_width_mhz\":" << at_width_hz / 1e6 << ",\"sweeps\":" << sweeps
+    << ",\"scan_complete\":" << (scan_complete ? "true" : "false") << ",\"db\":[";
   for (size_t i = 0; i < db.size(); i++) {
     if (i) o << ',';
     if (db[i] == BandMap::kNone || !std::isfinite(db[i])) o << "null";

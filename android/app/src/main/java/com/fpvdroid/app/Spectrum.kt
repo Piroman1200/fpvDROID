@@ -51,6 +51,8 @@ class Spectrum(
     val atMhz: Double = 0.0, val atWidthMhz: Double = 33.0, val sweeps: Int = 0, val signals: List<Signal> = emptyList(),
     /** True when a full Channel Scan has completed and populated the raw band picture. */
     val scanComplete: Boolean = false,
+    /** Monotonic identity of the completed Channel Scan; distinguishes identical fresh scans from stale UI polls. */
+    val scanGeneration: Long = 0L,
 ) {
     val empty: Boolean get() = db.none { !it.isNaN() }
 
@@ -76,6 +78,8 @@ class Spectrum(
                 atMhz = o.optDouble("at_mhz", 0.0).let { if (it.isFinite()) it else 0.0 },
                 atWidthMhz = o.optDouble("at_width_mhz", 33.0),
                 sweeps = o.optInt("sweeps"),
+                scanComplete = o.optBoolean("scan_complete", false),
+                scanGeneration = o.optLong("scan_generation", 0L),
                 signals = buildList {
                     val ss = o.optJSONArray("signals") ?: return@buildList
                     for (i in 0 until ss.length()) {

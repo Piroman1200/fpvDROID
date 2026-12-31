@@ -20,6 +20,7 @@ internal class ChannelPage(
     private val s: Settings,
     private val on: MenuView.Listener,
     private val syncChannel: () -> Unit,
+    private val developerOptionsEnabled: () -> Boolean = { false },
 ) {
     private val ctx = page.context
     private val system: Segmented
@@ -46,7 +47,13 @@ internal class ChannelPage(
     }
     private val scanText = label(ctx, "", 12.5f, Skin.TEXT_2)
     private val foundRow = FoundChipFlow(ctx)
+    private val diagnosticText = label(ctx, "", 11.5f, Skin.TEXT_3).apply {
+        setLineSpacing(dpi(2f).toFloat(), 1f)
+        maxLines = 48
+        visibility = View.GONE
+    }
     private var foundShown: List<Found>? = null
+    private var seenScanGeneration = 0L
     private var state = MenuState()
     private var previousRecommendation: ChannelRecommendation? = null
     private var previousRecommendationHdzero: Boolean? = null
@@ -103,6 +110,7 @@ internal class ChannelPage(
         scan.addView(scanText, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dpi(14f) })
         scan.addView(foundRow, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dpi(12f) })
         page.addView(scan, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(SCAN_TOP_DP) })
+        page.addView(diagnosticText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(10f) })
     }
 
     private fun dpi(v: Float) = page.dpi(v)
@@ -203,6 +211,93 @@ internal class ChannelPage(
         bestLabel.visibility = if (recommendation == null) View.GONE else View.VISIBLE
         bestLabel.say(recommendation?.let { str(R.string.channel_best_recommendation, it.channel.name) } ?: str(R.string.channel_best))
         wayText.say(words)
+        showDiagnostics(spectrum, pilots, heard.orEmpty(), recommendation)
+    }
+
+    /** Developer-only decision trace. Marker reasons are scoped to this band; the winner trace is global. */
+    private fun showDiagnostics(
+        spectrum: Spectrum?, pilots: List<Found>, heard: List<Signal>, recommendation: ChannelRecommendation?,
+    ) {
+        if (!developerOptionsEnabled()) {
+            diagnosticText.visibility = View.GONE
+            return
+        }
+        diagnosticText.visibility = View.VISIBLE
+        val candidates = if (s.hdzero) HdzBand.entries.flatMap { it.channels }
+            else Channels.bands.flatMap { Channels.of(it.first) }
+        val width = if (s.hdzero) 27.0 else 14.0
+        val selectedTarget = state.scanAnchorMhz.takeIf { s.hdzero && it > 0 }
+        val validBins = spectrum?.db?.count { it.isFinite() } ?: 0
+        val span = spectrum?.let { "%.1f–%.1f MHz".format(it.firstMhz, it.firstMhz + it.binMhz * it.db.size) } ?: "unavailable"
+        val out = StringBuilder()
+        out.append("Channel markers — ${s.band} band only\n")
+        out.append("Raw scan: ${if (spectrum?.scanComplete == true) "complete" else "incomplete / unavailable"}; ")
+        out.append("$validBins valid bins; $span; ${spectrum?.carriers?.size ?: 0} raw carriers.\n")
+        for (ch in channels()) {
+            val way = InTheWay.on(ch.mhz, s.hdzero, state.tunesBeside, heard)
+            val pilotHit = InTheWay.hasPilot(ch, s.hdzero, pilots, selectedTarget)
+            val raw = ChannelRecommendation.rawRating(spectrum, ch, s.hdzero)
+            val wayRating = InTheWay.rating(way)
+            val rating = when {
+                pilotHit || wayRating == Rating.BAD || raw == Rating.BAD -> Rating.BAD
+                wayRating == Rating.TAKEN || raw == Rating.TAKEN -> Rating.TAKEN
+                else -> wayRating
+            }
+            val reason = when {
+                pilotHit -> pilots.firstOrNull { p ->
+                    val selectedTargetPilot = s.hdzero && p.hdz && selectedTarget != null &&
+                        abs(p.mhz - selectedTarget) <= 1.0 &&
+                        HdzBand.channelAt(p.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz
+                    val half = if (p.hdz) 13.5 else 9.0
+                    val channelHalf = if (s.hdzero) 13.5 else 9.0
+                    !selectedTargetPilot && p.mhz + half > ch.mhz - channelHalf &&
+                        p.mhz - half < ch.mhz + channelHalf
+                }?.let { "scan pilot at %.1f MHz (%.1f dB SNR) overlaps".format(it.mhz, it.snrDb) }
+                    ?: "scan pilot overlaps occupied width"
+                way is InTheWay.OnAir && way.signal.active -> "${way.signal.label} active overlaps"
+                raw == Rating.BAD -> spectrum?.carriers?.firstOrNull { c ->
+                    c.kind == null && c.mhz.isFinite() &&
+                        c.mhz - (c.widthMhz.takeIf { it > 0.0 } ?: 10.0) / 2 < ch.mhz + width / 2 &&
+                        c.mhz + (c.widthMhz.takeIf { it > 0.0 } ?: 10.0) / 2 > ch.mhz - width / 2
+                }?.let { "unclassified carrier at %.1f MHz (%.1f dB SNR) overlaps".format(it.mhz, it.snrDb) }
+                    ?: "unclassified carrier overlaps occupied width"
+                way is InTheWay.ClockLine -> "adapter clock line at ${way.mhz} MHz"
+                way == InTheWay.BlindSpot -> "adapter tuning blind spot"
+                raw == Rating.TAKEN -> "unclassified carrier within the 5 MHz guard"
+                way is InTheWay.OnAir -> "${way.signal.label} idle overlaps"
+                spectrum == null -> "no raw spectrum snapshot"
+                else -> "no known interference in measured evidence"
+            }
+            val mark = when (rating) {
+                Rating.BAD -> "cross"
+                Rating.TAKEN -> "dot"
+                Rating.BEST -> "star"
+                Rating.FAIR -> "fair"
+                Rating.RECOMMENDED -> "recommended"
+            }
+            out.append("${ch.name}: $mark — $reason\n")
+        }
+        out.append("Global recommendation — ")
+        if (recommendation == null) {
+            val reason = when {
+                spectrum == null -> "no raw spectrum snapshot is available."
+                !spectrum.scanComplete -> "waiting for a completed full-range Channel Scan."
+                else -> "no global winner is publishable: the remaining candidate set is excluded or not fully scoreable."
+            }
+            out.append(reason + "\n")
+        } else {
+            out.append("${recommendation.channel.name} (${recommendation.channel.mhz} MHz), score ")
+            out.append(recommendation.scoreDb?.let { "%.2f dB".format(it) } ?: "n/a")
+            out.append("; ranked across ${candidates.size} ${if (s.hdzero) "HDZero" else "analog"} channels in all bands.\n")
+        }
+        out.append("Ranking inputs: mean linear power over ${width.toInt()} MHz plus adjacent 5 MHz guard noise, converted to dB; ")
+        out.append("penalties for recognized Wi-Fi/video overlap and unclassified carrier overlap.\n")
+        out.append("Candidate exclusions: regional occupied-width limits, active known-signal overlap, adapter blind spot/clock line, ")
+        out.append("scan-pilot overlap and third-order IMD. Missing raw bins in any remaining candidate's occupied/guard span block the global result.\n")
+        out.append("Tie/hysteresis: within 1 dB prefer conventional band priority and clearance; retain the prior winner unless ")
+        out.append("the new score improves by more than 2 dB or clearance improves by at least 5 MHz. ")
+        out.append("Region=${s.recommendationRegion}; tune-beside=${state.tunesBeside}; pilots=${pilots.size}; known signals=${heard.size}.")
+        diagnosticText.text = out.toString()
     }
 
     private fun wordsOf(way: InTheWay, ch: Channel): String = when (way) {
@@ -230,6 +325,11 @@ internal class ChannelPage(
     private fun barsOn(ch: Channel): Int = foundOn(ch)?.let { barsFor(it.snrDb).coerceAtLeast(1) } ?: 0
 
     fun render(st: MenuState) {
+        val scanGeneration = st.spectrum?.scanGeneration ?: 0L
+        if (!st.radioReady || scanGeneration != seenScanGeneration) {
+            lastSweep.invalidate()
+            seenScanGeneration = if (st.radioReady) scanGeneration else 0L
+        }
         state = st
         if (!st.scanning) st.spectrum?.let { lastSweep.note(it, SystemClock.elapsedRealtime()) }
         scanButton.isEnabled = st.radioReady && (!st.scanning || st.scanCanStop)

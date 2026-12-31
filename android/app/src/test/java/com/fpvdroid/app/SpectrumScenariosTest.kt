@@ -458,7 +458,7 @@ class SpectrumScenariosTest : AppHarness() {
         advance(300)
         assertEquals(Rating.BAD, tile("R3").rating)
         assertEquals("R3, 5732 megahertz, Heavy interference or active overlap", tile("R3").contentDescription)
-        assertTrue(views(menu).any { it is TextView && it.isShown && it.text.toString().startsWith("Best: ") })
+        assertFalse("a per-band Spectrum sweep must not publish a global recommendation", views(menu).any { it is TextView && it.isShown && it.text.toString().startsWith("Best: ") })
         assertFalse("the removed heavy-interference legend is not shown", says(str(R.string.channel_bad)))
         assertFalse(says(str(R.string.channel_sweep_hint)))
         click(tile("R3"))

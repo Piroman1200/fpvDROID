@@ -5,23 +5,37 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class ChannelRecommendationTest {
     private fun spectrum(
         db: FloatArray = FloatArray(321),
         signals: List<Signal> = emptyList(),
         carriers: List<Carrier> = emptyList(),
         sweeps: Int = 1,
-        scanComplete: Boolean = false,
-    ) = Spectrum(
-        firstMhz = 5635.0,
-        binMhz = 1.0,
-        db = db,
-        carriers = carriers,
-        sweeps = sweeps,
-        signals = signals,
-        scanComplete = scanComplete,
-    )
+        scanComplete: Boolean = true,
+    ): Spectrum {
+        // Test fixtures model a complete raw scan. Overlay the 5635..5955 MHz test profile into
+        // a full 5300..6000 MHz map so every global candidate has explicit measured bins.
+        val fullDb = FloatArray(1401) { i ->
+            val mhz = 5300.0 + i * 0.5
+            if (mhz < 5635.0 || mhz > 5955.0) 0f
+            else db[((mhz - 5635.0).toInt()).coerceIn(0, db.lastIndex)]
+        }
+        return Spectrum(
+            firstMhz = 5300.0,
+            binMhz = 0.5,
+            db = fullDb,
+            carriers = carriers,
+            sweeps = sweeps,
+            signals = signals,
+            scanComplete = scanComplete,
+        )
+    }
 
     @Test
     fun fullWidthNoiseChangesTheRanking() {
@@ -43,15 +57,14 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun missingGuardBinsAreNotTreatedAsZeroPower() {
+    fun candidateRequiresCompleteMeasuredGuardBands() {
         val full = ChannelRecommendation.score(spectrum(), 5769.0, 20.0)
         val edge = ChannelRecommendation.score(
             Spectrum(5759.0, 1.0, FloatArray(21), emptyList(), sweeps = 1),
             5769.0, 20.0,
         )
         assertNotNull(full)
-        assertNotNull(edge)
-        assertEquals(full!!, edge!!, 0.0001)
+        assertNull("Missing adjacent guard bins must not be synthesized from channel noise", edge)
     }
 
     @Test
@@ -118,17 +131,21 @@ class ChannelRecommendationTest {
 
     @Test
     fun noSweepAndNoScanEvidenceDoesNotRecommend() {
-        assertNull(ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false))
+        assertNull(ChannelRecommendation.best(spectrum(sweeps = 0, scanComplete = false), hdzero = false))
         val pilot = Found(5769.0, "scan pilot", 18f, "PAL")
         assertNull("Decoded pilots without completed raw coverage must not imply a clear channel",
-            ChannelRecommendation.best(spectrum(sweeps = 0), hdzero = false, scanPilots = listOf(pilot)))
+            ChannelRecommendation.best(spectrum(sweeps = 0, scanComplete = false), hdzero = false, scanPilots = listOf(pilot)))
     }
 
     @Test
-    fun completedCleanSweepStillProducesARecommendation() {
-        val pick = ChannelRecommendation.best(spectrum(sweeps = 1), hdzero = false, region = RecommendationRegion.ALL)
-        assertNotNull("An empty completed sweep is evidence that the measured band is clear", pick)
-        assertTrue(pick!!.channel.mhz in 5658..5917)
+    fun completedScanCanRankCandidatesAcrossBands() {
+        val full = Spectrum(5300.0, 0.5, FloatArray(1401), emptyList(), scanComplete = true)
+        val low = Channels.of('L').first()
+        val race = Channels.of('R').first()
+        val pick = ChannelRecommendation.best(full, hdzero = false,
+            candidateChannels = listOf(low, race), region = RecommendationRegion.ALL)
+        assertNotNull("A completed full-range scan measures lowband and Raceband candidates", pick)
+        assertTrue(pick!!.channel == low || pick.channel == race)
     }
 
     @Test
@@ -194,6 +211,54 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun identicalRawSpectrumFromANewCompletedScanRefreshesItsAge() {
+        val sweep = LastSweep()
+        val bins = FloatArray(321)
+        val first = Spectrum(5635.0, 1.0, bins, emptyList(), scanComplete = true, scanGeneration = 1000L)
+        sweep.note(first, 1000L)
+        assertNull(sweep.snapshot(1000L + LastSweep.RECOMMENDATION_KEEP_MS + 1))
+
+        val repeated = Spectrum(5635.0, 1.0, bins.copyOf(), emptyList(), scanComplete = true, scanGeneration = 32_000L)
+        sweep.note(repeated, 32_000L)
+        assertNotNull("A new completed scan refreshes evidence even when its bins are identical", sweep.snapshot(32_001L))
+    }
+
+    @Test
+    fun aPerBandSpectrumSweepCannotAuthorizeGlobalRecommendation() {
+        assertNull(ChannelRecommendation.best(spectrum(sweeps = 2, scanComplete = false), hdzero = false))
+    }
+
+    @Test
+    fun spectrumParserReadsNativeScanCompletionAndGeneration() {
+        val parsed = Spectrum.parse("""{"first_mhz":5300,"bin_mhz":0.5,"db":[0],"scan_complete":true,"scan_generation":123}""")
+        assertNotNull(parsed)
+        assertTrue(parsed!!.scanComplete)
+        assertEquals(123L, parsed.scanGeneration)
+    }
+
+    @Test
+    fun invalidatingAtNewScanStartDropsThePreviousRecommendationSnapshot() {
+        val sweep = LastSweep()
+        val completed = Spectrum(5635.0, 1.0, FloatArray(321), emptyList(),
+            scanComplete = true, scanGeneration = 1000L)
+        sweep.note(completed, 1000L)
+        assertNotNull(sweep.snapshot(1001L))
+        sweep.invalidate()
+        assertNull(sweep.snapshot(1002L))
+    }
+
+    @Test
+    fun completedFullRangeScanCanRankAcrossBands() {
+        val full = Spectrum(5300.0, 0.5, FloatArray(1401), emptyList(), scanComplete = true)
+        val low = Channels.of('L').first()
+        val race = Channels.of('R').first()
+        val pick = ChannelRecommendation.best(full, hdzero = false,
+            candidateChannels = listOf(low, race), region = RecommendationRegion.ALL)
+        assertNotNull(pick)
+        assertTrue(pick!!.channel == low || pick.channel == race)
+    }
+
+    @Test
     fun scannedHdZeroTargetRemainsEligibleOnItsOwnChannel() {
         val target = Found(5880.0, "R7", 18f, "HDZero", hdz = true)
         val pick = ChannelRecommendation.best(
@@ -239,8 +304,8 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun partialSweepNeverRanksUnmeasuredLowbandEvenWhenScanFindsAPilot() {
-        val partial = spectrum()
+    fun incompleteGlobalCoverageBlocksRecommendationEvenWhenScanFindsAPilot() {
+        val partial = Spectrum(5635.0, 1.0, FloatArray(321), emptyList(), scanComplete = true)
         val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
         val pick = ChannelRecommendation.best(
             spectrum = partial,
@@ -248,9 +313,7 @@ class ChannelRecommendationTest {
             scanPilots = listOf(pilot),
             region = RecommendationRegion.ALL,
         )
-        assertNotNull(pick)
-        assertTrue("A candidate outside the measured span must not win", pick!!.channel.mhz >= 5635)
-        assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick.channel.band != 'L')
+        assertNull("An unmeasured Lowband candidate could be cleaner, so no global winner is valid", pick)
     }
 
     @Test
@@ -283,14 +346,13 @@ class ChannelRecommendationTest {
     }
 
     @Test
-    fun lowbandCandidatesAreNotRankedWithoutLowbandMeasurement() {
+    fun missingLowbandCoverageBlocksGlobalRecommendation() {
+        val partial = Spectrum(5635.0, 1.0, FloatArray(321), emptyList(), scanComplete = true)
         val pilot = Found(5806.0, "scan pilot", 18f, "PAL")
         val pick = ChannelRecommendation.best(
-            spectrum(), false, scanPilots = listOf(pilot), region = RecommendationRegion.ALL,
+            partial, false, scanPilots = listOf(pilot), region = RecommendationRegion.ALL,
         )
-        assertNotNull(pick)
-        assertTrue("An unmeasured Lowband channel must not win when scan pilots exist", pick!!.channel.band != 'L')
-        assertTrue(pick.channel.mhz >= 5635)
+        assertNull("Global ranking must wait until every eligible channel has measured coverage", pick)
     }
     @Test
     fun completedRawScanCanRecommendAndUnclassifiedCarriersCountAsOccupied() {
