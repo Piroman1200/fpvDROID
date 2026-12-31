@@ -244,21 +244,26 @@ internal class ChannelPage(
             }
             val reason = when {
                 pilotHit -> pilots.firstOrNull { p ->
+                    val selectedTargetPilot = s.hdzero && p.hdz && selectedTarget != null &&
+                        abs(p.mhz - selectedTarget) <= 1.0 &&
+                        HdzBand.channelAt(p.mhz, Channels.SAME_CHANNEL_MHZ)?.mhz == ch.mhz
                     val half = if (p.hdz) 13.5 else 9.0
                     val channelHalf = if (s.hdzero) 13.5 else 9.0
-                    p.mhz + half > ch.mhz - channelHalf && p.mhz - half < ch.mhz + channelHalf
+                    !selectedTargetPilot && p.mhz + half > ch.mhz - channelHalf &&
+                        p.mhz - half < ch.mhz + channelHalf
                 }?.let { "scan pilot at %.1f MHz (%.1f dB SNR) overlaps".format(it.mhz, it.snrDb) }
                     ?: "scan pilot overlaps occupied width"
-                way is InTheWay.OnAir -> "${way.signal.label} ${if (way.signal.active) "active" else "idle"} overlaps"
-                way is InTheWay.ClockLine -> "adapter clock line at ${way.mhz} MHz"
-                way == InTheWay.BlindSpot -> "adapter tuning blind spot"
+                way is InTheWay.OnAir && way.signal.active -> "${way.signal.label} active overlaps"
                 raw == Rating.BAD -> spectrum?.carriers?.firstOrNull { c ->
                     c.kind == null && c.mhz.isFinite() &&
                         c.mhz - (c.widthMhz.takeIf { it > 0.0 } ?: 10.0) / 2 < ch.mhz + width / 2 &&
                         c.mhz + (c.widthMhz.takeIf { it > 0.0 } ?: 10.0) / 2 > ch.mhz - width / 2
                 }?.let { "unclassified carrier at %.1f MHz (%.1f dB SNR) overlaps".format(it.mhz, it.snrDb) }
                     ?: "unclassified carrier overlaps occupied width"
+                way is InTheWay.ClockLine -> "adapter clock line at ${way.mhz} MHz"
+                way == InTheWay.BlindSpot -> "adapter tuning blind spot"
                 raw == Rating.TAKEN -> "unclassified carrier within the 5 MHz guard"
+                way is InTheWay.OnAir -> "${way.signal.label} idle overlaps"
                 spectrum == null -> "no raw spectrum snapshot"
                 else -> "no known interference in measured evidence"
             }
