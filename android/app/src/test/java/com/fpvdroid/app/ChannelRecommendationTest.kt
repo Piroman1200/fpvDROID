@@ -197,6 +197,19 @@ class ChannelRecommendationTest {
     }
 
     @Test
+    fun identicalRawSpectrumFromANewCompletedScanRefreshesItsAge() {
+        val sweep = LastSweep()
+        val bins = FloatArray(321)
+        val first = Spectrum(5635.0, 1.0, bins, emptyList(), scanComplete = true, scanGeneration = 1000L)
+        sweep.note(first, 1000L)
+        assertNull(sweep.snapshot(1000L + LastSweep.RECOMMENDATION_KEEP_MS + 1))
+
+        val repeated = Spectrum(5635.0, 1.0, bins.copyOf(), emptyList(), scanComplete = true, scanGeneration = 32_000L)
+        sweep.note(repeated, 32_000L)
+        assertNotNull("A new completed scan refreshes evidence even when its bins are identical", sweep.snapshot(32_001L))
+    }
+
+    @Test
     fun aPerBandSpectrumSweepCannotAuthorizeGlobalRecommendation() {
         assertNull(ChannelRecommendation.best(spectrum(sweeps = 2, scanComplete = false), hdzero = false))
     }
