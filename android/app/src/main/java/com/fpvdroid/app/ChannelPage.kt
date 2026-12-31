@@ -48,7 +48,7 @@ internal class ChannelPage(
     private val scanText = label(ctx, "", 12.5f, Skin.TEXT_2)
     private val foundRow = FoundChipFlow(ctx)
     private val diagnosticText = label(ctx, "", 11.5f, Skin.TEXT_3).apply {
-        setLineSpacing(dpi(2f), 1f)
+        setLineSpacing(dpi(2f).toFloat(), 1f)
         maxLines = 48
         visibility = View.GONE
     }
