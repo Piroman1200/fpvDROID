@@ -140,7 +140,10 @@ internal data class ChannelRecommendation(
 
         /** Classify raw, unlabelled scan carriers as occupied (red) or adjacent (yellow). */
         fun rawRating(spectrum: Spectrum?, channel: Channel, hdzero: Boolean): Rating? {
-            if (spectrum == null || (spectrum.sweeps <= 0 && !spectrum.scanComplete)) return null
+            // An in-progress Channel Scan has no completed sweep count yet, but its carrier
+            // detections are still useful for live tile occupancy. The global recommendation
+            // continues to use only the separately retained completed scan.
+            if (spectrum == null || (spectrum.sweeps <= 0 && !spectrum.scanComplete && spectrum.carriers.isEmpty())) return null
             val halfWidth = if (hdzero) HDZERO_WIDTH_MHZ / 2.0 else ANALOG_WIDTH_MHZ / 2.0
             val lo = channel.mhz - halfWidth
             val hi = channel.mhz + halfWidth
