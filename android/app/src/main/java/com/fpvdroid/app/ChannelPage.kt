@@ -284,16 +284,16 @@ internal class ChannelPage(
                 !spectrum.scanComplete -> "waiting for a completed full-range Channel Scan."
                 else -> "no global winner is publishable: the remaining candidate set is excluded or not fully scoreable."
             }
-            out.append(reason + "\\n")
+            out.append(reason + "\n")
         } else {
             out.append("${recommendation.channel.name} (${recommendation.channel.mhz} MHz), score ")
             out.append(recommendation.scoreDb?.let { "%.2f dB".format(it) } ?: "n/a")
-            out.append("; ranked across ${candidates.size} ${if (s.hdzero) "HDZero" else "analog"} channels in all bands.\\n")
+            out.append("; ranked across ${candidates.size} ${if (s.hdzero) "HDZero" else "analog"} channels in all bands.\n")
         }
         out.append("Ranking inputs: mean linear power over ${width.toInt()} MHz plus adjacent 5 MHz guard noise, converted to dB; ")
-        out.append("penalties for recognized Wi-Fi/video overlap and unclassified carrier overlap.\\n")
+        out.append("penalties for recognized Wi-Fi/video overlap and unclassified carrier overlap.\n")
         out.append("Candidate exclusions: regional occupied-width limits, active known-signal overlap, adapter blind spot/clock line, ")
-        out.append("scan-pilot overlap and third-order IMD. Missing raw bins in any remaining candidate's occupied/guard span block the global result.\\n")
+        out.append("scan-pilot overlap and third-order IMD. Missing raw bins in any remaining candidate's occupied/guard span block the global result.\n")
         out.append("Tie/hysteresis: within 1 dB prefer conventional band priority and clearance; retain the prior winner unless ")
         out.append("the new score improves by more than 2 dB or clearance improves by at least 5 MHz. ")
         out.append("Region=${s.recommendationRegion}; tune-beside=${state.tunesBeside}; pilots=${pilots.size}; known signals=${heard.size}.")
