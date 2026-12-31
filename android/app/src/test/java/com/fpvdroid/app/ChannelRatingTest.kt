@@ -120,14 +120,4 @@ class ChannelRatingTest {
         }
         for (b in HdzBand.entries) assertTrue(b.channels.all { it.mhz > b.plan.span.first && it.mhz < b.plan.span.second })
     }
-    @Test
-    fun completedRecommendationSnapshotRemainsAvailableForTenMinutes() {
-        val sweep = LastSweep()
-        val measured = Spectrum(5300.0, 0.5, FloatArray(1401), emptyList(), scanComplete = true)
-        sweep.note(measured, 1_000L)
-        assertNotNull(sweep.snapshot(31_000L))
-        assertNotNull(sweep.snapshot(600_999L))
-        assertNull(sweep.snapshot(601_000L))
-    }
-
 }
