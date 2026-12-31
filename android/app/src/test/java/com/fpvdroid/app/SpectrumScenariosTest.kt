@@ -465,8 +465,8 @@ class SpectrumScenariosTest : AppHarness() {
         assertTrue(says("R3: Wi-Fi 149 is in use there"))
         click(tile("R8"))
         assertTrue(says("R8: close to the adapter's own clock signal at 5920 MHz"))
-        pickBand('L')      // Spectrum now measures only its selected band; Lowband has no sweep evidence yet.
-        assertTrue(says(str(R.string.channel_sweep_hint)))
+        pickBand('L')      // Channel's full-span raw snapshot covers Lowband; changing bands must not restore the generic reminder.
+        assertFalse(says(str(R.string.channel_sweep_hint)))
         pickBand('R')
         showTab(R.string.tab_spectrum)
         advance(300)
